@@ -51,20 +51,32 @@ pub struct Settings {
 pub struct Config {
     pub accounts: Vec<Account>,
     pub settings: Settings,
+    /// The config file exists but could not be read or backed up: `save` refuses to overwrite it.
+    #[serde(skip)]
+    pub save_blocked: bool,
 }
 
 /// Never fails: a missing or blank file gives the default, a corrupt one is moved to `<name>.<millis>.bak` first.
-fn read_json<T: DeserializeOwned + Default>(path: &Path) -> T {
-    let Ok(bytes) = fs::read(path) else { return T::default() };
+/// The flag is true when the file exists but could not be read or backed up: saving over it would lose data.
+fn read_json<T: DeserializeOwned + Default>(path: &Path) -> (T, bool) {
+    read_json_with(path, |from, to| fs::rename(from, to))
+}
+
+fn read_json_with<T: DeserializeOwned + Default>(path: &Path, backup: impl Fn(&Path, &Path) -> io::Result<()>) -> (T, bool) {
+    let bytes = match fs::read(path) {
+        Ok(b) => b,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return (T::default(), false),
+        Err(_) => return (T::default(), true),
+    };
     // Editors on Windows like to prepend a BOM, which serde_json rejects.
     let body = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(&bytes);
     if body.iter().all(u8::is_ascii_whitespace) {
-        return T::default();
+        return (T::default(), false);
     }
-    serde_json::from_slice(body).unwrap_or_else(|_| {
-        let _ = fs::rename(path, backup_path(path));
-        T::default()
-    })
+    match serde_json::from_slice(body) {
+        Ok(v) => (v, false),
+        Err(_) => (T::default(), backup(path, &backup_path(path)).is_err()),
+    }
 }
 
 /// Bumped until free so an earlier backup is never overwritten.
@@ -94,7 +106,8 @@ fn write_json<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
 }
 
 pub fn load(dir: &Path) -> Config {
-    let mut cfg: Config = read_json(&dir.join(CONFIG_FILE));
+    let (mut cfg, blocked): (Config, bool) = read_json(&dir.join(CONFIG_FILE));
+    cfg.save_blocked = blocked;
     // Exactly one default account: the first flagged one, else the first.
     let first = cfg.accounts.iter().position(|a| a.is_default).unwrap_or(0);
     for (i, a) in cfg.accounts.iter_mut().enumerate() {
@@ -104,15 +117,21 @@ pub fn load(dir: &Path) -> Config {
 }
 
 pub fn save(dir: &Path, cfg: &Config) -> io::Result<()> {
+    if cfg.save_blocked {
+        return Err(io::Error::other("accounts.json could not be read; not overwriting it"));
+    }
     write_json(&dir.join(CONFIG_FILE), cfg)
 }
 
 pub fn load_history(dir: &Path) -> Vec<HistoryEntry> {
-    read_json(&dir.join(HISTORY_FILE))
+    read_json(&dir.join(HISTORY_FILE)).0
 }
 
 pub fn append_history(dir: &Path, entry: &HistoryEntry) -> io::Result<()> {
-    let mut h = load_history(dir);
+    let (mut h, blocked): (Vec<HistoryEntry>, bool) = read_json(&dir.join(HISTORY_FILE));
+    if blocked {
+        return Err(io::Error::other("history.json could not be read; not overwriting it"));
+    }
     h.push(entry.clone());
     h.drain(..h.len().saturating_sub(HISTORY_MAX));
     write_json(&dir.join(HISTORY_FILE), &h)
@@ -187,6 +206,7 @@ mod tests {
                 playback: None,
                 sip_port: 5070,
             },
+            ..Config::default()
         };
         save(d.path(), &cfg).unwrap();
         assert_eq!(load(d.path()), cfg);
@@ -208,6 +228,8 @@ mod tests {
         assert_eq!(baks.len(), 1);
         assert!(baks[0].file_name().unwrap().to_string_lossy().starts_with("accounts.json."));
         assert_eq!(fs::read_to_string(&baks[0]).unwrap(), "{ garbage");
+        assert!(!d.path().join("accounts.json").exists());
+        assert!(!load(d.path()).save_blocked);
     }
 
     #[test]
@@ -226,6 +248,7 @@ mod tests {
             let cfg = Config {
                 accounts: flags.iter().map(|&f| acct("x", f)).collect(),
                 settings: Settings::default(),
+                ..Config::default()
             };
             save(d.path(), &cfg).unwrap();
             let got = load(d.path());
@@ -274,6 +297,7 @@ mod tests {
             &Config {
                 accounts: vec![a.clone()],
                 settings: Settings::default(),
+                ..Config::default()
             },
         )
         .unwrap();
@@ -282,5 +306,42 @@ mod tests {
         assert_eq!(secrets.get(&a.key).as_deref(), Some("hunter2-secret"));
         secrets.delete(&a.key);
         assert_eq!(secrets.get(&a.key), None);
+    }
+
+    #[test]
+    fn unreadable_file_blocks_save() {
+        let d = tempfile::tempdir().unwrap();
+        // A directory at the path: it exists but cannot be read as a file.
+        fs::create_dir(d.path().join("accounts.json")).unwrap();
+        let cfg = load(d.path());
+        assert!(cfg.save_blocked);
+        assert!(save(d.path(), &cfg).is_err());
+        assert!(d.path().join("accounts.json").is_dir());
+    }
+
+    #[test]
+    fn failed_backup_blocks_save() {
+        let d = tempfile::tempdir().unwrap();
+        let path = d.path().join("accounts.json");
+        fs::write(&path, "{ garbage").unwrap();
+        let (_, blocked): (Config, bool) = read_json_with(&path, |_, _| Err(io::Error::other("locked")));
+        assert!(blocked);
+        assert_eq!(fs::read_to_string(&path).unwrap(), "{ garbage");
+    }
+
+    #[test]
+    fn history_append_refuses_when_backup_fails() {
+        let d = tempfile::tempdir().unwrap();
+        fs::create_dir(d.path().join("history.json")).unwrap();
+        let e = HistoryEntry {
+            key: "k".into(),
+            remote: "r".into(),
+            incoming: false,
+            answered: true,
+            at_ms: 1,
+            duration_s: 1,
+        };
+        assert!(append_history(d.path(), &e).is_err());
+        assert!(d.path().join("history.json").is_dir());
     }
 }
