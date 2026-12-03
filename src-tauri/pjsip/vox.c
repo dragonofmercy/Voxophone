@@ -83,9 +83,10 @@ static void on_call_media_state(pjsua_call_id call_id)
         pj_status_t st = pjsua_conf_connect(ci.conf_slot, 0);
         if (st == PJ_SUCCESS && !g_muted[call_id])
             st = pjsua_conf_connect(0, ci.conf_slot);
+        /* Held first: it clears the call's error in the UI state, which must not wipe the audio error. */
+        emit(VOX_EV_HELD, ci.acc_id, call_id, 0, 0, NULL, NULL, NULL);
         if (st != PJ_SUCCESS)
             emit(VOX_EV_MEDIA_ERROR, ci.acc_id, call_id, st, 0, "Audio indisponible", NULL, NULL);
-        emit(VOX_EV_HELD, ci.acc_id, call_id, 0, 0, NULL, NULL, NULL);
     } else if (ci.media_status == PJSUA_CALL_MEDIA_LOCAL_HOLD) {
         emit(VOX_EV_HELD, ci.acc_id, call_id, 0, 1, NULL, NULL, NULL);
     } else if (ci.media_status == PJSUA_CALL_MEDIA_REMOTE_HOLD) {
@@ -99,9 +100,10 @@ static void on_call_media_state(pjsua_call_id call_id)
 static void on_call_transfer_status(pjsua_call_id call_id, int st_code, const pj_str_t *st_text, pj_bool_t final, pj_bool_t *p_cont)
 {
     PJ_UNUSED_ARG(st_text);
-    PJ_UNUSED_ARG(final);
     PJ_UNUSED_ARG(p_cont);
-    emit(VOX_EV_TRANSFER, -1, call_id, st_code, 0, NULL, NULL, NULL);
+    /* Only the final status (subscription terminated): a provisional NOTIFY can already carry a 2xx sipfrag. */
+    if (final)
+        emit(VOX_EV_TRANSFER, -1, call_id, st_code, 0, NULL, NULL, NULL);
 }
 
 static pj_status_t create_tonegen(const char *label, unsigned clock_rate, unsigned ptime, unsigned options, pjmedia_port **port, pjsua_conf_port_id *slot)
@@ -402,9 +404,17 @@ int vox_play_waiting_beep(void)
     return st;
 }
 
-/* implemented in Task 9 */
-int vox_xfer(int call, const char *uri) { PJ_UNUSED_ARG(call); PJ_UNUSED_ARG(uri); return PJ_ENOTSUP; }
-int vox_xfer_replaces(int call, int dest_call) { PJ_UNUSED_ARG(call); PJ_UNUSED_ARG(dest_call); return PJ_ENOTSUP; }
+int vox_xfer(int call, const char *uri)
+{
+    pj_str_t dest = pj_str((char *)uri);
+    return pjsua_call_xfer(call, &dest, NULL);
+}
+
+int vox_xfer_replaces(int call, int dest_call)
+{
+    /* No "Require: replaces" in the Refer-To: the server may not list it although it handles Replaces. */
+    return pjsua_call_xfer_replaces(call, dest_call, PJSUA_XFER_NO_REQUIRE_REPLACES, NULL);
+}
 
 /* implemented in Task 10 */
 int vox_watch(int acc, const char *uri, int *out_buddy) { PJ_UNUSED_ARG(acc); PJ_UNUSED_ARG(uri); PJ_UNUSED_ARG(out_buddy); return PJ_ENOTSUP; }

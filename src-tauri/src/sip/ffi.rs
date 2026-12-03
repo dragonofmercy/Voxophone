@@ -43,6 +43,8 @@ extern "C" {
     fn vox_mute(call: c_int, on: c_int) -> c_int;
     fn vox_dtmf(call: c_int, digits: *const c_char) -> c_int;
     fn vox_play_waiting_beep() -> c_int;
+    fn vox_xfer(call: c_int, uri: *const c_char) -> c_int;
+    fn vox_xfer_replaces(call: c_int, dest_call: c_int) -> c_int;
     #[cfg(test)]
     fn vox_snd_is_active() -> c_int;
 }
@@ -219,5 +221,16 @@ impl Shim for PjShim {
     fn play_waiting_beep(&mut self) -> Result<(), i32> {
         // SAFETY: no arguments.
         status(unsafe { vox_play_waiting_beep() })
+    }
+
+    fn xfer(&mut self, call: CallId, uri: &str) -> Result<(), i32> {
+        let uri = cstr(uri)?;
+        // SAFETY: uri is a live CString for the duration of the call; pjsua copies it.
+        status(unsafe { vox_xfer(call, uri.as_ptr()) })
+    }
+
+    fn xfer_replaces(&mut self, call: CallId, dest: CallId) -> Result<(), i32> {
+        // SAFETY: plain integer arguments.
+        status(unsafe { vox_xfer_replaces(call, dest) })
     }
 }

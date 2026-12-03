@@ -1,7 +1,7 @@
 //! Live SIP tests against the test server. All `#[ignore]`: run with the env file loaded and one thread, e.g.
 //! `set -a; . keys/test-extensions.env; VOX_NULL_AUDIO=1; set +a; cargo test --test integration -- --ignored --test-threads=1`
 //! Only the dedicated test extensions 9901-9903 may be used (asserted when loaded). The Mutex serializes tests: pjsua is a process singleton.
-//! Calls run between two accounts (A and B) of the same engine: pjsua routes the INVITE for B to account B. No sound card (VOX_NULL_AUDIO).
+//! Calls run between accounts (A, B and, for transfers, C) of the same engine: pjsua routes the INVITE for B to account B. No sound card (VOX_NULL_AUDIO).
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -75,31 +75,33 @@ fn reach(rx: &Receiver<SipEvent>, calls: &[CallId], phase: CallPhase) {
     }
 }
 
-/// Registers A and B in one engine, A calls B, B answers: returns (engine, events, A's call, B's call), both Confirmed.
-fn connected() -> (SipEngine, Receiver<SipEvent>, CallId, CallId) {
+/// Adds account `key` ("a", "b" or "c") from VOX_TEST_EXT_<KEY> and VOX_TEST_PASS_<KEY>.
+fn add_account(engine: &SipEngine, key: &str) {
+    let up = key.to_uppercase();
+    engine.send(SipCommand::AddAccount {
+        key: key.into(),
+        cfg: AccountCfg {
+            display_name: format!("Test {up}"),
+            extension: ext(&format!("VOX_TEST_EXT_{up}")),
+            auth_user: None,
+            server: var("VOX_TEST_SERVER"),
+        },
+        password: var(&format!("VOX_TEST_PASS_{up}")),
+    });
+}
+
+/// Registers `keys` (at least "a" and "b") in one engine, A calls B, B answers: returns (engine, events, A's call, B's call), both Confirmed.
+fn connected(keys: &[&str]) -> (SipEngine, Receiver<SipEvent>, CallId, CallId) {
     let (tx, rx) = channel();
     let engine = start(tx);
-    let server = var("VOX_TEST_SERVER");
     let b_ext = ext("VOX_TEST_EXT_B");
-    engine.send(SipCommand::AddAccount {
-        key: "a".into(),
-        cfg: cfg(),
-        password: var("VOX_TEST_PASS_A"),
-    });
-    engine.send(SipCommand::AddAccount {
-        key: "b".into(),
-        cfg: AccountCfg {
-            display_name: "Test B".into(),
-            extension: b_ext.clone(),
-            auth_user: None,
-            server,
-        },
-        password: var("VOX_TEST_PASS_B"),
-    });
-    // A and B register in any order.
-    let mut left = vec!["a", "b"];
+    for key in keys {
+        add_account(&engine, key);
+    }
+    // Accounts register in any order.
+    let mut left = keys.to_vec();
     while !left.is_empty() {
-        let key = wait(&rx, Duration::from_secs(5), "registration of a and b", |e| match e {
+        let key = wait(&rx, Duration::from_secs(5), "registration of every account", |e| match e {
             SipEvent::Registration { key, code: 200, active: true } => Some(key.clone()),
             SipEvent::Registration { key, code, .. } => panic!("{key} failed to register ({code})"),
             _ => None,
@@ -188,7 +190,7 @@ fn wrong_password_reports_401_or_403() {
 #[ignore]
 fn a_calls_b_and_hangs_up() {
     let _guard = PJSUA.lock().unwrap_or_else(|e| e.into_inner());
-    let (engine, rx, a_call, b_call) = connected();
+    let (engine, rx, a_call, b_call) = connected(&["a", "b"]);
     hang_up(engine, &rx, a_call, b_call);
 }
 
@@ -196,7 +198,7 @@ fn a_calls_b_and_hangs_up() {
 #[ignore]
 fn hold_and_resume() {
     let _guard = PJSUA.lock().unwrap_or_else(|e| e.into_inner());
-    let (engine, rx, a_call, b_call) = connected();
+    let (engine, rx, a_call, b_call) = connected(&["a", "b"]);
     // Asterisk may re-INVITE right after the answer; pjsua refuses a hold (PJ_EINVALIDOP) while that is pending.
     stays_up(&rx, Duration::from_secs(1));
     engine.send(SipCommand::Hold(a_call, true));
@@ -210,10 +212,82 @@ fn hold_and_resume() {
 #[ignore]
 fn dtmf_does_not_fail() {
     let _guard = PJSUA.lock().unwrap_or_else(|e| e.into_inner());
-    let (engine, rx, a_call, b_call) = connected();
+    let (engine, rx, a_call, b_call) = connected(&["a", "b"]);
     engine.send(SipCommand::Dtmf(a_call, "123#".into()));
     engine.send(SipCommand::Mute(a_call, true));
     stays_up(&rx, Duration::from_secs(2));
     engine.send(SipCommand::Mute(a_call, false));
     hang_up(engine, &rx, a_call, b_call);
+}
+
+/// Waits until every transferor leg of `gone` has ended; with `answer_c`, also answers the transferred call ringing on C and waits for it to be Confirmed.
+/// Any other end of call, media error or refused transfer fails the test. Returns C's new call, if any.
+fn transferred(engine: &SipEngine, rx: &Receiver<SipEvent>, gone: &[CallId], answer_c: bool) -> Option<CallId> {
+    let a_ext = ext("VOX_TEST_EXT_A");
+    let mut left = gone.to_vec();
+    let (mut c_call, mut c_up) = (None, !answer_c);
+    let end = Instant::now() + Duration::from_secs(15);
+    while !(c_up && left.is_empty()) {
+        let e = rx
+            .recv_timeout(end.saturating_duration_since(Instant::now()))
+            .unwrap_or_else(|_| panic!("transfer incomplete: C call {c_call:?} confirmed {c_up}, transferor legs still up {left:?}"));
+        eprintln!("transfer: {e:?}");
+        match &e {
+            SipEvent::Incoming { key, call, remote } if key == "c" && answer_c && c_call.is_none() => {
+                assert!(remote.contains(&a_ext), "C sees {remote}, expected A ({a_ext})");
+                engine.send(SipCommand::Answer(*call));
+                c_call = Some(*call);
+            }
+            SipEvent::CallState { call, state: CallPhase::Confirmed, .. } if Some(*call) == c_call => c_up = true,
+            SipEvent::CallState { call, state: CallPhase::Disconnected, code } => {
+                assert!(left.contains(call), "call {call} ended ({code})");
+                left.retain(|c| c != call);
+            }
+            SipEvent::Transfer { code, .. } => assert!((200..300).contains(code), "transfer refused ({code})"),
+            SipEvent::MediaError { call, text } => panic!("media error on call {call}: {text}"),
+            _ => {}
+        }
+    }
+    c_call
+}
+
+#[test]
+#[ignore]
+fn blind_transfer_a_to_c() {
+    let _guard = PJSUA.lock().unwrap_or_else(|e| e.into_inner());
+    let (engine, rx, a_call, b_call) = connected(&["a", "b", "c"]);
+    stays_up(&rx, Duration::from_secs(1));
+    engine.send(SipCommand::BlindTransfer(b_call, ext("VOX_TEST_EXT_C")));
+    let c_call = transferred(&engine, &rx, &[b_call], true).expect("C got a call");
+    // A and C talk to each other: they stay up, and A hanging up ends C's call.
+    stays_up(&rx, Duration::from_secs(2));
+    hang_up(engine, &rx, a_call, c_call);
+}
+
+#[test]
+#[ignore]
+fn attended_transfer_a_to_c() {
+    let _guard = PJSUA.lock().unwrap_or_else(|e| e.into_inner());
+    let (engine, rx, a_call, b_call) = connected(&["a", "b", "c"]);
+    let c_ext = ext("VOX_TEST_EXT_C");
+    stays_up(&rx, Duration::from_secs(1));
+    engine.send(SipCommand::Hold(b_call, true));
+    held(&rx, b_call, true);
+    engine.send(SipCommand::MakeCall { key: "b".into(), uri: c_ext.clone() });
+    let consult = wait(&rx, Duration::from_secs(5), "consult call", |e| match e {
+        SipEvent::Outgoing { key, call, .. } if key == "b" => Some(*call),
+        SipEvent::CallFailed { code, .. } => panic!("consult call failed ({code})"),
+        _ => None,
+    });
+    let c_call = wait(&rx, Duration::from_secs(10), "incoming event on c", |e| match e {
+        SipEvent::Incoming { key, call, .. } if key == "c" => Some(*call),
+        _ => None,
+    });
+    engine.send(SipCommand::Answer(c_call));
+    reach(&rx, &[consult, c_call], CallPhase::Confirmed);
+    stays_up(&rx, Duration::from_secs(1));
+    engine.send(SipCommand::CompleteAttended { held: b_call, consult });
+    transferred(&engine, &rx, &[b_call, consult], false);
+    stays_up(&rx, Duration::from_secs(2));
+    hang_up(engine, &rx, a_call, c_call);
 }

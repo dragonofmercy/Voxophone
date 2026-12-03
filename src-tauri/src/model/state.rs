@@ -144,6 +144,13 @@ impl AppState {
         }
     }
 
+    /// The user retries an action (e.g. a transfer): the previous error goes away.
+    pub fn clear_error(&mut self, call: CallId) {
+        if let Some(c) = self.find_call(call) {
+            c.error = None;
+        }
+    }
+
     fn find_call(&mut self, call: CallId) -> Option<&mut CallView> {
         let waiting = self.waiting.as_mut().filter(|w| w.call == call);
         let active = self.calls.iter_mut().find(|c| c.call == call);
@@ -222,8 +229,10 @@ impl AppState {
                 fx
             }
             SipEvent::Held { call, held } => {
+                // A media status change settles any earlier hold or transfer error.
                 if let Some(c) = self.find_call(*call) {
                     c.held = *held;
+                    c.error = None;
                 }
                 vec![]
             }
@@ -320,6 +329,32 @@ mod tests {
         s.apply(&SipEvent::MediaError { call: 1, text: "Casque débranché".into() }, 2);
         assert_eq!(s.calls[0].error.as_deref(), Some("Casque débranché"));
         assert_eq!(s.calls[0].phase, CallPhase::Confirmed);
+    }
+
+    #[test]
+    fn held_event_clears_previous_error() {
+        let mut s = st();
+        s.apply(&incoming(1), 0);
+        s.apply(&phase(1, CallPhase::Confirmed), 1);
+        s.apply(
+            &SipEvent::MediaError {
+                call: 1,
+                text: "Mise en attente impossible".into(),
+            },
+            2,
+        );
+        s.apply(&SipEvent::Held { call: 1, held: true }, 3);
+        assert_eq!(s.calls[0].error, None);
+    }
+
+    #[test]
+    fn transfer_retry_clears_error() {
+        let mut s = st();
+        s.apply(&incoming(1), 0);
+        s.apply(&SipEvent::Transfer { call: 1, code: 486 }, 1);
+        assert_eq!(s.calls[0].error.as_deref(), Some("Transfert refusé"));
+        s.clear_error(1);
+        assert_eq!(s.calls[0].error, None);
     }
 
     #[test]

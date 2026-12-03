@@ -25,11 +25,16 @@ impl FakeShim {
 
     /// Delivers an event as if PJSIP had raised it.
     pub fn emit(&self, kind: i32, acc: AccId, call: CallId, state: i32) {
+        self.emit_code(kind, acc, call, 0, state);
+    }
+
+    /// Same as `emit`, with a status code (SIP code of a call state or transfer status).
+    pub fn emit_code(&self, kind: i32, acc: AccId, call: CallId, code: i32, state: i32) {
         let ev = ShimEvent {
             kind,
             acc,
             call,
-            code: 0,
+            code,
             state,
             text: String::new(),
             remote: "201".into(),
@@ -106,6 +111,14 @@ impl Shim for FakeShim {
     }
     fn play_waiting_beep(&mut self) -> Result<(), i32> {
         self.log("beep");
+        Ok(())
+    }
+    fn xfer(&mut self, call: CallId, uri: &str) -> Result<(), i32> {
+        self.log(format!("xfer {call} {uri}"));
+        Ok(())
+    }
+    fn xfer_replaces(&mut self, call: CallId, dest: CallId) -> Result<(), i32> {
+        self.log(format!("xfer_replaces {call} {dest}"));
         Ok(())
     }
 }

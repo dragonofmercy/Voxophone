@@ -36,6 +36,10 @@ pub trait Shim: Send {
     fn mute(&mut self, call: CallId, on: bool) -> Result<(), i32>;
     fn dtmf(&mut self, call: CallId, digits: &str) -> Result<(), i32>;
     fn play_waiting_beep(&mut self) -> Result<(), i32>;
+    /// Blind transfer: REFER `call` to `uri`.
+    fn xfer(&mut self, call: CallId, uri: &str) -> Result<(), i32>;
+    /// Attended transfer: REFER `call` to the remote party of `dest`, replacing `dest`.
+    fn xfer_replaces(&mut self, call: CallId, dest: CallId) -> Result<(), i32>;
 }
 
 /// Dialed text as the user typed it, minus spaces and dots ("06 12.34.56.78" -> "0612345678").
@@ -90,6 +94,7 @@ impl SipEngine {
                     events,
                     accounts: HashMap::new(),
                     calls: HashMap::new(),
+                    consults: HashMap::new(),
                 }
                 .run(rx);
             })
@@ -132,8 +137,10 @@ struct Engine {
     events: Sender<SipEvent>,
     /// Persistent account key -> (pjsua account id, server).
     accounts: HashMap<String, (AccId, String)>,
-    /// Live calls -> true while an incoming call has not been answered yet.
-    calls: HashMap<CallId, bool>,
+    /// Live calls -> (true while an incoming call has not been answered yet, the account's server).
+    calls: HashMap<CallId, (bool, String)>,
+    /// Attended transfers in progress: held call -> consult call, both hung up once the transfer succeeds.
+    consults: HashMap<CallId, CallId>,
 }
 
 impl Engine {
@@ -188,12 +195,12 @@ impl Engine {
             SipCommand::MakeCall { key, uri } => {
                 let remote = if uri.trim().starts_with("sip:") { uri.trim().to_string() } else { normalize_dial(&uri) };
                 let placed = match self.accounts.get(&key) {
-                    Some((acc, server)) => self.shim.make_call(*acc, &call_uri(&uri, server)),
+                    Some((acc, server)) => self.shim.make_call(*acc, &call_uri(&uri, server)).map(|call| (call, server.clone())),
                     None => Err(0),
                 };
                 match placed {
-                    Ok(call) => {
-                        self.calls.insert(call, false);
+                    Ok((call, server)) => {
+                        self.calls.insert(call, (false, server));
                         let _ = self.events.send(SipEvent::Outgoing { key, call, remote });
                     }
                     Err(st) => {
@@ -203,14 +210,18 @@ impl Engine {
                 }
             }
             SipCommand::Answer(call) => {
-                if let Some(unanswered) = self.calls.get_mut(&call) {
+                if let Some((unanswered, _)) = self.calls.get_mut(&call) {
                     *unanswered = false;
                 }
                 log_err("answer", self.shim.answer(call, 200));
             }
             SipCommand::Hangup(call) => {
                 // An incoming call not answered yet is declined (486), anything else gets a BYE/CANCEL.
-                let result = if self.calls.get(&call) == Some(&true) { self.shim.answer(call, 486) } else { self.shim.hangup(call) };
+                let result = if self.calls.get(&call).is_some_and(|(unanswered, _)| *unanswered) {
+                    self.shim.answer(call, 486)
+                } else {
+                    self.shim.hangup(call)
+                };
                 log_err("hangup", result);
             }
             SipCommand::Hold(call, on) => {
@@ -222,9 +233,31 @@ impl Engine {
             }
             SipCommand::Mute(call, on) => log_err("mute", self.shim.mute(call, on)),
             SipCommand::Dtmf(call, digits) => log_err("dtmf", self.shim.dtmf(call, &digits)),
+            SipCommand::BlindTransfer(call, target) => {
+                let result = match self.calls.get(&call) {
+                    Some((_, server)) => self.shim.xfer(call, &call_uri(&target, server)),
+                    None => Err(0),
+                };
+                self.transfer_sent(call, result);
+            }
+            SipCommand::CompleteAttended { held, consult } => {
+                let result = self.shim.xfer_replaces(held, consult);
+                if result.is_ok() {
+                    self.consults.insert(held, consult);
+                }
+                self.transfer_sent(held, result);
+            }
             SipCommand::Shutdown => {}
-            // Transfers and BLF arrive in later tasks.
+            // BLF arrives in a later task.
             _ => eprintln!("sip: command not supported yet"),
+        }
+    }
+
+    /// A REFER that could not even be sent never gets a transfer status: tell the user here.
+    fn transfer_sent(&self, call: CallId, result: Result<(), i32>) {
+        if let Err(st) = result {
+            eprintln!("sip: transfer failed (status {st})");
+            let _ = self.events.send(SipEvent::MediaError { call, text: "Transfert impossible".into() });
         }
     }
 
@@ -248,7 +281,8 @@ impl Engine {
             EV_INCOMING => {
                 // Every incoming call rings (180), never an automatic 486; a call on top of another one gets the waiting beep.
                 let waiting = !self.calls.is_empty();
-                self.calls.insert(ev.call, true);
+                let server = self.accounts.values().find(|(a, _)| *a == ev.acc).map(|(_, s)| s.clone()).unwrap_or_default();
+                self.calls.insert(ev.call, (true, server));
                 log_err("ringing", self.shim.answer(ev.call, 180));
                 if waiting {
                     log_err("waiting beep", self.shim.play_waiting_beep());
@@ -256,6 +290,19 @@ impl Engine {
             }
             EV_CALL_STATE if call_phase(ev.state) == Some(CallPhase::Disconnected) => {
                 self.calls.remove(&ev.call);
+                // pjsua reuses call ids: a stale pair must not hang up an unrelated call later.
+                self.consults.retain(|held, consult| *held != ev.call && *consult != ev.call);
+            }
+            // The shim only reports final transfer statuses; on success the transferor's legs still up are hung up.
+            EV_TRANSFER => {
+                let consult = self.consults.remove(&ev.call);
+                if (200..300).contains(&code) {
+                    for call in std::iter::once(ev.call).chain(consult) {
+                        if self.calls.contains_key(&call) {
+                            log_err("hangup after transfer", self.shim.hangup(call));
+                        }
+                    }
+                }
             }
             _ => {}
         }
@@ -527,6 +574,93 @@ mod tests {
             e.send(SipCommand::Dtmf(2, "12#".into()));
         });
         assert_eq!(log, ["init", "hold 2 true", "mute 2 true", "dtmf 2 12#", "hangup_all", "destroy"]);
+    }
+
+    fn add_on(engine: &SipEngine, server: &str) {
+        engine.send(SipCommand::AddAccount {
+            key: "test".into(),
+            cfg: AccountCfg { server: server.into(), ..cfg() },
+            password: "secret".into(),
+        });
+    }
+
+    #[test]
+    fn blind_transfer_sends_refer_to_uri() {
+        let fake = FakeShim::default();
+        let shim = fake.clone();
+        let log = with_fake(fake, |e, rx| {
+            add_on(e, "198.51.100.250");
+            shim.emit(EV_INCOMING, 1, 0, 0);
+            e.send(SipCommand::Answer(0));
+            e.send(SipCommand::BlindTransfer(0, "99 03".into()));
+            // Success: the transferor's leg is hung up.
+            shim.emit_code(EV_TRANSFER, 1, 0, 200, 0);
+            e.send(SipCommand::BlindTransfer(9, "9903".into()));
+            let error = wait_for(rx, |ev| matches!(ev, SipEvent::MediaError { .. }));
+            assert_eq!(error, SipEvent::MediaError { call: 9, text: "Transfert impossible".into() });
+        });
+        assert_eq!(log, ["init", "add 9999", "answer 0 180", "answer 0 200", "xfer 0 sip:9903@198.51.100.250", "hangup 0", "hangup_all", "remove 1", "destroy"]);
+    }
+
+    #[test]
+    fn complete_attended_uses_replaces() {
+        let fake = FakeShim::default();
+        let shim = fake.clone();
+        let log = with_fake(fake, |e, rx| {
+            add_on(e, "198.51.100.250");
+            e.send(SipCommand::MakeCall { key: "test".into(), uri: "9902".into() });
+            e.send(SipCommand::Hold(1, true));
+            e.send(SipCommand::MakeCall { key: "test".into(), uri: "9903".into() });
+            e.send(SipCommand::CompleteAttended { held: 1, consult: 2 });
+            shim.emit_code(EV_TRANSFER, 1, 1, 200, 0);
+            let done = wait_for(rx, |ev| matches!(ev, SipEvent::Transfer { .. }));
+            assert_eq!(done, SipEvent::Transfer { call: 1, code: 200 });
+        });
+        assert_eq!(
+            log,
+            [
+                "init",
+                "add 9999",
+                "make_call 1 sip:9902@198.51.100.250",
+                "hold 1 true",
+                "make_call 1 sip:9903@198.51.100.250",
+                "xfer_replaces 1 2",
+                "hangup 1",
+                "hangup 2",
+                "hangup_all",
+                "remove 1",
+                "destroy"
+            ]
+        );
+    }
+
+    #[test]
+    fn transfer_failure_keeps_call() {
+        let fake = FakeShim::default();
+        let shim = fake.clone();
+        let mut state = crate::model::state::AppState::default();
+        let log = with_fake(fake, |e, rx| {
+            add_on(e, "198.51.100.250");
+            e.send(SipCommand::MakeCall { key: "test".into(), uri: "9902".into() });
+            e.send(SipCommand::BlindTransfer(1, "9903".into()));
+            shim.emit_code(EV_TRANSFER, 1, 1, 486, 0);
+            for _ in 0..2 {
+                state.apply(&rx.recv_timeout(Duration::from_secs(2)).expect("an event"), 0);
+            }
+        });
+        assert!(!log.contains(&"hangup 1".to_string()), "{log:?}");
+        assert_eq!(state.calls.len(), 1);
+        assert_eq!(state.calls[0].error.as_deref(), Some("Transfert refusé"));
+    }
+
+    /// Next event `f` accepts, skipping the others.
+    fn wait_for(rx: &Receiver<SipEvent>, f: impl Fn(&SipEvent) -> bool) -> SipEvent {
+        loop {
+            let ev = rx.recv_timeout(Duration::from_secs(2)).expect("an event");
+            if f(&ev) {
+                return ev;
+            }
+        }
     }
 
     #[test]
