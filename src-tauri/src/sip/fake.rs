@@ -10,6 +10,8 @@ pub struct FakeShim {
     pub calls: Arc<Mutex<Vec<String>>>,
     /// When set, `add_account` fails with this pj status.
     pub add_fails: Option<i32>,
+    /// When set, `hold` fails with this pj status.
+    pub hold_fails: Option<i32>,
     pub next_acc: AccId,
     pub next_call: CallId,
     /// The engine's event sink, so a test can inject shim events.
@@ -92,7 +94,7 @@ impl Shim for FakeShim {
     }
     fn hold(&mut self, call: CallId, on: bool) -> Result<(), i32> {
         self.log(format!("hold {call} {on}"));
-        Ok(())
+        self.hold_fails.map_or(Ok(()), Err)
     }
     fn mute(&mut self, call: CallId, on: bool) -> Result<(), i32> {
         self.log(format!("mute {call} {on}"));

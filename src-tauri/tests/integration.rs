@@ -132,6 +132,16 @@ fn stays_up(rx: &Receiver<SipEvent>, d: Duration) {
     }
 }
 
+/// Waits for the real hold state of `call` (from its media status) to become `want`.
+fn held(rx: &Receiver<SipEvent>, call: CallId, want: bool) {
+    wait(rx, Duration::from_secs(5), &format!("Held {want} on call {call}"), |e| match e {
+        SipEvent::Held { call: c, held } if *c == call && *held == want => Some(()),
+        SipEvent::CallState { call, state: CallPhase::Disconnected, code } => panic!("call {call} ended early ({code})"),
+        SipEvent::MediaError { call, text } => panic!("media error on call {call}: {text}"),
+        _ => None,
+    })
+}
+
 fn hang_up(engine: SipEngine, rx: &Receiver<SipEvent>, a_call: CallId, b_call: CallId) {
     engine.send(SipCommand::Hangup(a_call));
     reach(rx, &[a_call, b_call], CallPhase::Disconnected);
@@ -190,9 +200,9 @@ fn hold_and_resume() {
     // Asterisk may re-INVITE right after the answer; pjsua refuses a hold (PJ_EINVALIDOP) while that is pending.
     stays_up(&rx, Duration::from_secs(1));
     engine.send(SipCommand::Hold(a_call, true));
-    stays_up(&rx, Duration::from_secs(2));
+    held(&rx, a_call, true);
     engine.send(SipCommand::Hold(a_call, false));
-    stays_up(&rx, Duration::from_secs(2));
+    held(&rx, a_call, false);
     hang_up(engine, &rx, a_call, b_call);
 }
 

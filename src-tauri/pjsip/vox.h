@@ -8,7 +8,8 @@ enum vox_event_kind {
     VOX_EV_CALL_STATE = 3, /* call, state (pjsip_inv_state), code */
     VOX_EV_MEDIA_ERROR = 4, /* call, text */
     VOX_EV_TRANSFER = 5, /* call, code */
-    VOX_EV_BLF = 6       /* acc, ext, text (NOTIFY body) */
+    VOX_EV_BLF = 6,      /* acc, ext, text (NOTIFY body) */
+    VOX_EV_HELD = 7      /* call, state (1 = held by us, 0 = active or held by the remote) */
 };
 
 typedef struct vox_event {

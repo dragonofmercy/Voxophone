@@ -138,12 +138,6 @@ impl AppState {
         self.blf = old;
     }
 
-    pub fn set_held(&mut self, call: CallId, on: bool) {
-        if let Some(c) = self.calls.iter_mut().find(|c| c.call == call) {
-            c.held = on;
-        }
-    }
-
     pub fn set_muted(&mut self, call: CallId, on: bool) {
         if let Some(c) = self.calls.iter_mut().find(|c| c.call == call) {
             c.muted = on;
@@ -226,6 +220,12 @@ impl AppState {
                     }
                 }
                 fx
+            }
+            SipEvent::Held { call, held } => {
+                if let Some(c) = self.find_call(*call) {
+                    c.held = *held;
+                }
+                vec![]
             }
             SipEvent::CallFailed { key, remote, .. } => vec![Effect::History(history_of(&new_call(key, -1, remote, false, CallPhase::Disconnected, now_ms), now_ms))],
             SipEvent::MediaError { call, text } => {
@@ -389,6 +389,26 @@ mod tests {
         let fx = s.apply(&phase(3, CallPhase::Disconnected), 7);
         assert!(matches!(&fx[0], Effect::History(h) if !h.incoming));
         assert_eq!(fx[1], Effect::Ring);
+    }
+
+    #[test]
+    fn held_event_sets_flag() {
+        let mut s = st();
+        s.apply(&incoming(1), 0);
+        s.apply(&phase(1, CallPhase::Confirmed), 1);
+        assert!(s.apply(&SipEvent::Held { call: 1, held: true }, 2).is_empty());
+        assert!(s.calls[0].held);
+        s.apply(&SipEvent::Held { call: 1, held: false }, 3);
+        assert!(!s.calls[0].held);
+    }
+
+    #[test]
+    fn held_event_for_unknown_call_is_ignored() {
+        let mut s = st();
+        s.apply(&incoming(1), 0);
+        let before = s.clone();
+        assert!(s.apply(&SipEvent::Held { call: 9, held: true }, 1).is_empty());
+        assert_eq!(s, before);
     }
 
     #[test]

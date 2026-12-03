@@ -90,6 +90,11 @@ pub enum SipEvent {
         call: CallId,
         remote: String,
     },
+    /// Real hold state of our side, from the media status (a remote hold is not ours: false).
+    Held {
+        call: CallId,
+        held: bool,
+    },
     /// An outgoing call could not be placed (`code` 0: no SIP answer, e.g. unknown account or local error).
     CallFailed {
         key: String,

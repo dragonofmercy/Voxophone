@@ -85,6 +85,12 @@ static void on_call_media_state(pjsua_call_id call_id)
             st = pjsua_conf_connect(0, ci.conf_slot);
         if (st != PJ_SUCCESS)
             emit(VOX_EV_MEDIA_ERROR, ci.acc_id, call_id, st, 0, "Audio indisponible", NULL, NULL);
+        emit(VOX_EV_HELD, ci.acc_id, call_id, 0, 0, NULL, NULL, NULL);
+    } else if (ci.media_status == PJSUA_CALL_MEDIA_LOCAL_HOLD) {
+        emit(VOX_EV_HELD, ci.acc_id, call_id, 0, 1, NULL, NULL, NULL);
+    } else if (ci.media_status == PJSUA_CALL_MEDIA_REMOTE_HOLD) {
+        /* Remote hold is not our hold: our flag stays off. */
+        emit(VOX_EV_HELD, ci.acc_id, call_id, 0, 0, NULL, NULL, NULL);
     } else if (ci.media_status == PJSUA_CALL_MEDIA_ERROR || (ci.media_status == PJSUA_CALL_MEDIA_NONE && ci.state == PJSIP_INV_STATE_CONFIRMED)) {
         emit(VOX_EV_MEDIA_ERROR, ci.acc_id, call_id, 0, 0, "Erreur audio", NULL, NULL);
     }

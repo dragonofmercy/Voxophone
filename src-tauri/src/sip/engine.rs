@@ -213,7 +213,13 @@ impl Engine {
                 let result = if self.calls.get(&call) == Some(&true) { self.shim.answer(call, 486) } else { self.shim.hangup(call) };
                 log_err("hangup", result);
             }
-            SipCommand::Hold(call, on) => log_err("hold", self.shim.hold(call, on)),
+            SipCommand::Hold(call, on) => {
+                if let Err(st) = self.shim.hold(call, on) {
+                    // The real hold state only changes through Held events, so the user must learn the request failed.
+                    eprintln!("sip: hold failed (status {st})");
+                    let _ = self.events.send(SipEvent::MediaError { call, text: "Mise en attente impossible".into() });
+                }
+            }
             SipCommand::Mute(call, on) => log_err("mute", self.shim.mute(call, on)),
             SipCommand::Dtmf(call, digits) => log_err("dtmf", self.shim.dtmf(call, &digits)),
             SipCommand::Shutdown => {}
@@ -237,6 +243,8 @@ impl Engine {
     fn event(&mut self, ev: ShimEvent) {
         let code = u16::try_from(ev.code).unwrap_or(0);
         match ev.kind {
+            // No account key (e.g. being removed): nobody would see it, so decline instead of ringing forever.
+            EV_INCOMING if self.key_of(ev.acc).is_none() => log_err("decline", self.shim.answer(ev.call, 486)),
             EV_INCOMING => {
                 // Every incoming call rings (180), never an automatic 486; a call on top of another one gets the waiting beep.
                 let waiting = !self.calls.is_empty();
@@ -257,6 +265,7 @@ impl Engine {
             EV_CALL_STATE => call_phase(ev.state).map(|state| SipEvent::CallState { call: ev.call, state, code }),
             EV_MEDIA_ERROR => Some(SipEvent::MediaError { call: ev.call, text: ev.text }),
             EV_TRANSFER => Some(SipEvent::Transfer { call: ev.call, code }),
+            EV_HELD => Some(SipEvent::Held { call: ev.call, held: ev.state != 0 }),
             EV_BLF => self.key_of(ev.acc).map(|key| SipEvent::BlfNotify { key, extension: ev.ext, body: ev.text }),
             _ => None,
         };
@@ -292,6 +301,7 @@ const EV_CALL_STATE: i32 = 3;
 const EV_MEDIA_ERROR: i32 = 4;
 const EV_TRANSFER: i32 = 5;
 const EV_BLF: i32 = 6;
+const EV_HELD: i32 = 7;
 
 /// Maps `pjsip_inv_state` (NULL = 0 has no phase).
 fn call_phase(state: i32) -> Option<CallPhase> {
@@ -468,6 +478,45 @@ mod tests {
             e.send(SipCommand::Hangup(1));
         });
         assert_eq!(log, ["init", "add 9999", "answer 0 180", "answer 0 486", "answer 1 180", "answer 1 200", "hangup 1", "hangup_all", "remove 1", "destroy"]);
+    }
+
+    #[test]
+    fn hold_error_reports_media_error() {
+        let fake = FakeShim { hold_fails: Some(70013), ..Default::default() };
+        with_fake(fake, |e, rx| {
+            e.send(SipCommand::Hold(2, true));
+            let ev = rx.recv_timeout(Duration::from_secs(2)).expect("a media error");
+            assert_eq!(
+                ev,
+                SipEvent::MediaError {
+                    call: 2,
+                    text: "Mise en attente impossible".into()
+                }
+            );
+        });
+    }
+
+    #[test]
+    fn held_media_status_is_reported() {
+        let fake = FakeShim::default();
+        let shim = fake.clone();
+        with_fake(fake, |_, rx| {
+            shim.emit(EV_HELD, 1, 3, 1);
+            shim.emit(EV_HELD, 1, 3, 0);
+            assert_eq!(rx.recv_timeout(Duration::from_secs(2)).unwrap(), SipEvent::Held { call: 3, held: true });
+            assert_eq!(rx.recv_timeout(Duration::from_secs(2)).unwrap(), SipEvent::Held { call: 3, held: false });
+        });
+    }
+
+    #[test]
+    fn incoming_on_unknown_account_is_declined() {
+        let fake = FakeShim::default();
+        let shim = fake.clone();
+        let log = with_fake(fake, |_, rx| {
+            shim.emit(EV_INCOMING, 7, 0, 0);
+            assert!(rx.recv_timeout(Duration::from_millis(300)).is_err(), "no event expected");
+        });
+        assert_eq!(log, ["init", "answer 0 486", "hangup_all", "destroy"]);
     }
 
     #[test]
