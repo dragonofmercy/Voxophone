@@ -1,7 +1,9 @@
 //! Recording `Shim` for engine unit tests: no PJSIP, every call is appended to a shared log.
 use super::engine::{Shim, ShimEvent};
-use super::{AccId, AudioDevice};
+use super::{AccId, AudioDevice, CallId};
 use std::sync::{Arc, Mutex};
+
+type Sink = Box<dyn Fn(ShimEvent) + Send>;
 
 #[derive(Clone, Default)]
 pub struct FakeShim {
@@ -9,16 +11,35 @@ pub struct FakeShim {
     /// When set, `add_account` fails with this pj status.
     pub add_fails: Option<i32>,
     pub next_acc: AccId,
+    pub next_call: CallId,
+    /// The engine's event sink, so a test can inject shim events.
+    pub sink: Arc<Mutex<Option<Sink>>>,
 }
 
 impl FakeShim {
     fn log(&self, s: impl Into<String>) {
         self.calls.lock().unwrap().push(s.into());
     }
+
+    /// Delivers an event as if PJSIP had raised it.
+    pub fn emit(&self, kind: i32, acc: AccId, call: CallId, state: i32) {
+        let ev = ShimEvent {
+            kind,
+            acc,
+            call,
+            code: 0,
+            state,
+            text: String::new(),
+            remote: "201".into(),
+            ext: String::new(),
+        };
+        (self.sink.lock().unwrap().as_ref().expect("engine started"))(ev);
+    }
 }
 
 impl Shim for FakeShim {
-    fn init(&mut self, _port: u16, _sink: Box<dyn Fn(ShimEvent) + Send>) -> Result<(), i32> {
+    fn init(&mut self, _port: u16, sink: Sink) -> Result<(), i32> {
+        *self.sink.lock().unwrap() = Some(sink);
         self.log("init");
         Ok(())
     }
@@ -54,6 +75,35 @@ impl Shim for FakeShim {
         Ok(())
     }
     fn ring(&mut self, _on: bool) -> Result<(), i32> {
+        Ok(())
+    }
+    fn make_call(&mut self, acc: AccId, uri: &str) -> Result<CallId, i32> {
+        self.log(format!("make_call {acc} {uri}"));
+        self.next_call += 1;
+        Ok(self.next_call)
+    }
+    fn answer(&mut self, call: CallId, code: u16) -> Result<(), i32> {
+        self.log(format!("answer {call} {code}"));
+        Ok(())
+    }
+    fn hangup(&mut self, call: CallId) -> Result<(), i32> {
+        self.log(format!("hangup {call}"));
+        Ok(())
+    }
+    fn hold(&mut self, call: CallId, on: bool) -> Result<(), i32> {
+        self.log(format!("hold {call} {on}"));
+        Ok(())
+    }
+    fn mute(&mut self, call: CallId, on: bool) -> Result<(), i32> {
+        self.log(format!("mute {call} {on}"));
+        Ok(())
+    }
+    fn dtmf(&mut self, call: CallId, digits: &str) -> Result<(), i32> {
+        self.log(format!("dtmf {call} {digits}"));
+        Ok(())
+    }
+    fn play_waiting_beep(&mut self) -> Result<(), i32> {
+        self.log("beep");
         Ok(())
     }
 }

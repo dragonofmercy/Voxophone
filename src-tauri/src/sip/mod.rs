@@ -4,7 +4,7 @@ mod engine;
 mod fake;
 mod ffi;
 
-pub use engine::SipEngine;
+pub use engine::{call_uri, normalize_dial, SipEngine};
 
 pub type AccId = i32;
 pub type CallId = i32;
@@ -89,6 +89,12 @@ pub enum SipEvent {
         key: String,
         call: CallId,
         remote: String,
+    },
+    /// An outgoing call could not be placed (`code` 0: no SIP answer, e.g. unknown account or local error).
+    CallFailed {
+        key: String,
+        remote: String,
+        code: u16,
     },
 }
 

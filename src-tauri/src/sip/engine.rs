@@ -1,5 +1,5 @@
 use super::ffi::PjShim;
-use super::{AccId, AudioDevice, CallPhase, SipCommand, SipEvent};
+use super::{AccId, AudioDevice, CallId, CallPhase, SipCommand, SipEvent};
 use std::collections::HashMap;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::thread::JoinHandle;
@@ -29,6 +29,28 @@ pub trait Shim: Send {
     fn audio_devices(&self) -> Vec<AudioDevice>;
     fn set_audio_devs(&mut self, capture: i32, playback: i32) -> Result<(), i32>;
     fn ring(&mut self, on: bool) -> Result<(), i32>;
+    fn make_call(&mut self, acc: AccId, uri: &str) -> Result<CallId, i32>;
+    fn answer(&mut self, call: CallId, code: u16) -> Result<(), i32>;
+    fn hangup(&mut self, call: CallId) -> Result<(), i32>;
+    fn hold(&mut self, call: CallId, on: bool) -> Result<(), i32>;
+    fn mute(&mut self, call: CallId, on: bool) -> Result<(), i32>;
+    fn dtmf(&mut self, call: CallId, digits: &str) -> Result<(), i32>;
+    fn play_waiting_beep(&mut self) -> Result<(), i32>;
+}
+
+/// Dialed text as the user typed it, minus spaces and dots ("06 12.34.56.78" -> "0612345678").
+pub fn normalize_dial(input: &str) -> String {
+    input.chars().filter(|c| !c.is_whitespace() && *c != '.').collect()
+}
+
+/// SIP URI for a dialed input on an account's server; an input that already is a `sip:` URI is kept.
+pub fn call_uri(input: &str, server: &str) -> String {
+    let input = input.trim();
+    if input.starts_with("sip:") {
+        input.to_string()
+    } else {
+        format!("sip:{}@{server}", normalize_dial(input))
+    }
 }
 
 enum Msg {
@@ -63,7 +85,13 @@ impl SipEngine {
                     return;
                 }
                 let _ = ready_tx.send(Ok(()));
-                Engine { shim, events, accounts: HashMap::new() }.run(rx);
+                Engine {
+                    shim,
+                    events,
+                    accounts: HashMap::new(),
+                    calls: HashMap::new(),
+                }
+                .run(rx);
             })
             .map_err(|e| e.to_string())?;
         match ready_rx.recv() {
@@ -102,8 +130,10 @@ impl Drop for SipEngine {
 struct Engine {
     shim: Box<dyn Shim>,
     events: Sender<SipEvent>,
-    /// Persistent account key -> pjsua account id.
-    accounts: HashMap<String, AccId>,
+    /// Persistent account key -> (pjsua account id, server).
+    accounts: HashMap<String, (AccId, String)>,
+    /// Live calls -> true while an incoming call has not been answered yet.
+    calls: HashMap<CallId, bool>,
 }
 
 impl Engine {
@@ -124,7 +154,7 @@ impl Engine {
                 self.remove(&key);
                 match self.shim.add_account(&cfg.display_name, &cfg.extension, cfg.auth_user.as_deref(), &password, &cfg.server) {
                     Ok(acc) => {
-                        self.accounts.insert(key, acc);
+                        self.accounts.insert(key, (acc, cfg.server));
                     }
                     Err(_) => {
                         // pj status codes are not SIP codes: 0 makes the UI say "Serveur injoignable".
@@ -155,14 +185,45 @@ impl Engine {
                     eprintln!("sip: re-register failed (status {st})");
                 }
             }
+            SipCommand::MakeCall { key, uri } => {
+                let remote = if uri.trim().starts_with("sip:") { uri.trim().to_string() } else { normalize_dial(&uri) };
+                let placed = match self.accounts.get(&key) {
+                    Some((acc, server)) => self.shim.make_call(*acc, &call_uri(&uri, server)),
+                    None => Err(0),
+                };
+                match placed {
+                    Ok(call) => {
+                        self.calls.insert(call, false);
+                        let _ = self.events.send(SipEvent::Outgoing { key, call, remote });
+                    }
+                    Err(st) => {
+                        eprintln!("sip: make call failed (status {st})");
+                        let _ = self.events.send(SipEvent::CallFailed { key, remote, code: 0 });
+                    }
+                }
+            }
+            SipCommand::Answer(call) => {
+                if let Some(unanswered) = self.calls.get_mut(&call) {
+                    *unanswered = false;
+                }
+                log_err("answer", self.shim.answer(call, 200));
+            }
+            SipCommand::Hangup(call) => {
+                // An incoming call not answered yet is declined (486), anything else gets a BYE/CANCEL.
+                let result = if self.calls.get(&call) == Some(&true) { self.shim.answer(call, 486) } else { self.shim.hangup(call) };
+                log_err("hangup", result);
+            }
+            SipCommand::Hold(call, on) => log_err("hold", self.shim.hold(call, on)),
+            SipCommand::Mute(call, on) => log_err("mute", self.shim.mute(call, on)),
+            SipCommand::Dtmf(call, digits) => log_err("dtmf", self.shim.dtmf(call, &digits)),
             SipCommand::Shutdown => {}
-            // Calls, transfers and BLF arrive in later tasks.
+            // Transfers and BLF arrive in later tasks.
             _ => eprintln!("sip: command not supported yet"),
         }
     }
 
     fn remove(&mut self, key: &str) {
-        if let Some(acc) = self.accounts.remove(key) {
+        if let Some((acc, _)) = self.accounts.remove(key) {
             let _ = self.shim.remove_account(acc);
             // pjsua's own un-REGISTER report would find no key any more, so say it here (200 + inactive = "Off" in model::state).
             let _ = self.events.send(SipEvent::Registration { key: key.into(), code: 200, active: false });
@@ -170,11 +231,26 @@ impl Engine {
     }
 
     fn key_of(&self, acc: AccId) -> Option<String> {
-        self.accounts.iter().find(|(_, &a)| a == acc).map(|(k, _)| k.clone())
+        self.accounts.iter().find(|(_, (a, _))| *a == acc).map(|(k, _)| k.clone())
     }
 
     fn event(&mut self, ev: ShimEvent) {
         let code = u16::try_from(ev.code).unwrap_or(0);
+        match ev.kind {
+            EV_INCOMING => {
+                // Every incoming call rings (180), never an automatic 486; a call on top of another one gets the waiting beep.
+                let waiting = !self.calls.is_empty();
+                self.calls.insert(ev.call, true);
+                log_err("ringing", self.shim.answer(ev.call, 180));
+                if waiting {
+                    log_err("waiting beep", self.shim.play_waiting_beep());
+                }
+            }
+            EV_CALL_STATE if call_phase(ev.state) == Some(CallPhase::Disconnected) => {
+                self.calls.remove(&ev.call);
+            }
+            _ => {}
+        }
         let event = match ev.kind {
             EV_REG => self.key_of(ev.acc).map(|key| SipEvent::Registration { key, code, active: ev.state != 0 }),
             EV_INCOMING => self.key_of(ev.acc).map(|key| SipEvent::Incoming { key, call: ev.call, remote: ev.remote }),
@@ -196,10 +272,16 @@ impl Engine {
             std::thread::sleep(Duration::from_millis(20));
         }
         // Sends the un-REGISTERs without waiting; destroy then skips the network entirely.
-        for (_, acc) in self.accounts.drain() {
+        for (_, (acc, _)) in self.accounts.drain() {
             let _ = self.shim.remove_account(acc);
         }
         self.shim.destroy();
+    }
+}
+
+fn log_err(what: &str, result: Result<(), i32>) {
+    if let Err(st) = result {
+        eprintln!("sip: {what} failed (status {st})");
     }
 }
 
@@ -236,12 +318,33 @@ mod tests {
     /// pjsua is a process-wide singleton: tests using the real shim run one at a time.
     static PJSUA: Mutex<()> = Mutex::new(());
 
+    /// Real engine on the null sound device: unit tests never open the sound card.
+    fn real_engine(tx: Sender<SipEvent>) -> SipEngine {
+        std::env::set_var("VOX_NULL_AUDIO", "1");
+        SipEngine::start(0, tx).expect("engine starts")
+    }
+
     #[test]
     fn starts_and_shuts_down_without_accounts() {
         let _guard = PJSUA.lock().unwrap_or_else(|e| e.into_inner());
         let (tx, _rx) = channel();
-        let engine = SipEngine::start(0, tx).expect("engine starts");
+        real_engine(tx).shutdown();
+    }
+
+    #[test]
+    fn null_audio_keeps_sound_card_closed() {
+        let _guard = PJSUA.lock().unwrap_or_else(|e| e.into_inner());
+        let (tx, _rx) = channel();
+        let engine = real_engine(tx);
+        // Ringing connects a tone to the playback slot, which would open a real device.
+        engine.send(SipCommand::Ring(true));
+        let (reply, devices) = channel();
+        engine.send(SipCommand::ListAudioDevices(reply));
+        devices.recv().unwrap(); // the engine has processed Ring(true)
+        let open = crate::sip::ffi::snd_is_active();
+        engine.send(SipCommand::Ring(false));
         engine.shutdown();
+        assert!(!open, "a real sound device was opened");
     }
 
     fn cfg() -> AccountCfg {
@@ -283,8 +386,98 @@ mod tests {
 
     #[test]
     fn remove_unknown_account_is_noop() {
-        let log = with_fake(FakeShim::default(), |e, _| e.send(SipCommand::RemoveAccount("nope".into())));
+        let log = with_fake(FakeShim::default(), |e, rx| {
+            e.send(SipCommand::RemoveAccount("nope".into()));
+            assert!(rx.recv_timeout(Duration::from_millis(300)).is_err(), "no event expected");
+        });
         assert_eq!(log, ["init", "hangup_all", "destroy"]);
+    }
+
+    #[test]
+    fn dial_input_strips_spaces_and_dots() {
+        assert_eq!(normalize_dial("06 12.34.56.78"), "0612345678");
+        assert_eq!(normalize_dial(" 9902 "), "9902");
+    }
+
+    #[test]
+    fn make_call_builds_sip_uri() {
+        assert_eq!(call_uri("9902", "198.51.100.250"), "sip:9902@198.51.100.250");
+        assert_eq!(call_uri("06 12.34", "198.51.100.250"), "sip:061234@198.51.100.250");
+        assert_eq!(call_uri("sip:201@other.example", "198.51.100.250"), "sip:201@other.example");
+        let log = with_fake(FakeShim::default(), |e, rx| {
+            e.send(SipCommand::AddAccount {
+                key: "test".into(),
+                cfg: AccountCfg { server: "198.51.100.250".into(), ..cfg() },
+                password: "secret".into(),
+            });
+            e.send(SipCommand::MakeCall { key: "test".into(), uri: "99 02".into() });
+            let ev = rx.recv_timeout(Duration::from_secs(2)).expect("an outgoing event");
+            assert_eq!(
+                ev,
+                SipEvent::Outgoing {
+                    key: "test".into(),
+                    call: 1,
+                    remote: "9902".into()
+                }
+            );
+        });
+        assert!(log.contains(&"make_call 1 sip:9902@198.51.100.250".to_string()), "{log:?}");
+    }
+
+    #[test]
+    fn failed_call_is_reported() {
+        with_fake(FakeShim::default(), |e, rx| {
+            e.send(SipCommand::MakeCall { key: "nope".into(), uri: "9902".into() });
+            let ev = rx.recv_timeout(Duration::from_secs(2)).expect("a failure event");
+            assert_eq!(
+                ev,
+                SipEvent::CallFailed {
+                    key: "nope".into(),
+                    remote: "9902".into(),
+                    code: 0
+                }
+            );
+        });
+    }
+
+    #[test]
+    fn second_incoming_answers_180_and_beeps() {
+        let fake = FakeShim::default();
+        let shim = fake.clone();
+        let log = with_fake(fake, |e, _| {
+            add(e);
+            shim.emit(EV_INCOMING, 1, 0, 0);
+            e.send(SipCommand::Answer(0));
+            shim.emit(EV_CALL_STATE, 1, 0, 5);
+            shim.emit(EV_INCOMING, 1, 1, 0);
+        });
+        assert_eq!(log, ["init", "add 9999", "answer 0 180", "answer 0 200", "answer 1 180", "beep", "hangup_all", "remove 1", "destroy"]);
+    }
+
+    #[test]
+    fn hangup_declines_unanswered_incoming_else_bye() {
+        let fake = FakeShim::default();
+        let shim = fake.clone();
+        let log = with_fake(fake, |e, _| {
+            add(e);
+            shim.emit(EV_INCOMING, 1, 0, 0);
+            e.send(SipCommand::Hangup(0));
+            shim.emit(EV_CALL_STATE, 1, 0, 6);
+            shim.emit(EV_INCOMING, 1, 1, 0);
+            e.send(SipCommand::Answer(1));
+            e.send(SipCommand::Hangup(1));
+        });
+        assert_eq!(log, ["init", "add 9999", "answer 0 180", "answer 0 486", "answer 1 180", "answer 1 200", "hangup 1", "hangup_all", "remove 1", "destroy"]);
+    }
+
+    #[test]
+    fn hold_mute_dtmf_reach_the_shim() {
+        let log = with_fake(FakeShim::default(), |e, _| {
+            e.send(SipCommand::Hold(2, true));
+            e.send(SipCommand::Mute(2, true));
+            e.send(SipCommand::Dtmf(2, "12#".into()));
+        });
+        assert_eq!(log, ["init", "hold 2 true", "mute 2 true", "dtmf 2 12#", "hangup_all", "destroy"]);
     }
 
     #[test]
@@ -314,7 +507,7 @@ mod tests {
         let server = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
         server.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
         let (tx, _rx) = channel();
-        let engine = SipEngine::start(0, tx).expect("engine starts");
+        let engine = real_engine(tx);
         engine.send(SipCommand::AddAccount {
             key: "test".into(),
             cfg: AccountCfg {

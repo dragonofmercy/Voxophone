@@ -1,5 +1,6 @@
 /* Flat shim over pjsua, see vox.h. All functions except the callbacks run on the Rust SIP engine thread. */
 #include <pjsua-lib/pjsua.h>
+#include <windows.h>
 #include "vox.h"
 
 #ifndef VOX_VERSION
@@ -11,6 +12,10 @@ static pj_pool_t *g_pool;
 static pjmedia_port *g_ring_port;
 static pjsua_conf_port_id g_ring_slot = PJSUA_INVALID_ID;
 static int g_ring_on;
+static pjmedia_port *g_beep_port;
+static pjsua_conf_port_id g_beep_slot = PJSUA_INVALID_ID;
+/* Per call: capture stays disconnected from the call, including across the re-INVITEs of hold/resume. */
+static int g_muted[PJSUA_MAX_CALLS];
 
 /* PJSIP asserts when an unregistered thread calls into it; audio and foreign threads may reach the callbacks. */
 static void ensure_thread_registered(void)
@@ -50,6 +55,7 @@ static void on_incoming_call(pjsua_acc_id acc_id, pjsua_call_id call_id, pjsip_r
     pjsua_call_info ci;
     char remote[256];
     PJ_UNUSED_ARG(rdata);
+    g_muted[call_id] = 0;
     if (pjsua_call_get_info(call_id, &ci) != PJ_SUCCESS)
         return;
     pj_ansi_snprintf(remote, sizeof(remote), "%.*s", (int)ci.remote_info.slen, ci.remote_info.ptr);
@@ -62,6 +68,8 @@ static void on_call_state(pjsua_call_id call_id, pjsip_event *e)
     PJ_UNUSED_ARG(e);
     if (pjsua_call_get_info(call_id, &ci) != PJ_SUCCESS)
         return;
+    if (ci.state == PJSIP_INV_STATE_DISCONNECTED && g_beep_slot != PJSUA_INVALID_ID)
+        pjsua_conf_disconnect(g_beep_slot, 0); /* lets the sound device close once no call is left */
     emit(VOX_EV_CALL_STATE, ci.acc_id, call_id, ci.last_status, ci.state, NULL, NULL, NULL);
 }
 
@@ -71,10 +79,14 @@ static void on_call_media_state(pjsua_call_id call_id)
     if (pjsua_call_get_info(call_id, &ci) != PJ_SUCCESS)
         return;
     if (ci.media_status == PJSUA_CALL_MEDIA_ACTIVE) {
-        pjsua_conf_connect(ci.conf_slot, 0);
-        pjsua_conf_connect(0, ci.conf_slot);
-    } else if (ci.media_status == PJSUA_CALL_MEDIA_ERROR) {
-        emit(VOX_EV_MEDIA_ERROR, ci.acc_id, call_id, 0, 0, "media error", NULL, NULL);
+        /* Connecting to slot 0 opens the sound device: a failure here means no usable headset or speakers. */
+        pj_status_t st = pjsua_conf_connect(ci.conf_slot, 0);
+        if (st == PJ_SUCCESS && !g_muted[call_id])
+            st = pjsua_conf_connect(0, ci.conf_slot);
+        if (st != PJ_SUCCESS)
+            emit(VOX_EV_MEDIA_ERROR, ci.acc_id, call_id, st, 0, "Audio indisponible", NULL, NULL);
+    } else if (ci.media_status == PJSUA_CALL_MEDIA_ERROR || (ci.media_status == PJSUA_CALL_MEDIA_NONE && ci.state == PJSIP_INV_STATE_CONFIRMED)) {
+        emit(VOX_EV_MEDIA_ERROR, ci.acc_id, call_id, 0, 0, "Erreur audio", NULL, NULL);
     }
 }
 
@@ -86,40 +98,63 @@ static void on_call_transfer_status(pjsua_call_id call_id, int st_code, const pj
     emit(VOX_EV_TRANSFER, -1, call_id, st_code, 0, NULL, NULL, NULL);
 }
 
-static pj_status_t create_ring(unsigned clock_rate, unsigned ptime)
+static pj_status_t create_tonegen(const char *label, unsigned clock_rate, unsigned ptime, unsigned options, pjmedia_port **port, pjsua_conf_port_id *slot)
 {
-    pj_str_t name = pj_str("ring");
+    pj_str_t name = pj_str((char *)label);
+    pj_status_t st = pjmedia_tonegen_create2(g_pool, &name, clock_rate, 1, clock_rate * ptime / 1000, 16, options, port);
+    if (st != PJ_SUCCESS)
+        return st;
+    return pjsua_conf_add_port(g_pool, *port, slot);
+}
+
+/* Ring (looped 425 Hz, 1 s on / 4 s off) and waiting beep tone generators, connected to the playback slot on demand. */
+static pj_status_t create_tones(unsigned clock_rate, unsigned ptime)
+{
     pjmedia_tone_desc tone;
     pj_status_t st;
 
     g_pool = pjsua_pool_create("vox", 1000, 1000);
     if (!g_pool)
         return PJ_ENOMEM;
-    st = pjmedia_tonegen_create2(g_pool, &name, clock_rate, 1, clock_rate * ptime / 1000, 16, PJMEDIA_TONEGEN_LOOP, &g_ring_port);
+    st = create_tonegen("beep", clock_rate, ptime, 0, &g_beep_port, &g_beep_slot);
+    if (st != PJ_SUCCESS)
+        return st;
+    st = create_tonegen("ring", clock_rate, ptime, PJMEDIA_TONEGEN_LOOP, &g_ring_port, &g_ring_slot);
     if (st != PJ_SUCCESS)
         return st;
     pj_bzero(&tone, sizeof(tone));
     tone.freq1 = 425;
     tone.on_msec = 1000;
     tone.off_msec = 4000;
-    st = pjmedia_tonegen_play(g_ring_port, 1, &tone, PJMEDIA_TONEGEN_LOOP);
-    if (st != PJ_SUCCESS)
-        return st;
-    return pjsua_conf_add_port(g_pool, g_ring_port, &g_ring_slot);
+    return pjmedia_tonegen_play(g_ring_port, 1, &tone, PJMEDIA_TONEGEN_LOOP);
 }
 
-static void release_ring(void)
+static void release_tones(void)
 {
     if (g_ring_slot != PJSUA_INVALID_ID)
         pjsua_conf_remove_port(g_ring_slot);
     if (g_ring_port)
         pjmedia_port_destroy(g_ring_port);
+    if (g_beep_slot != PJSUA_INVALID_ID)
+        pjsua_conf_remove_port(g_beep_slot);
+    if (g_beep_port)
+        pjmedia_port_destroy(g_beep_port);
     if (g_pool)
         pj_pool_release(g_pool);
     g_ring_slot = PJSUA_INVALID_ID;
     g_ring_port = NULL;
+    g_beep_slot = PJSUA_INVALID_ID;
+    g_beep_port = NULL;
     g_pool = NULL;
     g_ring_on = 0;
+}
+
+/* VOX_NULL_AUDIO=1. Win32 lookup, not getenv: the CRT keeps its own copy and misses variables set later by Rust's std::env::set_var. */
+static int null_audio_requested(void)
+{
+    char value[8];
+    DWORD n = GetEnvironmentVariableA("VOX_NULL_AUDIO", value, sizeof(value));
+    return n == 1 && value[0] == '1';
 }
 
 int vox_init(vox_event_cb cb, unsigned port)
@@ -161,8 +196,11 @@ int vox_init(vox_event_cb cb, unsigned port)
     }
     if (st == PJ_SUCCESS)
         st = pjsua_start();
+    /* Tests run without a sound card (nothing plays in the dev PC's headset). */
+    if (st == PJ_SUCCESS && null_audio_requested())
+        st = pjsua_set_null_snd_dev();
     if (st == PJ_SUCCESS)
-        st = create_ring(media.clock_rate, media.audio_frame_ptime);
+        st = create_tones(media.clock_rate, media.audio_frame_ptime);
     if (st != PJ_SUCCESS)
         vox_destroy();
     return st;
@@ -171,7 +209,7 @@ int vox_init(vox_event_cb cb, unsigned port)
 int vox_destroy(void)
 {
     pj_status_t st;
-    release_ring();
+    release_tones();
     /* No network: an unreachable server must not delay exit. Unregistration is sent before, by vox_remove_account. */
     st = pjsua_destroy2(PJSUA_DESTROY_NO_NETWORK);
     g_cb = NULL;
@@ -237,6 +275,11 @@ int vox_hangup_all(void)
     return PJ_SUCCESS;
 }
 
+int vox_snd_is_active(void)
+{
+    return pjsua_snd_is_active() ? 1 : 0;
+}
+
 int vox_call_count(void)
 {
     return (int)pjsua_call_get_count();
@@ -261,6 +304,8 @@ int vox_audio_dev_info(int idx, char *name, int len, int *in_ch, int *out_ch)
 
 int vox_set_audio_devs(int capture_idx, int playback_idx)
 {
+    if (null_audio_requested())
+        return PJ_SUCCESS; /* tests stay on the null device */
     return pjsua_set_snd_dev(capture_idx < 0 ? PJMEDIA_AUD_DEFAULT_CAPTURE_DEV : capture_idx, playback_idx < 0 ? PJMEDIA_AUD_DEFAULT_PLAYBACK_DEV : playback_idx);
 }
 
@@ -282,14 +327,74 @@ int vox_ring(int on)
     return st;
 }
 
-/* implemented in Task 8 */
-int vox_make_call(int acc, const char *uri, int *out_call) { PJ_UNUSED_ARG(acc); PJ_UNUSED_ARG(uri); PJ_UNUSED_ARG(out_call); return PJ_ENOTSUP; }
-int vox_answer(int call, int code) { PJ_UNUSED_ARG(call); PJ_UNUSED_ARG(code); return PJ_ENOTSUP; }
-int vox_hangup(int call) { PJ_UNUSED_ARG(call); return PJ_ENOTSUP; }
-int vox_hold(int call, int on) { PJ_UNUSED_ARG(call); PJ_UNUSED_ARG(on); return PJ_ENOTSUP; }
-int vox_mute(int call, int on) { PJ_UNUSED_ARG(call); PJ_UNUSED_ARG(on); return PJ_ENOTSUP; }
-int vox_dtmf(int call, const char *digits) { PJ_UNUSED_ARG(call); PJ_UNUSED_ARG(digits); return PJ_ENOTSUP; }
-int vox_play_waiting_beep(void) { return PJ_ENOTSUP; }
+int vox_make_call(int acc, const char *uri, int *out_call)
+{
+    pj_str_t target = pj_str((char *)uri);
+    pjsua_call_id id;
+    pj_status_t st = pjsua_call_make_call(acc, &target, NULL, NULL, NULL, &id);
+    if (st == PJ_SUCCESS) {
+        g_muted[id] = 0;
+        if (out_call)
+            *out_call = id;
+    }
+    return st;
+}
+
+int vox_answer(int call, int code)
+{
+    return pjsua_call_answer(call, (unsigned)code, NULL, NULL);
+}
+
+int vox_hangup(int call)
+{
+    return pjsua_call_hangup(call, 0, NULL, NULL);
+}
+
+int vox_hold(int call, int on)
+{
+    return on ? pjsua_call_set_hold(call, NULL) : pjsua_call_reinvite(call, PJSUA_CALL_UNHOLD, NULL);
+}
+
+int vox_mute(int call, int on)
+{
+    /* The call's conf port is looked up each time: it changes when media is renegotiated. */
+    pjsua_conf_port_id slot;
+    pj_status_t st;
+    if (call < 0 || call >= PJSUA_MAX_CALLS || !pjsua_call_is_active(call))
+        return PJ_EINVAL;
+    g_muted[call] = !!on;
+    slot = pjsua_call_get_conf_port(call);
+    if (slot == PJSUA_INVALID_ID)
+        return PJ_SUCCESS; /* no media yet: on_call_media_state honours g_muted */
+    st = on ? pjsua_conf_disconnect(0, slot) : pjsua_conf_connect(0, slot);
+    return st;
+}
+
+int vox_dtmf(int call, const char *digits)
+{
+    pj_str_t d = pj_str((char *)digits);
+    return pjsua_call_dial_dtmf(call, &d);
+}
+
+int vox_play_waiting_beep(void)
+{
+    pjmedia_tone_desc tones[2];
+    unsigned i;
+    pj_status_t st;
+    if (g_beep_slot == PJSUA_INVALID_ID)
+        return PJ_EINVALIDOP;
+    pj_bzero(tones, sizeof(tones));
+    for (i = 0; i < 2; i++) {
+        tones[i].freq1 = 440;
+        tones[i].on_msec = 150;
+        tones[i].off_msec = 150;
+    }
+    pjmedia_tonegen_stop(g_beep_port);
+    st = pjmedia_tonegen_play(g_beep_port, 2, tones, 0);
+    if (st == PJ_SUCCESS)
+        st = pjsua_conf_connect(g_beep_slot, 0);
+    return st;
+}
 
 /* implemented in Task 9 */
 int vox_xfer(int call, const char *uri) { PJ_UNUSED_ARG(call); PJ_UNUSED_ARG(uri); return PJ_ENOTSUP; }

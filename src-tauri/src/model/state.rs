@@ -227,6 +227,7 @@ impl AppState {
                 }
                 fx
             }
+            SipEvent::CallFailed { key, remote, .. } => vec![Effect::History(history_of(&new_call(key, -1, remote, false, CallPhase::Disconnected, now_ms), now_ms))],
             SipEvent::MediaError { call, text } => {
                 if let Some(c) = self.find_call(*call) {
                     c.error = Some(text.clone());
@@ -388,6 +389,24 @@ mod tests {
         let fx = s.apply(&phase(3, CallPhase::Disconnected), 7);
         assert!(matches!(&fx[0], Effect::History(h) if !h.incoming));
         assert_eq!(fx[1], Effect::Ring);
+    }
+
+    #[test]
+    fn failed_outgoing_goes_to_history() {
+        let mut s = st();
+        let fx = s.apply(&SipEvent::CallFailed { key: "a".into(), remote: "9902".into(), code: 0 }, 42);
+        assert_eq!(
+            fx,
+            vec![Effect::History(HistoryEntry {
+                key: "a".into(),
+                remote: "9902".into(),
+                incoming: false,
+                answered: false,
+                at_ms: 42,
+                duration_s: 0
+            })]
+        );
+        assert!(s.calls.is_empty());
     }
 
     #[test]

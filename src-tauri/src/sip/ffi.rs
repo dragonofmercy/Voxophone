@@ -1,6 +1,6 @@
 //! Hand-written declarations of the C shim (`pjsip/vox.h`) and the real `Shim`. The only module with `unsafe`.
 use super::engine::{Shim, ShimEvent};
-use super::{AccId, AudioDevice};
+use super::{AccId, AudioDevice, CallId};
 use std::ffi::{c_char, c_int, c_uint, CStr, CString};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -36,6 +36,22 @@ extern "C" {
     fn vox_audio_dev_info(idx: c_int, name: *mut c_char, len: c_int, in_ch: *mut c_int, out_ch: *mut c_int) -> c_int;
     fn vox_set_audio_devs(capture_idx: c_int, playback_idx: c_int) -> c_int;
     fn vox_ring(on: c_int) -> c_int;
+    fn vox_make_call(acc: c_int, uri: *const c_char, out_call: *mut c_int) -> c_int;
+    fn vox_answer(call: c_int, code: c_int) -> c_int;
+    fn vox_hangup(call: c_int) -> c_int;
+    fn vox_hold(call: c_int, on: c_int) -> c_int;
+    fn vox_mute(call: c_int, on: c_int) -> c_int;
+    fn vox_dtmf(call: c_int, digits: *const c_char) -> c_int;
+    fn vox_play_waiting_beep() -> c_int;
+    #[cfg(test)]
+    fn vox_snd_is_active() -> c_int;
+}
+
+/// Whether pjsua has a real sound device open (test check for VOX_NULL_AUDIO).
+#[cfg(test)]
+pub(crate) fn snd_is_active() -> bool {
+    // SAFETY: no arguments; only reads a pjsua flag.
+    unsafe { vox_snd_is_active() != 0 }
 }
 
 type Sink = Box<dyn Fn(ShimEvent) + Send>;
@@ -164,5 +180,44 @@ impl Shim for PjShim {
     fn ring(&mut self, on: bool) -> Result<(), i32> {
         // SAFETY: plain integer argument.
         status(unsafe { vox_ring(c_int::from(on)) })
+    }
+
+    fn make_call(&mut self, acc: AccId, uri: &str) -> Result<CallId, i32> {
+        let uri = cstr(uri)?;
+        let mut call: c_int = -1;
+        // SAFETY: uri is a live CString for the duration of the call; pjsua copies it.
+        status(unsafe { vox_make_call(acc, uri.as_ptr(), &mut call) })?;
+        Ok(call)
+    }
+
+    fn answer(&mut self, call: CallId, code: u16) -> Result<(), i32> {
+        // SAFETY: plain integer arguments.
+        status(unsafe { vox_answer(call, c_int::from(code)) })
+    }
+
+    fn hangup(&mut self, call: CallId) -> Result<(), i32> {
+        // SAFETY: plain integer argument.
+        status(unsafe { vox_hangup(call) })
+    }
+
+    fn hold(&mut self, call: CallId, on: bool) -> Result<(), i32> {
+        // SAFETY: plain integer arguments.
+        status(unsafe { vox_hold(call, c_int::from(on)) })
+    }
+
+    fn mute(&mut self, call: CallId, on: bool) -> Result<(), i32> {
+        // SAFETY: plain integer arguments.
+        status(unsafe { vox_mute(call, c_int::from(on)) })
+    }
+
+    fn dtmf(&mut self, call: CallId, digits: &str) -> Result<(), i32> {
+        let digits = cstr(digits)?;
+        // SAFETY: digits is a live CString for the duration of the call; pjsua copies it.
+        status(unsafe { vox_dtmf(call, digits.as_ptr()) })
+    }
+
+    fn play_waiting_beep(&mut self) -> Result<(), i32> {
+        // SAFETY: no arguments.
+        status(unsafe { vox_play_waiting_beep() })
     }
 }
