@@ -1,0 +1,418 @@
+use super::blf::{parse_dialog_info, BlfState};
+use crate::sip::{CallId, CallPhase, SipEvent};
+use serde::{Deserialize, Serialize};
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryEntry {
+    pub key: String,
+    pub remote: String,
+    pub incoming: bool,
+    pub answered: bool,
+    pub at_ms: u64,
+    pub duration_s: u32,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(tag = "kind", content = "reason", rename_all = "camelCase")]
+pub enum RegView {
+    Off,
+    Registering,
+    Ok,
+    Failed(String),
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountView {
+    pub key: String,
+    pub label: String,
+    pub reg: RegView,
+    pub is_default: bool,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CallView {
+    pub call: CallId,
+    pub key: String,
+    pub remote: String,
+    pub incoming: bool,
+    pub phase: CallPhase,
+    pub held: bool,
+    pub muted: bool,
+    pub since_ms: Option<u64>,
+    pub error: Option<String>,
+    /// When the call started (history timestamp); not sent to the UI.
+    #[serde(skip)]
+    pub started_ms: u64,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct BlfView {
+    pub key: String,
+    pub extension: String,
+    pub state: BlfState,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Effect {
+    Ring,
+    WaitingBeep,
+    StopRing,
+    History(HistoryEntry),
+}
+
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct AppState {
+    pub accounts: Vec<AccountView>,
+    pub calls: Vec<CallView>,
+    pub blf: Vec<BlfView>,
+    pub waiting: Option<CallView>,
+}
+
+pub fn reg_reason(code: u16) -> String {
+    match code {
+        200 => String::new(),
+        401 | 403 => "Mot de passe ou identifiant incorrect".into(),
+        0 | 408 | 503 => "Serveur injoignable".into(),
+        c => format!("Erreur d'enregistrement ({c})"),
+    }
+}
+
+fn new_call(key: &str, call: CallId, remote: &str, incoming: bool, phase: CallPhase, now_ms: u64) -> CallView {
+    CallView {
+        call,
+        key: key.into(),
+        remote: remote.into(),
+        incoming,
+        phase,
+        held: false,
+        muted: false,
+        since_ms: None,
+        error: None,
+        started_ms: now_ms,
+    }
+}
+
+fn history_of(c: &CallView, now_ms: u64) -> HistoryEntry {
+    HistoryEntry {
+        key: c.key.clone(),
+        remote: c.remote.clone(),
+        incoming: c.incoming,
+        answered: c.since_ms.is_some(),
+        at_ms: c.started_ms,
+        duration_s: c.since_ms.map_or(0, |s| (now_ms.saturating_sub(s) / 1000) as u32),
+    }
+}
+
+impl AppState {
+    pub fn set_accounts(&mut self, accounts: Vec<(String, String, bool)>) {
+        let old = std::mem::take(&mut self.accounts);
+        self.accounts = accounts
+            .into_iter()
+            .map(|(key, label, is_default)| {
+                let reg = old.iter().find(|a| a.key == key).map_or(RegView::Off, |a| a.reg.clone());
+                AccountView { key, label, reg, is_default }
+            })
+            .collect();
+        let accounts = &self.accounts;
+        self.blf.retain(|b| accounts.iter().any(|a| a.key == b.key));
+    }
+
+    pub fn set_watched(&mut self, key: &str, extensions: Vec<String>) {
+        let mut old = std::mem::take(&mut self.blf);
+        let mut fresh = Vec::new();
+        for ext in extensions {
+            let state = old.iter().find(|b| b.key == key && b.extension == ext).map_or(BlfState::Unknown, |b| b.state);
+            fresh.push(BlfView { key: key.into(), extension: ext, state });
+        }
+        old.retain(|b| b.key != key);
+        old.extend(fresh);
+        self.blf = old;
+    }
+
+    pub fn set_held(&mut self, call: CallId, on: bool) {
+        if let Some(c) = self.calls.iter_mut().find(|c| c.call == call) {
+            c.held = on;
+        }
+    }
+
+    pub fn set_muted(&mut self, call: CallId, on: bool) {
+        if let Some(c) = self.calls.iter_mut().find(|c| c.call == call) {
+            c.muted = on;
+        }
+    }
+
+    fn find_call(&mut self, call: CallId) -> Option<&mut CallView> {
+        let waiting = self.waiting.as_mut().filter(|w| w.call == call);
+        let active = self.calls.iter_mut().find(|c| c.call == call);
+        active.or(waiting)
+    }
+
+    /// A call we are talking on or placing; an incoming call still ringing does not count.
+    fn busy(&self) -> bool {
+        self.calls.iter().any(|c| c.phase == CallPhase::Confirmed || (c.incoming && c.phase == CallPhase::Connecting) || !c.incoming)
+    }
+
+    pub fn apply(&mut self, ev: &SipEvent, now_ms: u64) -> Vec<Effect> {
+        match ev {
+            SipEvent::Registration { key, code, active } => {
+                let reg = match (*active, *code) {
+                    (true, 200) => RegView::Ok,
+                    (_, 100..=199) => RegView::Registering,
+                    (false, 200) => RegView::Off,
+                    _ => RegView::Failed(reg_reason(*code)),
+                };
+                if let Some(a) = self.accounts.iter_mut().find(|a| a.key == *key) {
+                    a.reg = reg;
+                }
+                vec![]
+            }
+            SipEvent::Incoming { key, call, remote } => {
+                let view = new_call(key, *call, remote, true, CallPhase::Ringing, now_ms);
+                if self.busy() && self.waiting.is_none() {
+                    self.waiting = Some(view);
+                    vec![Effect::WaitingBeep]
+                } else {
+                    self.calls.push(view);
+                    vec![if self.busy() { Effect::WaitingBeep } else { Effect::Ring }]
+                }
+            }
+            SipEvent::Outgoing { key, call, remote } => {
+                self.calls.push(new_call(key, *call, remote, false, CallPhase::Calling, now_ms));
+                vec![]
+            }
+            SipEvent::CallState { call, state, .. } => {
+                if *state != CallPhase::Disconnected {
+                    if let Some(c) = self.find_call(*call) {
+                        c.phase = *state;
+                        if *state == CallPhase::Confirmed {
+                            c.since_ms = Some(now_ms);
+                        }
+                    }
+                    return vec![];
+                }
+                if self.waiting.as_ref().is_some_and(|w| w.call == *call) {
+                    let w = self.waiting.take().unwrap();
+                    return vec![Effect::History(history_of(&w, now_ms))];
+                }
+                let Some(pos) = self.calls.iter().position(|c| c.call == *call) else { return vec![] };
+                let c = self.calls.remove(pos);
+                let mut fx = Vec::new();
+                if c.incoming && c.since_ms.is_none() {
+                    fx.push(Effect::StopRing);
+                }
+                fx.push(Effect::History(history_of(&c, now_ms)));
+                if !self.busy() {
+                    if let Some(w) = self.waiting.take() {
+                        self.calls.push(w);
+                        fx.push(Effect::Ring);
+                    }
+                }
+                fx
+            }
+            SipEvent::MediaError { call, text } => {
+                if let Some(c) = self.find_call(*call) {
+                    c.error = Some(text.clone());
+                }
+                vec![]
+            }
+            SipEvent::Transfer { call, code } => {
+                if *code >= 300 {
+                    if let Some(c) = self.find_call(*call) {
+                        c.error = Some("Transfert refusé".into());
+                    }
+                }
+                vec![]
+            }
+            SipEvent::BlfNotify { key, extension, body } => {
+                if let Some(b) = self.blf.iter_mut().find(|b| b.key == *key && b.extension == *extension) {
+                    b.state = parse_dialog_info(body);
+                }
+                vec![]
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn incoming(call: CallId) -> SipEvent {
+        SipEvent::Incoming { key: "a".into(), call, remote: "201".into() }
+    }
+    fn phase(call: CallId, state: CallPhase) -> SipEvent {
+        SipEvent::CallState { call, state, code: 200 }
+    }
+    fn st() -> AppState {
+        let mut s = AppState::default();
+        s.set_accounts(vec![("a".into(), "A".into(), true)]);
+        s
+    }
+
+    #[test]
+    fn incoming_while_idle_rings() {
+        let mut s = st();
+        assert_eq!(s.apply(&incoming(1), 10), vec![Effect::Ring]);
+        assert_eq!(s.calls.len(), 1);
+        assert!(s.waiting.is_none());
+    }
+
+    #[test]
+    fn second_incoming_during_call_goes_to_waiting() {
+        let mut s = st();
+        s.apply(&incoming(1), 0);
+        s.apply(&phase(1, CallPhase::Confirmed), 1);
+        assert_eq!(s.apply(&incoming(2), 2), vec![Effect::WaitingBeep]);
+        assert_eq!(s.calls.len(), 1);
+        assert_eq!(s.waiting.as_ref().unwrap().call, 2);
+    }
+
+    #[test]
+    fn waiting_becomes_incoming_when_call_ends() {
+        let mut s = st();
+        s.apply(&incoming(1), 0);
+        s.apply(&phase(1, CallPhase::Confirmed), 1000);
+        s.apply(&incoming(2), 2000);
+        let fx = s.apply(&phase(1, CallPhase::Disconnected), 5000);
+        assert!(matches!(fx[0], Effect::History(_)));
+        assert_eq!(fx[1], Effect::Ring);
+        assert!(s.waiting.is_none());
+        assert_eq!(s.calls.len(), 1);
+        assert_eq!(s.calls[0].call, 2);
+    }
+
+    #[test]
+    fn waiting_call_hanging_up_is_cleared() {
+        let mut s = st();
+        s.apply(&incoming(1), 0);
+        s.apply(&phase(1, CallPhase::Confirmed), 1);
+        s.apply(&incoming(2), 2);
+        let fx = s.apply(&phase(2, CallPhase::Disconnected), 3);
+        assert!(matches!(&fx[..], [Effect::History(h)] if !h.answered));
+        assert!(s.waiting.is_none());
+        assert_eq!(s.calls.len(), 1);
+    }
+
+    #[test]
+    fn media_error_keeps_call_active() {
+        let mut s = st();
+        s.apply(&incoming(1), 0);
+        s.apply(&phase(1, CallPhase::Confirmed), 1);
+        s.apply(&SipEvent::MediaError { call: 1, text: "Casque débranché".into() }, 2);
+        assert_eq!(s.calls[0].error.as_deref(), Some("Casque débranché"));
+        assert_eq!(s.calls[0].phase, CallPhase::Confirmed);
+    }
+
+    #[test]
+    fn disconnect_produces_history() {
+        let mut s = st();
+        s.apply(&incoming(1), 100);
+        s.apply(&phase(1, CallPhase::Confirmed), 1000);
+        let fx = s.apply(&phase(1, CallPhase::Disconnected), 8500);
+        assert_eq!(
+            fx,
+            vec![Effect::History(HistoryEntry {
+                key: "a".into(),
+                remote: "201".into(),
+                incoming: true,
+                answered: true,
+                at_ms: 100,
+                duration_s: 7
+            })]
+        );
+        assert!(s.calls.is_empty());
+
+        s.apply(&incoming(2), 200);
+        let fx = s.apply(&phase(2, CallPhase::Disconnected), 9000);
+        assert_eq!(fx[0], Effect::StopRing);
+        assert!(matches!(&fx[1], Effect::History(h) if !h.answered && h.duration_s == 0 && h.at_ms == 200));
+    }
+
+    #[test]
+    fn outgoing_call_flow() {
+        let mut s = st();
+        s.apply(&SipEvent::Outgoing { key: "a".into(), call: 3, remote: "300".into() }, 5);
+        assert!(!s.calls[0].incoming);
+        assert_eq!(s.apply(&incoming(4), 6), vec![Effect::WaitingBeep]);
+        let fx = s.apply(&phase(3, CallPhase::Disconnected), 7);
+        assert!(matches!(&fx[0], Effect::History(h) if !h.incoming));
+        assert_eq!(fx[1], Effect::Ring);
+    }
+
+    #[test]
+    fn transfer_failure_sets_error() {
+        let mut s = st();
+        s.apply(&incoming(1), 0);
+        s.apply(&phase(1, CallPhase::Confirmed), 1);
+        s.apply(&SipEvent::Transfer { call: 1, code: 200 }, 2);
+        assert!(s.calls[0].error.is_none());
+        s.apply(&SipEvent::Transfer { call: 1, code: 486 }, 3);
+        assert_eq!(s.calls[0].error.as_deref(), Some("Transfert refusé"));
+        assert_eq!(s.calls.len(), 1);
+    }
+
+    #[test]
+    fn reg_reason_maps_status_codes() {
+        for c in [401, 403] {
+            assert_eq!(reg_reason(c), "Mot de passe ou identifiant incorrect");
+        }
+        for c in [408, 503, 0] {
+            assert_eq!(reg_reason(c), "Serveur injoignable");
+        }
+        assert_eq!(reg_reason(200), "");
+        assert_eq!(reg_reason(500), "Erreur d'enregistrement (500)");
+    }
+
+    #[test]
+    fn registration_states() {
+        let mut s = st();
+        let reg = |code, active| SipEvent::Registration { key: "a".into(), code, active };
+        s.apply(&reg(100, true), 0);
+        assert_eq!(s.accounts[0].reg, RegView::Registering);
+        s.apply(&reg(200, true), 0);
+        assert_eq!(s.accounts[0].reg, RegView::Ok);
+        s.apply(&reg(401, true), 0);
+        assert_eq!(s.accounts[0].reg, RegView::Failed("Mot de passe ou identifiant incorrect".into()));
+        s.apply(&reg(200, false), 0);
+        assert_eq!(s.accounts[0].reg, RegView::Off);
+        assert_eq!(serde_json::to_string(&RegView::Failed("x".into())).unwrap(), r#"{"kind":"failed","reason":"x"}"#);
+    }
+
+    #[test]
+    fn accounts_and_blf_bookkeeping() {
+        let mut s = st();
+        s.apply(&SipEvent::Registration { key: "a".into(), code: 200, active: true }, 0);
+        s.set_watched("a", vec!["101".into(), "102".into()]);
+        let busy = r#"<dialog-info><dialog id="1"><state>confirmed</state></dialog></dialog-info>"#;
+        s.apply(
+            &SipEvent::BlfNotify {
+                key: "a".into(),
+                extension: "101".into(),
+                body: busy.into(),
+            },
+            0,
+        );
+        s.apply(
+            &SipEvent::BlfNotify {
+                key: "zz".into(),
+                extension: "101".into(),
+                body: busy.into(),
+            },
+            0,
+        );
+        assert_eq!(s.blf[0].state, BlfState::Busy);
+        s.set_watched("a", vec!["101".into(), "103".into()]);
+        assert_eq!(s.blf[0].state, BlfState::Busy);
+        assert_eq!(s.blf[1].state, BlfState::Unknown);
+        s.set_accounts(vec![("a".into(), "A2".into(), false), ("b".into(), "B".into(), true)]);
+        assert_eq!(s.accounts[0].reg, RegView::Ok);
+        assert_eq!(s.accounts[1].reg, RegView::Off);
+        s.set_accounts(vec![("b".into(), "B".into(), true)]);
+        assert!(s.blf.is_empty());
+    }
+}

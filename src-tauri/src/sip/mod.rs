@@ -54,15 +54,44 @@ pub struct AccountCfg {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SipEvent {
-    Registration { key: String, code: u16, active: bool },
-    Incoming { key: String, call: CallId, remote: String },
-    CallState { call: CallId, state: CallPhase, code: u16 },
-    MediaError { call: CallId, text: String },
-    Transfer { call: CallId, code: u16 },
-    BlfNotify { key: String, extension: String, body: String },
+    Registration {
+        key: String,
+        code: u16,
+        active: bool,
+    },
+    Incoming {
+        key: String,
+        call: CallId,
+        remote: String,
+    },
+    CallState {
+        call: CallId,
+        state: CallPhase,
+        code: u16,
+    },
+    MediaError {
+        call: CallId,
+        text: String,
+    },
+    Transfer {
+        call: CallId,
+        code: u16,
+    },
+    BlfNotify {
+        key: String,
+        extension: String,
+        body: String,
+    },
+    /// Emitted once an outgoing call has been placed.
+    Outgoing {
+        key: String,
+        call: CallId,
+        remote: String,
+    },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub enum CallPhase {
     Calling,
     Ringing,
