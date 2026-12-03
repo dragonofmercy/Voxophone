@@ -97,6 +97,10 @@ fn new_call(key: &str, call: CallId, remote: &str, incoming: bool, phase: CallPh
     }
 }
 
+fn is_ringing(p: CallPhase) -> bool {
+    matches!(p, CallPhase::Calling | CallPhase::Ringing | CallPhase::Early)
+}
+
 fn history_of(c: &CallView, now_ms: u64) -> HistoryEntry {
     HistoryEntry {
         key: c.key.clone(),
@@ -152,9 +156,9 @@ impl AppState {
         active.or(waiting)
     }
 
-    /// A call we are talking on or placing; an incoming call still ringing does not count.
+    /// `calls` holds at most one call; any further incoming call waits.
     fn busy(&self) -> bool {
-        self.calls.iter().any(|c| c.phase == CallPhase::Confirmed || (c.incoming && c.phase == CallPhase::Connecting) || !c.incoming)
+        !self.calls.is_empty()
     }
 
     pub fn apply(&mut self, ev: &SipEvent, now_ms: u64) -> Vec<Effect> {
@@ -173,12 +177,15 @@ impl AppState {
             }
             SipEvent::Incoming { key, call, remote } => {
                 let view = new_call(key, *call, remote, true, CallPhase::Ringing, now_ms);
-                if self.busy() && self.waiting.is_none() {
+                if !self.busy() {
+                    self.calls.push(view);
+                    vec![Effect::Ring]
+                } else if self.waiting.is_none() {
                     self.waiting = Some(view);
                     vec![Effect::WaitingBeep]
                 } else {
-                    self.calls.push(view);
-                    vec![if self.busy() { Effect::WaitingBeep } else { Effect::Ring }]
+                    // Third call: not tracked, it keeps ringing server-side.
+                    vec![]
                 }
             }
             SipEvent::Outgoing { key, call, remote } => {
@@ -187,13 +194,19 @@ impl AppState {
             }
             SipEvent::CallState { call, state, .. } => {
                 if *state != CallPhase::Disconnected {
+                    let mut fx = Vec::new();
+                    let in_calls = self.calls.iter().any(|c| c.call == *call);
                     if let Some(c) = self.find_call(*call) {
+                        let answered = matches!(*state, CallPhase::Connecting | CallPhase::Confirmed);
+                        if in_calls && c.incoming && answered && is_ringing(c.phase) {
+                            fx.push(Effect::StopRing);
+                        }
                         c.phase = *state;
                         if *state == CallPhase::Confirmed {
                             c.since_ms = Some(now_ms);
                         }
                     }
-                    return vec![];
+                    return fx;
                 }
                 if self.waiting.as_ref().is_some_and(|w| w.call == *call) {
                     let w = self.waiting.take().unwrap();
@@ -202,7 +215,7 @@ impl AppState {
                 let Some(pos) = self.calls.iter().position(|c| c.call == *call) else { return vec![] };
                 let c = self.calls.remove(pos);
                 let mut fx = Vec::new();
-                if c.incoming && c.since_ms.is_none() {
+                if c.incoming && is_ringing(c.phase) {
                     fx.push(Effect::StopRing);
                 }
                 fx.push(Effect::History(history_of(&c, now_ms)));
@@ -331,6 +344,39 @@ mod tests {
         let fx = s.apply(&phase(2, CallPhase::Disconnected), 9000);
         assert_eq!(fx[0], Effect::StopRing);
         assert!(matches!(&fx[1], Effect::History(h) if !h.answered && h.duration_s == 0 && h.at_ms == 200));
+    }
+
+    #[test]
+    fn answering_stops_ring() {
+        let mut s = st();
+        s.apply(&incoming(1), 0);
+        assert_eq!(s.apply(&phase(1, CallPhase::Connecting), 1), vec![Effect::StopRing]);
+        assert!(s.apply(&phase(1, CallPhase::Confirmed), 2).is_empty());
+        // promoted waiting call also stops its ring when answered
+        s.apply(&incoming(2), 3);
+        s.apply(&phase(1, CallPhase::Disconnected), 4);
+        assert_eq!(s.apply(&phase(2, CallPhase::Confirmed), 5), vec![Effect::StopRing]);
+    }
+
+    #[test]
+    fn second_incoming_while_first_rings_goes_to_waiting() {
+        let mut s = st();
+        s.apply(&incoming(1), 0);
+        assert_eq!(s.apply(&incoming(2), 1), vec![Effect::WaitingBeep]);
+        assert_eq!(s.calls.len(), 1);
+        assert_eq!(s.waiting.as_ref().unwrap().call, 2);
+    }
+
+    #[test]
+    fn third_incoming_is_ignored() {
+        let mut s = st();
+        s.apply(&incoming(1), 0);
+        s.apply(&incoming(2), 1);
+        let before = s.clone();
+        assert!(s.apply(&incoming(3), 2).is_empty());
+        assert_eq!(s, before);
+        assert!(s.apply(&phase(3, CallPhase::Disconnected), 3).is_empty());
+        assert_eq!(s, before);
     }
 
     #[test]
