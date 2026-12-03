@@ -1,5 +1,5 @@
 //! Hand-written declarations of the C shim (`pjsip/vox.h`) and the real `Shim`. The only module with `unsafe`.
-use super::engine::{Shim, ShimEvent};
+use super::engine::{BuddyId, Shim, ShimEvent};
 use super::{AccId, AudioDevice, CallId};
 use std::ffi::{c_char, c_int, c_uint, CStr, CString};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -45,6 +45,8 @@ extern "C" {
     fn vox_play_waiting_beep() -> c_int;
     fn vox_xfer(call: c_int, uri: *const c_char) -> c_int;
     fn vox_xfer_replaces(call: c_int, dest_call: c_int) -> c_int;
+    fn vox_watch(acc: c_int, uri: *const c_char, out_buddy: *mut c_int) -> c_int;
+    fn vox_unwatch(buddy: c_int) -> c_int;
     #[cfg(test)]
     fn vox_snd_is_active() -> c_int;
 }
@@ -76,7 +78,6 @@ extern "C" fn on_event(ev: *const VoxEvent) {
         state: ev.state,
         text: text(ev.text),
         remote: text(ev.remote),
-        ext: text(ev.ext),
     };
     if let Some(sink) = SINK.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
         sink(event);
@@ -232,5 +233,18 @@ impl Shim for PjShim {
     fn xfer_replaces(&mut self, call: CallId, dest: CallId) -> Result<(), i32> {
         // SAFETY: plain integer arguments.
         status(unsafe { vox_xfer_replaces(call, dest) })
+    }
+
+    fn watch(&mut self, acc: AccId, uri: &str) -> Result<BuddyId, i32> {
+        let uri = cstr(uri)?;
+        let mut buddy: c_int = -1;
+        // SAFETY: uri is a live CString for the duration of the call; pjsua copies it.
+        status(unsafe { vox_watch(acc, uri.as_ptr(), &mut buddy) })?;
+        Ok(buddy)
+    }
+
+    fn unwatch(&mut self, buddy: BuddyId) -> Result<(), i32> {
+        // SAFETY: plain integer argument.
+        status(unsafe { vox_unwatch(buddy) })
     }
 }

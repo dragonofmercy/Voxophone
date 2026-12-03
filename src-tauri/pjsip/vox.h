@@ -8,7 +8,7 @@ enum vox_event_kind {
     VOX_EV_CALL_STATE = 3, /* call, state (pjsip_inv_state), code */
     VOX_EV_MEDIA_ERROR = 4, /* call, text */
     VOX_EV_TRANSFER = 5, /* call, code */
-    VOX_EV_BLF = 6,      /* acc, ext, text (NOTIFY body) */
+    VOX_EV_BLF = 6,      /* call = buddy id from vox_watch, text (raw NOTIFY body, may be empty) */
     VOX_EV_HELD = 7      /* call, state (1 = held by us, 0 = active or held by the remote) */
 };
 
@@ -40,7 +40,9 @@ int vox_mute(int call, int on);
 int vox_dtmf(int call, const char *digits);
 int vox_xfer(int call, const char *uri);
 int vox_xfer_replaces(int call, int dest_call);
+/* Dialog-event (BLF) subscription through account acc; pjsua refreshes it and re-subscribes after a termination. */
 int vox_watch(int acc, const char *uri, int *out_buddy);
+/* Unsubscribes (without waiting for the answer) and frees the buddy; call before removing its account. */
 int vox_unwatch(int buddy);
 int vox_audio_dev_count(void);
 int vox_audio_dev_info(int idx, char *name, int len, int *in_ch, int *out_ch);

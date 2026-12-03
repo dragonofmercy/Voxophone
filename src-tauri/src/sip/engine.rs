@@ -14,7 +14,6 @@ pub struct ShimEvent {
     pub state: i32,
     pub text: String,
     pub remote: String,
-    pub ext: String,
 }
 
 /// Seam over the C shim: one method per `vox_*` call the engine uses. Errors are `pj_status_t` codes.
@@ -40,7 +39,13 @@ pub trait Shim: Send {
     fn xfer(&mut self, call: CallId, uri: &str) -> Result<(), i32>;
     /// Attended transfer: REFER `call` to the remote party of `dest`, replacing `dest`.
     fn xfer_replaces(&mut self, call: CallId, dest: CallId) -> Result<(), i32>;
+    /// Dialog-event (BLF) subscription to `uri` through `acc`; returns the pjsua buddy id.
+    fn watch(&mut self, acc: AccId, uri: &str) -> Result<BuddyId, i32>;
+    /// Unsubscribes and deletes the buddy.
+    fn unwatch(&mut self, buddy: BuddyId) -> Result<(), i32>;
 }
+
+pub type BuddyId = i32;
 
 /// Dialed text as the user typed it, minus spaces and dots ("06 12.34.56.78" -> "0612345678").
 pub fn normalize_dial(input: &str) -> String {
@@ -55,6 +60,11 @@ pub fn call_uri(input: &str, server: &str) -> String {
     } else {
         format!("sip:{}@{server}", normalize_dial(input))
     }
+}
+
+/// Directed pickup of the call ringing on `ext` (the prefix is `**` on FreePBX).
+pub fn pickup_uri(prefix: &str, ext: &str, server: &str) -> String {
+    call_uri(&format!("{prefix}{ext}"), server)
 }
 
 enum Msg {
@@ -95,6 +105,7 @@ impl SipEngine {
                     accounts: HashMap::new(),
                     calls: HashMap::new(),
                     consults: HashMap::new(),
+                    watches: HashMap::new(),
                 }
                 .run(rx);
             })
@@ -141,6 +152,8 @@ struct Engine {
     calls: HashMap<CallId, (bool, String)>,
     /// Attended transfers in progress: held call -> consult call, both hung up once the transfer succeeds.
     consults: HashMap<CallId, CallId>,
+    /// BLF subscriptions: pjsua buddy -> (account key, watched extension).
+    watches: HashMap<BuddyId, (String, String)>,
 }
 
 impl Engine {
@@ -247,9 +260,38 @@ impl Engine {
                 }
                 self.transfer_sent(held, result);
             }
+            SipCommand::Watch { key, extensions } => self.watch(&key, &extensions),
             SipCommand::Shutdown => {}
-            // BLF arrives in a later task.
-            _ => eprintln!("sip: command not supported yet"),
+        }
+    }
+
+    /// Makes `key`'s subscriptions match `extensions`: drops the ones no longer listed, subscribes to the new ones.
+    fn watch(&mut self, key: &str, extensions: &[String]) {
+        let Some((acc, server)) = self.accounts.get(key).cloned() else {
+            eprintln!("sip: watch on unknown account");
+            return;
+        };
+        self.unwatch(|k, ext| k == key && !extensions.contains(&ext.to_string()));
+        for ext in extensions {
+            if self.watches.values().any(|(k, e)| k == key && e == ext) {
+                continue;
+            }
+            match self.shim.watch(acc, &call_uri(ext, &server)) {
+                Ok(buddy) => {
+                    self.watches.insert(buddy, (key.into(), ext.clone()));
+                }
+                Err(st) => eprintln!("sip: watch failed (status {st})"),
+            }
+        }
+    }
+
+    /// Unsubscribes every watch `f` selects, by buddy id (pjsua needs the account alive while its buddies exist).
+    fn unwatch(&mut self, f: impl Fn(&str, &str) -> bool) {
+        let mut gone: Vec<BuddyId> = self.watches.iter().filter(|(_, (k, e))| f(k, e)).map(|(b, _)| *b).collect();
+        gone.sort_unstable();
+        for buddy in gone {
+            self.watches.remove(&buddy);
+            log_err("unwatch", self.shim.unwatch(buddy));
         }
     }
 
@@ -263,6 +305,7 @@ impl Engine {
 
     fn remove(&mut self, key: &str) {
         if let Some((acc, _)) = self.accounts.remove(key) {
+            self.unwatch(|k, _| k == key);
             let _ = self.shim.remove_account(acc);
             // pjsua's own un-REGISTER report would find no key any more, so say it here (200 + inactive = "Off" in model::state).
             let _ = self.events.send(SipEvent::Registration { key: key.into(), code: 200, active: false });
@@ -313,7 +356,12 @@ impl Engine {
             EV_MEDIA_ERROR => Some(SipEvent::MediaError { call: ev.call, text: ev.text }),
             EV_TRANSFER => Some(SipEvent::Transfer { call: ev.call, code }),
             EV_HELD => Some(SipEvent::Held { call: ev.call, held: ev.state != 0 }),
-            EV_BLF => self.key_of(ev.acc).map(|key| SipEvent::BlfNotify { key, extension: ev.ext, body: ev.text }),
+            // `call` carries the buddy id; a NOTIFY racing an unwatch finds no entry and is dropped.
+            EV_BLF => self.watches.get(&ev.call).map(|(key, ext)| SipEvent::BlfNotify {
+                key: key.clone(),
+                extension: ext.clone(),
+                body: ev.text,
+            }),
             _ => None,
         };
         if let Some(event) = event {
@@ -327,7 +375,8 @@ impl Engine {
         while self.shim.call_count() > 0 && Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(20));
         }
-        // Sends the un-REGISTERs without waiting; destroy then skips the network entirely.
+        // Sends the un-SUBSCRIBEs and un-REGISTERs without waiting; destroy then skips the network entirely.
+        self.unwatch(|_, _| true);
         for (_, (acc, _)) in self.accounts.drain() {
             let _ = self.shim.remove_account(acc);
         }
@@ -651,6 +700,65 @@ mod tests {
         assert!(!log.contains(&"hangup 1".to_string()), "{log:?}");
         assert_eq!(state.calls.len(), 1);
         assert_eq!(state.calls[0].error.as_deref(), Some("Transfert refusé"));
+    }
+
+    fn watch(engine: &SipEngine, extensions: &[&str]) {
+        engine.send(SipCommand::Watch {
+            key: "test".into(),
+            extensions: extensions.iter().map(|e| e.to_string()).collect(),
+        });
+    }
+
+    #[test]
+    fn watch_replaces_previous_list() {
+        let log = with_fake(FakeShim::default(), |e, _| {
+            add_on(e, "198.51.100.250");
+            watch(e, &["9902", "9903"]);
+            watch(e, &["9903"]);
+        });
+        assert_eq!(
+            log,
+            ["init", "add 9999", "watch 1 sip:9902@198.51.100.250", "watch 1 sip:9903@198.51.100.250", "unwatch 0", "hangup_all", "unwatch 1", "remove 1", "destroy"]
+        );
+    }
+
+    #[test]
+    fn removing_account_drops_its_watches() {
+        let log = with_fake(FakeShim::default(), |e, _| {
+            add_on(e, "198.51.100.250");
+            watch(e, &["9902"]);
+            e.send(SipCommand::RemoveAccount("test".into()));
+        });
+        assert_eq!(log, ["init", "add 9999", "watch 1 sip:9902@198.51.100.250", "unwatch 0", "remove 1", "hangup_all", "destroy"]);
+    }
+
+    #[test]
+    fn blf_notify_names_the_watched_extension() {
+        let fake = FakeShim::default();
+        let shim = fake.clone();
+        with_fake(fake, |e, rx| {
+            add_on(e, "198.51.100.250");
+            watch(e, &["9902", "9903"]);
+            // Buddy 1 is 9903; the body is forwarded untouched.
+            shim.emit_blf(1, 1, "<dialog-info/>");
+            let ev = wait_for(rx, |ev| matches!(ev, SipEvent::BlfNotify { .. }));
+            assert_eq!(
+                ev,
+                SipEvent::BlfNotify {
+                    key: "test".into(),
+                    extension: "9903".into(),
+                    body: "<dialog-info/>".into()
+                }
+            );
+            // An unknown buddy (already unwatched) is dropped.
+            shim.emit_blf(1, 7, "");
+            assert!(rx.recv_timeout(Duration::from_millis(300)).is_err(), "no event expected");
+        });
+    }
+
+    #[test]
+    fn pickup_dials_prefix_and_extension() {
+        assert_eq!(pickup_uri("**", "9902", "198.51.100.250"), "sip:**9902@198.51.100.250");
     }
 
     /// Next event `f` accepts, skipping the others.

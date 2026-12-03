@@ -12,7 +12,9 @@ pub enum BlfState {
 
 /// Maps an RFC 4235 dialog-info body to a BLF state. Empty body = device unavailable; malformed XML = unknown.
 pub fn parse_dialog_info(body: &str) -> BlfState {
-    if body.trim().is_empty() {
+    // An XML declaration must come first: leading whitespace would make the document malformed.
+    let body = body.trim();
+    if body.is_empty() {
         return BlfState::Unavailable;
     }
     let Ok(doc) = roxmltree::Document::parse(body) else {
@@ -94,5 +96,16 @@ mod tests {
     fn empty_body_is_unavailable() {
         assert_eq!(parse_dialog_info(""), BlfState::Unavailable);
         assert_eq!(parse_dialog_info("  \r\n"), BlfState::Unavailable);
+    }
+
+    #[test]
+    fn leading_whitespace_is_ignored() {
+        assert_eq!(parse_dialog_info(&format!("\r\n  {}", body(&dialog(r#"direction="recipient""#, "early")))), BlfState::Ringing);
+    }
+
+    #[test]
+    fn prefixed_namespace_is_parsed() {
+        let doc = r#"<?xml version="1.0"?><d:dialog-info xmlns:d="urn:ietf:params:xml:ns:dialog-info" version="1" state="full" entity="sip:101@pbx"><d:dialog id="a" direction="recipient"><d:state>early</d:state></d:dialog></d:dialog-info>"#;
+        assert_eq!(parse_dialog_info(doc), BlfState::Ringing);
     }
 }

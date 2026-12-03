@@ -1,5 +1,5 @@
 //! Recording `Shim` for engine unit tests: no PJSIP, every call is appended to a shared log.
-use super::engine::{Shim, ShimEvent};
+use super::engine::{BuddyId, Shim, ShimEvent};
 use super::{AccId, AudioDevice, CallId};
 use std::sync::{Arc, Mutex};
 
@@ -14,6 +14,7 @@ pub struct FakeShim {
     pub hold_fails: Option<i32>,
     pub next_acc: AccId,
     pub next_call: CallId,
+    pub next_buddy: BuddyId,
     /// The engine's event sink, so a test can inject shim events.
     pub sink: Arc<Mutex<Option<Sink>>>,
 }
@@ -38,7 +39,20 @@ impl FakeShim {
             state,
             text: String::new(),
             remote: "201".into(),
-            ext: String::new(),
+        };
+        (self.sink.lock().unwrap().as_ref().expect("engine started"))(ev);
+    }
+
+    /// A NOTIFY body received on `buddy`'s dialog-event subscription.
+    pub fn emit_blf(&self, acc: AccId, buddy: BuddyId, body: &str) {
+        let ev = ShimEvent {
+            kind: 6,
+            acc,
+            call: buddy,
+            code: 0,
+            state: 0,
+            text: body.into(),
+            remote: String::new(),
         };
         (self.sink.lock().unwrap().as_ref().expect("engine started"))(ev);
     }
@@ -119,6 +133,15 @@ impl Shim for FakeShim {
     }
     fn xfer_replaces(&mut self, call: CallId, dest: CallId) -> Result<(), i32> {
         self.log(format!("xfer_replaces {call} {dest}"));
+        Ok(())
+    }
+    fn watch(&mut self, acc: AccId, uri: &str) -> Result<BuddyId, i32> {
+        self.log(format!("watch {acc} {uri}"));
+        self.next_buddy += 1;
+        Ok(self.next_buddy - 1)
+    }
+    fn unwatch(&mut self, buddy: BuddyId) -> Result<(), i32> {
+        self.log(format!("unwatch {buddy}"));
         Ok(())
     }
 }

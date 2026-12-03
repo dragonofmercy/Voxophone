@@ -106,6 +106,25 @@ static void on_call_transfer_status(pjsua_call_id call_id, int st_code, const pj
         emit(VOX_EV_TRANSFER, -1, call_id, st_code, 0, NULL, NULL, NULL);
 }
 
+/* Every NOTIFY of a dialog-event subscription changes (or refreshes) its state: forward the raw body, parsed in Rust. */
+static void on_buddy_evsub_dlg_event_state(pjsua_buddy_id buddy_id, pjsip_evsub *sub, pjsip_event *e)
+{
+    pjsip_rx_data *rdata;
+    pjsip_msg_body *body;
+    char *text;
+    PJ_UNUSED_ARG(sub);
+    if (e->type != PJSIP_EVENT_TSX_STATE || e->body.tsx_state.type != PJSIP_EVENT_RX_MSG || pjsip_method_cmp(&e->body.tsx_state.tsx->method, pjsip_get_notify_method()) != 0)
+        return;
+    rdata = e->body.tsx_state.src.rdata;
+    body = rdata->msg_info.msg->body;
+    /* The body is not NUL-terminated in the packet buffer. */
+    text = (char *)pj_pool_alloc(rdata->tp_info.pool, body ? body->len + 1 : 1);
+    if (body)
+        pj_memcpy(text, body->data, body->len);
+    text[body ? body->len : 0] = '\0';
+    emit(VOX_EV_BLF, -1, buddy_id, 0, 0, text, NULL, NULL);
+}
+
 static pj_status_t create_tonegen(const char *label, unsigned clock_rate, unsigned ptime, unsigned options, pjmedia_port **port, pjsua_conf_port_id *slot)
 {
     pj_str_t name = pj_str((char *)label);
@@ -188,6 +207,7 @@ int vox_init(vox_event_cb cb, unsigned port)
     cfg.cb.on_call_state = &on_call_state;
     cfg.cb.on_call_media_state = &on_call_media_state;
     cfg.cb.on_call_transfer_status = &on_call_transfer_status;
+    cfg.cb.on_buddy_evsub_dlg_event_state = &on_buddy_evsub_dlg_event_state;
 
     pjsua_logging_config_default(&log);
     log.console_level = 0;
@@ -416,6 +436,23 @@ int vox_xfer_replaces(int call, int dest_call)
     return pjsua_call_xfer_replaces(call, dest_call, PJSUA_XFER_NO_REQUIRE_REPLACES, NULL);
 }
 
-/* implemented in Task 10 */
-int vox_watch(int acc, const char *uri, int *out_buddy) { PJ_UNUSED_ARG(acc); PJ_UNUSED_ARG(uri); PJ_UNUSED_ARG(out_buddy); return PJ_ENOTSUP; }
-int vox_unwatch(int buddy) { PJ_UNUSED_ARG(buddy); return PJ_ENOTSUP; }
+int vox_watch(int acc, const char *uri, int *out_buddy)
+{
+    pjsua_buddy_config bc;
+    pjsua_buddy_id id;
+    pj_status_t st;
+    pjsua_buddy_config_default(&bc);
+    bc.uri = pj_str((char *)uri);
+    bc.subscribe_dlg_event = PJ_TRUE; /* SUBSCRIBE Event: dialog, Accept: application/dialog-info+xml */
+    bc.acc_id = acc;
+    /* pjsua_buddy_add copies the URI. */
+    st = pjsua_buddy_add(&bc, &id);
+    if (st == PJ_SUCCESS && out_buddy)
+        *out_buddy = id;
+    return st;
+}
+
+int vox_unwatch(int buddy)
+{
+    return pjsua_buddy_del(buddy);
+}

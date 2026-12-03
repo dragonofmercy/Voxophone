@@ -4,7 +4,7 @@ mod engine;
 mod fake;
 mod ffi;
 
-pub use engine::{call_uri, normalize_dial, SipEngine};
+pub use engine::{call_uri, normalize_dial, pickup_uri, SipEngine};
 
 pub type AccId = i32;
 pub type CallId = i32;

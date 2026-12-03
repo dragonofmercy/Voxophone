@@ -5,7 +5,8 @@
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
-use voxophone_lib::sip::{AccountCfg, CallId, CallPhase, SipCommand, SipEngine, SipEvent};
+use voxophone_lib::model::blf::{parse_dialog_info, BlfState};
+use voxophone_lib::sip::{pickup_uri, AccountCfg, CallId, CallPhase, SipCommand, SipEngine, SipEvent};
 
 static PJSUA: Mutex<()> = Mutex::new(());
 
@@ -90,11 +91,10 @@ fn add_account(engine: &SipEngine, key: &str) {
     });
 }
 
-/// Registers `keys` (at least "a" and "b") in one engine, A calls B, B answers: returns (engine, events, A's call, B's call), both Confirmed.
-fn connected(keys: &[&str]) -> (SipEngine, Receiver<SipEvent>, CallId, CallId) {
+/// Registers `keys` in a fresh engine.
+fn registered(keys: &[&str]) -> (SipEngine, Receiver<SipEvent>) {
     let (tx, rx) = channel();
     let engine = start(tx);
-    let b_ext = ext("VOX_TEST_EXT_B");
     for key in keys {
         add_account(&engine, key);
     }
@@ -108,6 +108,13 @@ fn connected(keys: &[&str]) -> (SipEngine, Receiver<SipEvent>, CallId, CallId) {
         });
         left.retain(|k| *k != key);
     }
+    (engine, rx)
+}
+
+/// Registers `keys` (at least "a" and "b") in one engine, A calls B, B answers: returns (engine, events, A's call, B's call), both Confirmed.
+fn connected(keys: &[&str]) -> (SipEngine, Receiver<SipEvent>, CallId, CallId) {
+    let (engine, rx) = registered(keys);
+    let b_ext = ext("VOX_TEST_EXT_B");
     engine.send(SipCommand::MakeCall { key: "a".into(), uri: b_ext.clone() });
     let a_call = wait(&rx, Duration::from_secs(5), "outgoing event", |e| match e {
         SipEvent::Outgoing { key, call, remote } if key == "a" => {
@@ -289,5 +296,81 @@ fn attended_transfer_a_to_c() {
     engine.send(SipCommand::CompleteAttended { held: b_call, consult });
     transferred(&engine, &rx, &[b_call, consult], false);
     stays_up(&rx, Duration::from_secs(2));
+    hang_up(engine, &rx, a_call, c_call);
+}
+
+/// Call id of the next call placed by account `key`.
+fn outgoing(rx: &Receiver<SipEvent>, key: &str) -> CallId {
+    wait(rx, Duration::from_secs(5), &format!("outgoing call of {key}"), |e| match e {
+        SipEvent::Outgoing { key: k, call, .. } if k == key => Some(*call),
+        SipEvent::CallFailed { code, .. } => panic!("call failed ({code})"),
+        _ => None,
+    })
+}
+
+/// Waits until A's lamp for `ext` reaches `want`; returns the NOTIFY body.
+fn blf(rx: &Receiver<SipEvent>, ext: &str, want: BlfState) -> String {
+    wait(rx, Duration::from_secs(10), &format!("BLF {want:?} for {ext}"), |e| match e {
+        SipEvent::BlfNotify { key, extension, body } if key == "a" && extension == ext && parse_dialog_info(body) == want => Some(body.clone()),
+        _ => None,
+    })
+}
+
+/// C calls B (ringing, never answered) while A watches B: returns (C's call, B's call).
+fn c_rings_b(engine: &SipEngine, rx: &Receiver<SipEvent>, b_ext: &str) -> (CallId, CallId) {
+    engine.send(SipCommand::Watch { key: "a".into(), extensions: vec![b_ext.into()] });
+    eprintln!("BLF idle body:\n{}", blf(rx, b_ext, BlfState::Idle));
+    engine.send(SipCommand::MakeCall { key: "c".into(), uri: b_ext.into() });
+    let c_call = outgoing(rx, "c");
+    let b_call = wait(rx, Duration::from_secs(10), "incoming event on b", |e| match e {
+        SipEvent::Incoming { key, call, .. } if key == "b" => Some(*call),
+        _ => None,
+    });
+    eprintln!("BLF ringing body:\n{}", blf(rx, b_ext, BlfState::Ringing));
+    (c_call, b_call)
+}
+
+#[test]
+#[ignore]
+fn blf_sees_ringing_then_idle() {
+    let _guard = PJSUA.lock().unwrap_or_else(|e| e.into_inner());
+    let (engine, rx) = registered(&["a", "b", "c"]);
+    let b_ext = ext("VOX_TEST_EXT_B");
+    let (c_call, b_call) = c_rings_b(&engine, &rx, &b_ext);
+    engine.send(SipCommand::Hangup(c_call));
+    reach(&rx, &[c_call, b_call], CallPhase::Disconnected);
+    eprintln!("BLF idle again body:\n{}", blf(&rx, &b_ext, BlfState::Idle));
+    engine.send(SipCommand::Watch { key: "a".into(), extensions: vec![] });
+    engine.shutdown();
+}
+
+#[test]
+#[ignore]
+fn pickup_from_blf() {
+    let _guard = PJSUA.lock().unwrap_or_else(|e| e.into_inner());
+    let (engine, rx) = registered(&["a", "b", "c"]);
+    let b_ext = ext("VOX_TEST_EXT_B");
+    let (c_call, b_call) = c_rings_b(&engine, &rx, &b_ext);
+    engine.send(SipCommand::MakeCall {
+        key: "a".into(),
+        uri: pickup_uri("**", &b_ext, &var("VOX_TEST_SERVER")),
+    });
+    let a_call = outgoing(&rx, "a");
+    // A gets C's call: A and C are Confirmed, B's ringing leg is cancelled.
+    let (mut up, mut b_gone) = (vec![], false);
+    while up.len() < 2 || !b_gone {
+        let e = wait(&rx, Duration::from_secs(10), "pickup", |e| match e {
+            SipEvent::CallState { .. } | SipEvent::MediaError { .. } => Some(e.clone()),
+            _ => None,
+        });
+        match e {
+            SipEvent::CallState { call, state: CallPhase::Confirmed, .. } if call == a_call || call == c_call => up.push(call),
+            SipEvent::CallState { call, state: CallPhase::Disconnected, .. } if call == b_call => b_gone = true,
+            SipEvent::CallState { call, state: CallPhase::Disconnected, code } => panic!("call {call} ended ({code})"),
+            SipEvent::MediaError { call, text } => panic!("media error on call {call}: {text}"),
+            _ => {}
+        }
+    }
+    // A and C talk to each other: A hanging up ends C's call.
     hang_up(engine, &rx, a_call, c_call);
 }
