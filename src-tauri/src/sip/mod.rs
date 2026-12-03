@@ -1,5 +1,7 @@
 //! SIP layer: a dedicated thread owns pjsua (through the C shim in `pjsip/vox.c`); the app talks to it with `SipCommand` and gets `SipEvent` back.
 mod engine;
+#[cfg(test)]
+mod fake;
 mod ffi;
 
 pub use engine::SipEngine;

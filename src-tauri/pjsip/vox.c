@@ -200,6 +200,7 @@ int vox_add_account(const char *display, const char *user, const char *auth_user
     pjsua_acc_config_default(&ac);
     ac.id = pj_str(uri);
     ac.reg_uri = pj_str(reg);
+    ac.reg_timeout = 300;
     ac.cred_count = 1;
     ac.cred_info[0].realm = pj_str("*");
     ac.cred_info[0].scheme = pj_str("digest");

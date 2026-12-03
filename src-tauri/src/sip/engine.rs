@@ -83,7 +83,7 @@ impl SipEngine {
         let _ = self.tx.send(Msg::Cmd(cmd));
     }
 
-    /// Hangs up, unregisters and destroys pjsua; returns within about 1 s even if the server does not answer.
+    /// Hangs up, unregisters and destroys pjsua; returns within about 1 s even if the server does not answer, provided the server is an IP address (pjsua resolves hostnames synchronously).
     pub fn shutdown(self) {
         drop(self);
     }
@@ -126,7 +126,10 @@ impl Engine {
                     Ok(acc) => {
                         self.accounts.insert(key, acc);
                     }
-                    Err(st) => eprintln!("sip: add account {key} failed (status {st})"),
+                    Err(_) => {
+                        // pj status codes are not SIP codes: 0 makes the UI say "Serveur injoignable".
+                        let _ = self.events.send(SipEvent::Registration { key, code: 0, active: false });
+                    }
                 }
             }
             SipCommand::RemoveAccount(key) => self.remove(&key),
@@ -161,6 +164,8 @@ impl Engine {
     fn remove(&mut self, key: &str) {
         if let Some(acc) = self.accounts.remove(key) {
             let _ = self.shim.remove_account(acc);
+            // pjsua's own un-REGISTER report would find no key any more, so say it here (200 + inactive = "Off" in model::state).
+            let _ = self.events.send(SipEvent::Registration { key: key.into(), code: 200, active: false });
         }
     }
 
@@ -222,6 +227,7 @@ fn call_phase(state: i32) -> Option<CallPhase> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sip::fake::FakeShim;
     use crate::sip::AccountCfg;
     use std::sync::mpsc::channel;
     use std::sync::Mutex;
@@ -238,23 +244,88 @@ mod tests {
         engine.shutdown();
     }
 
-    #[test]
-    fn shutdown_with_no_server_returns_quickly() {
-        let _guard = PJSUA.lock().unwrap_or_else(|e| e.into_inner());
-        let (tx, _rx) = channel();
-        let engine = SipEngine::start(0, tx).expect("engine starts");
-        let cfg = AccountCfg {
+    fn cfg() -> AccountCfg {
+        AccountCfg {
             display_name: "Test".into(),
             extension: "9999".into(),
             auth_user: None,
             server: "127.0.0.1:1".into(),
-        };
+        }
+    }
+
+    fn add(engine: &SipEngine) {
         engine.send(SipCommand::AddAccount {
             key: "test".into(),
-            cfg,
+            cfg: cfg(),
             password: "secret".into(),
         });
-        std::thread::sleep(Duration::from_millis(200));
+    }
+
+    /// Runs `f` against an engine over the recording fake, shuts down, returns the call log.
+    fn with_fake(fake: FakeShim, f: impl FnOnce(&SipEngine, &Receiver<SipEvent>)) -> Vec<String> {
+        let calls = fake.calls.clone();
+        let (tx, rx) = channel();
+        let engine = SipEngine::start_with(Box::new(fake), 0, tx).expect("engine starts");
+        f(&engine, &rx);
+        engine.shutdown();
+        let log = calls.lock().unwrap().clone();
+        log
+    }
+
+    #[test]
+    fn reregister_after_ip_change_requested() {
+        let log = with_fake(FakeShim::default(), |e, _| {
+            add(e);
+            e.send(SipCommand::NetworkChanged);
+        });
+        assert_eq!(log, ["init", "add 9999", "reregister_all", "hangup_all", "remove 1", "destroy"]);
+    }
+
+    #[test]
+    fn remove_unknown_account_is_noop() {
+        let log = with_fake(FakeShim::default(), |e, _| e.send(SipCommand::RemoveAccount("nope".into())));
+        assert_eq!(log, ["init", "hangup_all", "destroy"]);
+    }
+
+    #[test]
+    fn remove_account_reports_inactive() {
+        with_fake(FakeShim::default(), |e, rx| {
+            add(e);
+            e.send(SipCommand::RemoveAccount("test".into()));
+            let ev = rx.recv_timeout(Duration::from_secs(2)).expect("a registration event");
+            assert_eq!(ev, SipEvent::Registration { key: "test".into(), code: 200, active: false });
+        });
+    }
+
+    #[test]
+    fn add_account_failure_is_reported_as_registration() {
+        let fake = FakeShim { add_fails: Some(70004), ..Default::default() };
+        with_fake(fake, |e, rx| {
+            add(e);
+            let ev = rx.recv_timeout(Duration::from_secs(2)).expect("a registration event");
+            assert_eq!(ev, SipEvent::Registration { key: "test".into(), code: 0, active: false });
+        });
+    }
+
+    #[test]
+    fn shutdown_with_no_server_returns_quickly() {
+        let _guard = PJSUA.lock().unwrap_or_else(|e| e.into_inner());
+        // A UDP socket that receives but never answers: the REGISTER it gets proves the account was added.
+        let server = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        server.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+        let (tx, _rx) = channel();
+        let engine = SipEngine::start(0, tx).expect("engine starts");
+        engine.send(SipCommand::AddAccount {
+            key: "test".into(),
+            cfg: AccountCfg {
+                server: server.local_addr().unwrap().to_string(),
+                ..cfg()
+            },
+            password: "secret".into(),
+        });
+        let mut buf = [0u8; 2048];
+        let n = server.recv(&mut buf).expect("a REGISTER reaches the server");
+        assert!(buf[..n].starts_with(b"REGISTER "), "got {:?}", String::from_utf8_lossy(&buf[..n.min(40)]));
         let started = Instant::now();
         engine.shutdown();
         assert!(started.elapsed() < Duration::from_secs(3), "shutdown took {:?}", started.elapsed());
