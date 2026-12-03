@@ -1,4 +1,5 @@
 mod autostart;
+pub mod model;
 pub mod sip;
 mod tray;
 
