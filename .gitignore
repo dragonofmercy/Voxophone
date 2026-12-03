@@ -13,3 +13,6 @@ src-tauri/gen/schemas
 
 # Local tooling notes
 .superpowers/
+
+# PJSIP sources and build (scripts/build-pjsip.ps1)
+/third_party/

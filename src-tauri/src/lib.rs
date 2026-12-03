@@ -1,4 +1,5 @@
 mod autostart;
+pub mod sip;
 mod tray;
 
 /// Command-line flag used by the autostart entry: start in the tray, no window.

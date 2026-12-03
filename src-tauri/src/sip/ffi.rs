@@ -1,0 +1,168 @@
+//! Hand-written declarations of the C shim (`pjsip/vox.h`) and the real `Shim`. The only module with `unsafe`.
+use super::engine::{Shim, ShimEvent};
+use super::{AccId, AudioDevice};
+use std::ffi::{c_char, c_int, c_uint, CStr, CString};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
+
+/// `PJ_EINVAL`, returned for strings pjsua cannot take (interior NUL).
+const PJ_EINVAL: i32 = 70004;
+/// `PJ_EBUSY`: pjsua is a process-wide singleton.
+const PJ_EBUSY: i32 = 70011;
+
+#[repr(C)]
+struct VoxEvent {
+    kind: c_int,
+    acc: c_int,
+    call: c_int,
+    code: c_int,
+    state: c_int,
+    text: *const c_char,
+    remote: *const c_char,
+    ext: *const c_char,
+}
+
+type VoxEventCb = extern "C" fn(*const VoxEvent);
+
+extern "C" {
+    fn vox_init(cb: VoxEventCb, port: c_uint) -> c_int;
+    fn vox_destroy() -> c_int;
+    fn vox_add_account(display: *const c_char, user: *const c_char, auth_user: *const c_char, password: *const c_char, server: *const c_char, out_acc: *mut c_int) -> c_int;
+    fn vox_remove_account(acc: c_int) -> c_int;
+    fn vox_reregister_all() -> c_int;
+    fn vox_hangup_all() -> c_int;
+    fn vox_call_count() -> c_int;
+    fn vox_audio_dev_count() -> c_int;
+    fn vox_audio_dev_info(idx: c_int, name: *mut c_char, len: c_int, in_ch: *mut c_int, out_ch: *mut c_int) -> c_int;
+    fn vox_set_audio_devs(capture_idx: c_int, playback_idx: c_int) -> c_int;
+    fn vox_ring(on: c_int) -> c_int;
+}
+
+type Sink = Box<dyn Fn(ShimEvent) + Send>;
+
+/// Where the C callback delivers events; set by `init`, cleared by `destroy`.
+static SINK: Mutex<Option<Sink>> = Mutex::new(None);
+static RUNNING: AtomicBool = AtomicBool::new(false);
+
+/// Runs on PJSIP threads (registered by the shim): copy the event and hand it over, never block.
+extern "C" fn on_event(ev: *const VoxEvent) {
+    // SAFETY: the shim passes a valid event whose strings are NUL-terminated or null, alive for this call.
+    let ev = unsafe { &*ev };
+    // SAFETY: as above.
+    let text = |p: *const c_char| if p.is_null() { String::new() } else { unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned() };
+    let event = ShimEvent {
+        kind: ev.kind,
+        acc: ev.acc,
+        call: ev.call,
+        code: ev.code,
+        state: ev.state,
+        text: text(ev.text),
+        remote: text(ev.remote),
+        ext: text(ev.ext),
+    };
+    if let Some(sink) = SINK.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        sink(event);
+    }
+}
+
+fn status(st: c_int) -> Result<(), i32> {
+    if st == 0 {
+        Ok(())
+    } else {
+        Err(st)
+    }
+}
+
+fn cstr(s: &str) -> Result<CString, i32> {
+    CString::new(s).map_err(|_| PJ_EINVAL)
+}
+
+/// The real shim over PJSIP. Only one may be initialised at a time in the process.
+pub struct PjShim;
+
+impl Shim for PjShim {
+    fn init(&mut self, port: u16, sink: Sink) -> Result<(), i32> {
+        if RUNNING.swap(true, Ordering::SeqCst) {
+            return Err(PJ_EBUSY);
+        }
+        *SINK.lock().unwrap_or_else(|e| e.into_inner()) = Some(sink);
+        // SAFETY: on_event matches vox_event_cb and lives for the whole program.
+        let st = status(unsafe { vox_init(on_event, c_uint::from(port)) });
+        if st.is_err() {
+            *SINK.lock().unwrap_or_else(|e| e.into_inner()) = None;
+            RUNNING.store(false, Ordering::SeqCst);
+        }
+        st
+    }
+
+    fn destroy(&mut self) {
+        // SAFETY: called once, on the thread that ran init.
+        unsafe { vox_destroy() };
+        *SINK.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        RUNNING.store(false, Ordering::SeqCst);
+    }
+
+    fn add_account(&mut self, display: &str, user: &str, auth_user: Option<&str>, password: &str, server: &str) -> Result<AccId, i32> {
+        let (display, user, password, server) = (cstr(display)?, cstr(user)?, cstr(password)?, cstr(server)?);
+        let auth_user = auth_user.map(cstr).transpose()?;
+        let mut acc: c_int = -1;
+        // SAFETY: every pointer is a live CString (or null for auth_user) for the duration of the call; pjsua copies them.
+        status(unsafe { vox_add_account(display.as_ptr(), user.as_ptr(), auth_user.as_ref().map_or(std::ptr::null(), |a| a.as_ptr()), password.as_ptr(), server.as_ptr(), &mut acc) })?;
+        Ok(acc)
+    }
+
+    fn remove_account(&mut self, acc: AccId) -> Result<(), i32> {
+        // SAFETY: plain integer argument.
+        status(unsafe { vox_remove_account(acc) })
+    }
+
+    fn reregister_all(&mut self) -> Result<(), i32> {
+        // SAFETY: no arguments.
+        status(unsafe { vox_reregister_all() })
+    }
+
+    fn hangup_all(&mut self) {
+        // SAFETY: no arguments.
+        unsafe { vox_hangup_all() };
+    }
+
+    fn call_count(&self) -> usize {
+        // SAFETY: no arguments.
+        usize::try_from(unsafe { vox_call_count() }).unwrap_or(0)
+    }
+
+    fn audio_devices(&self) -> Vec<AudioDevice> {
+        // SAFETY: no arguments.
+        let count = unsafe { vox_audio_dev_count() };
+        (0..count)
+            .map(|i| {
+                let mut name = [0 as c_char; 128];
+                let (mut inputs, mut outputs) = (0, 0);
+                // SAFETY: name is a writable buffer of the given length; the shim NUL-terminates it.
+                let st = unsafe { vox_audio_dev_info(i, name.as_mut_ptr(), name.len() as c_int, &mut inputs, &mut outputs) };
+                // SAFETY: zero-initialised and NUL-terminated by the shim.
+                let name = unsafe { CStr::from_ptr(name.as_ptr()) }.to_string_lossy().into_owned();
+                if st == 0 {
+                    AudioDevice { name, input: inputs > 0, output: outputs > 0 }
+                } else {
+                    // Keeps positions equal to PJSIP device indexes.
+                    AudioDevice {
+                        name: String::new(),
+                        input: false,
+                        output: false,
+                    }
+                }
+            })
+            .collect()
+    }
+
+    fn set_audio_devs(&mut self, capture: i32, playback: i32) -> Result<(), i32> {
+        // SAFETY: plain integer arguments.
+        status(unsafe { vox_set_audio_devs(capture, playback) })
+    }
+
+    fn ring(&mut self, on: bool) -> Result<(), i32> {
+        // SAFETY: plain integer argument.
+        status(unsafe { vox_ring(c_int::from(on)) })
+    }
+}

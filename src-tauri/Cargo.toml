@@ -11,6 +11,7 @@ name = "voxophone_lib"
 crate-type = ["rlib"]
 
 [build-dependencies]
+cc = "1.12.0"
 tauri-build = { version = "2.6.3", features = [] }
 
 [dependencies]

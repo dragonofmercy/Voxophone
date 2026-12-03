@@ -1,0 +1,52 @@
+/* Flat C shim over pjsua: the Rust side declares these by hand (no bindgen). Every function returns 0 or a pj_status_t. */
+#ifndef VOX_H
+#define VOX_H
+
+enum vox_event_kind {
+    VOX_EV_REG = 1,      /* acc, code (SIP status), state (1 = registration active) */
+    VOX_EV_INCOMING = 2, /* acc, call, remote */
+    VOX_EV_CALL_STATE = 3, /* call, state (pjsip_inv_state), code */
+    VOX_EV_MEDIA_ERROR = 4, /* call, text */
+    VOX_EV_TRANSFER = 5, /* call, code */
+    VOX_EV_BLF = 6       /* acc, ext, text (NOTIFY body) */
+};
+
+typedef struct vox_event {
+    int kind;
+    int acc;
+    int call;
+    int code;
+    int state;
+    const char *text;
+    const char *remote;
+    const char *ext;
+} vox_event;
+
+/* Strings in the event are valid only during the callback. Called from PJSIP threads, registered with pj_thread_register by the shim. */
+typedef void (*vox_event_cb)(const vox_event *ev);
+
+int vox_init(vox_event_cb cb, unsigned port);
+int vox_destroy(void);
+int vox_add_account(const char *display, const char *user, const char *auth_user, const char *password, const char *server, int *out_acc);
+int vox_remove_account(int acc);
+int vox_reregister_all(void);
+int vox_make_call(int acc, const char *uri, int *out_call);
+int vox_answer(int call, int code);
+int vox_hangup(int call);
+int vox_hangup_all(void);
+int vox_hold(int call, int on);
+int vox_mute(int call, int on);
+int vox_dtmf(int call, const char *digits);
+int vox_xfer(int call, const char *uri);
+int vox_xfer_replaces(int call, int dest_call);
+int vox_watch(int acc, const char *uri, int *out_buddy);
+int vox_unwatch(int buddy);
+int vox_audio_dev_count(void);
+int vox_audio_dev_info(int idx, char *name, int len, int *in_ch, int *out_ch);
+int vox_set_audio_devs(int capture_idx, int playback_idx);
+int vox_play_waiting_beep(void);
+int vox_ring(int on);
+/* Number of calls still alive (used to bound the shutdown wait). */
+int vox_call_count(void);
+
+#endif

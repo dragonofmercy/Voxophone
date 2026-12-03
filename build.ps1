@@ -8,6 +8,9 @@ if (-not (Test-Path $key)) { throw "Updater signing key not found: $key" }
 $env:TAURI_SIGNING_PRIVATE_KEY = Get-Content $key -Raw
 $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = ""
 
+& (Join-Path $PSScriptRoot "scripts/build-pjsip.ps1")
+if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
 if (-not (Test-Path node_modules)) {
     npm ci
     if ($LASTEXITCODE) { exit $LASTEXITCODE }

@@ -1,0 +1,80 @@
+//! SIP layer: a dedicated thread owns pjsua (through the C shim in `pjsip/vox.c`); the app talks to it with `SipCommand` and gets `SipEvent` back.
+mod engine;
+mod ffi;
+
+pub use engine::SipEngine;
+
+pub type AccId = i32;
+pub type CallId = i32;
+
+/// `key` is the persistent account id (accounts.json), never the pjsua account index.
+pub enum SipCommand {
+    AddAccount {
+        key: String,
+        cfg: AccountCfg,
+        password: String,
+    },
+    RemoveAccount(String),
+    MakeCall {
+        key: String,
+        uri: String,
+    },
+    Answer(CallId),
+    Hangup(CallId),
+    Hold(CallId, bool),
+    Mute(CallId, bool),
+    Dtmf(CallId, String),
+    BlindTransfer(CallId, String),
+    CompleteAttended {
+        held: CallId,
+        consult: CallId,
+    },
+    Watch {
+        key: String,
+        extensions: Vec<String>,
+    },
+    ListAudioDevices(std::sync::mpsc::Sender<Vec<AudioDevice>>),
+    SetAudioDevices {
+        capture: Option<String>,
+        playback: Option<String>,
+    },
+    /// Looped ringtone on the playback device.
+    Ring(bool),
+    NetworkChanged,
+    Shutdown,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AccountCfg {
+    pub display_name: String,
+    pub extension: String,
+    pub auth_user: Option<String>,
+    pub server: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SipEvent {
+    Registration { key: String, code: u16, active: bool },
+    Incoming { key: String, call: CallId, remote: String },
+    CallState { call: CallId, state: CallPhase, code: u16 },
+    MediaError { call: CallId, text: String },
+    Transfer { call: CallId, code: u16 },
+    BlfNotify { key: String, extension: String, body: String },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CallPhase {
+    Calling,
+    Ringing,
+    Early,
+    Connecting,
+    Confirmed,
+    Disconnected,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AudioDevice {
+    pub name: String,
+    pub input: bool,
+    pub output: bool,
+}
