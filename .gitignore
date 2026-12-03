@@ -1,0 +1,15 @@
+# Rust
+target
+**/*.rs.bk
+*.pdb
+
+# Node / Vite
+node_modules
+dist
+
+# Tauri
+src-tauri/target
+src-tauri/gen/schemas
+
+# Local tooling notes
+.superpowers/

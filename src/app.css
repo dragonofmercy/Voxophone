@@ -1,0 +1,34 @@
+:root {
+  --bg0: #091629;
+  --bg1: #0c2340;
+  --bg2: #123a66;
+  --text: #e2e8f0;
+  color-scheme: dark;
+  font-family: Inter, system-ui, sans-serif;
+  font-size: 13px;
+  color: var(--text);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  user-select: none;
+}
+
+input,
+.selectable {
+  user-select: text;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: radial-gradient(120% 90% at 85% 0%, var(--bg2) 0%, var(--bg1) 45%, var(--bg0) 100%);
+  overflow: hidden;
+}
+
+#app {
+  height: 100%;
+}
