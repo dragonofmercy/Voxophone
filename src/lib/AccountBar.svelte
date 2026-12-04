@@ -1,0 +1,126 @@
+<script lang="ts">
+  import { setDefaultAccount } from "./api";
+  import { store } from "./state.svelte";
+  import type { RegView } from "./types";
+
+  const REG_TEXT: Record<RegView["kind"], string> = { off: "Non enregistré", registering: "Enregistrement en cours", ok: "Enregistré", failed: "Échec d'enregistrement" };
+
+  let open = $state(false);
+  let root = $state<HTMLDivElement>();
+
+  const accounts = $derived(store.app.accounts);
+  const current = $derived(accounts.find((a) => a.isDefault) ?? accounts[0]);
+
+  // Picking the current default does nothing: there is always exactly one default.
+  function pick(key: string) {
+    open = false;
+    if (key !== current?.key) store.run(setDefaultAccount(key));
+  }
+</script>
+
+<svelte:window onclick={(e) => open && !root?.contains(e.target as Node) && (open = false)} onkeydown={(e) => e.key === "Escape" && (open = false)} />
+
+{#snippet dot(reg: RegView)}
+  <span class="dot {reg.kind}" role="img" aria-label={REG_TEXT[reg.kind]} title={REG_TEXT[reg.kind]}></span>
+{/snippet}
+
+{#if current}
+  <div class="bar" bind:this={root}>
+    {#if accounts.length > 1}
+      <button type="button" class="field current" onclick={() => (open = !open)} aria-label="Compte par défaut" aria-haspopup="listbox" aria-expanded={open}>
+        {@render dot(current.reg)}
+        <span class="label">{current.label}</span>
+        <span class="count">{accounts.length} comptes</span>
+      </button>
+      {#if open}
+        <ul role="listbox" aria-label="Compte par défaut">
+          {#each accounts as a (a.key)}
+            <li role="option" aria-selected={a.key === current.key}>
+              <button type="button" class:active={a.key === current.key} onclick={() => pick(a.key)}>{@render dot(a.reg)}<span class="label">{a.label}</span></button>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    {:else}
+      <div class="field current">{@render dot(current.reg)}<span class="label">{current.label}</span></div>
+    {/if}
+    {#if current.reg.kind === "failed"}<p class="reason selectable">{current.reg.reason}</p>{/if}
+  </div>
+{:else}
+  <p class="empty">Aucun compte configuré</p>
+{/if}
+
+<style>
+  .bar {
+    position: relative;
+  }
+  .current {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 10px;
+    text-align: left;
+  }
+  button.current {
+    cursor: pointer;
+  }
+  .label {
+    flex: 1;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .count {
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .reason {
+    margin: 4px 0 0;
+    color: var(--danger);
+    font-size: 12px;
+  }
+  .empty {
+    margin: 0;
+    color: var(--muted);
+  }
+  ul {
+    position: absolute;
+    z-index: 20;
+    left: 0;
+    right: 0;
+    top: 38px;
+    margin: 0;
+    padding: 5px;
+    list-style: none;
+    background: #0d1f38;
+    border: 1px solid var(--line2);
+    border-radius: 10px;
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55);
+  }
+  ul button {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 32px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text);
+    font:
+      500 13px Inter,
+      sans-serif;
+    cursor: pointer;
+    text-align: left;
+  }
+  ul button:hover {
+    background: rgba(var(--accent-rgb), 0.16);
+  }
+  ul button.active {
+    background: rgba(var(--accent-rgb), 0.24);
+    color: #fff;
+  }
+</style>
