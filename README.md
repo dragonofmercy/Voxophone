@@ -84,6 +84,8 @@ Il faut [Rust](https://rustup.rs), [Node.js](https://nodejs.org), Git, la CLI Ta
 
 Le script télécharge et compile PJSIP (`scripts\build-pjsip.ps1`, une seule fois), installe les dépendances npm si besoin, puis lance `cargo tauri build`. Les installeurs MSI et NSIS sont écrits dans `src-tauri\target\release\bundle\`.
 
+PJSIP est compilé avec le jeu d'outils MSVC le plus récent installé (v143 pour Visual Studio 2022, v145 pour Visual Studio 18). Pour en imposer un autre : `.\scripts\build-pjsip.ps1 -Toolset v143`.
+
 `build.ps1` signe les fichiers de mise à jour avec la clé du mainteneur (`..\keys\updater.key`, hors du dépôt). Sans cette clé, compilez sans signature :
 
 ```
