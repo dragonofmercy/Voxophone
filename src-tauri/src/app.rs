@@ -11,7 +11,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_notification::NotificationExt;
 
-pub const SAVE_ERROR: &str = "Impossible d'enregistrer la configuration";
+const SAVE_ERROR: &str = "Impossible d'enregistrer la configuration";
 const WATCHDOG_PERIOD: Duration = Duration::from_secs(60);
 
 pub struct App {
@@ -124,19 +124,30 @@ impl App {
         Ok(out)
     }
 
+    /// `password` None or blank keeps the stored one.
     pub fn save_account(&self, account: Account, password: Option<String>) -> Result<(), String> {
         let old = self.cfg.lock().unwrap().accounts.iter().find(|a| a.key == account.key).map(account_cfg);
-        let new_password = password.as_deref().is_some_and(|p| !p.is_empty());
-        let saved = self.update_config(|cfg| upsert_account(cfg, &*self.secrets, account, password))?;
+        let password = password.filter(|p| !p.is_empty());
+        let saved = self.update_config(|cfg| Ok(upsert_account(cfg, account)))?;
+        // Only once the account is saved: no orphan secret, no new password for an unsaved account.
+        let stored = match &password {
+            Some(pw) => self.secrets.set(&saved.key, pw).map_err(|e| {
+                eprintln!("secrets: {e}");
+                "Impossible d'enregistrer le mot de passe".to_string()
+            }),
+            None => Ok(()),
+        };
         let cfg = self.cfg.lock().unwrap().clone();
         self.sync_accounts(&cfg);
-        // Re-adding an account restarts its registration: only when something SIP-related changed.
-        self.register(&saved, new_password || old != Some(account_cfg(&saved)));
-        Ok(())
+        self.register(&saved, needs_readd(old.as_ref(), &account_cfg(&saved), password.is_some() && stored.is_ok()));
+        stored
     }
 
     pub fn delete_account(&self, key: &str) -> Result<(), String> {
         self.update_config(|cfg| {
+            if !cfg.accounts.iter().any(|a| a.key == key) {
+                return Err("Compte inconnu".into());
+            }
             cfg.accounts.retain(|a| a.key != key);
             set_default(cfg, None);
             Ok(())
@@ -161,23 +172,32 @@ impl App {
         Ok(())
     }
 
-    /// `sip_port` applies at the next start.
-    pub fn save_settings(&self, settings: Settings) -> Result<(), String> {
+    /// `sip_port` applies at the next start. The saved `autostart` is always the one actually applied to the Run entry.
+    pub fn save_settings(&self, mut settings: Settings) -> Result<(), String> {
         let old = self.cfg.lock().unwrap().settings.clone();
+        let mut autostart = Ok(());
         if settings.autostart != old.autostart {
-            crate::autostart::set_autostart(settings.autostart)?;
+            autostart = crate::autostart::set_autostart(settings.autostart);
+            if autostart.is_err() {
+                settings.autostart = old.autostart;
+            }
         }
-        self.update_config(|cfg| {
+        let saved = self.update_config(|cfg| {
             cfg.settings = settings.clone();
             Ok(())
-        })?;
+        });
+        if saved.is_err() && settings.autostart != old.autostart {
+            // Put the Run entry back so it matches the config still on disk.
+            let _ = crate::autostart::set_autostart(old.autostart);
+        }
+        saved?;
         if (&settings.capture, &settings.playback) != (&old.capture, &old.playback) {
             self.send(SipCommand::SetAudioDevices {
                 capture: settings.capture,
                 playback: settings.playback,
             });
         }
-        Ok(())
+        autostart
     }
 }
 
@@ -203,23 +223,22 @@ pub fn resolve_key(cfg: &Config, key: Option<String>) -> Option<String> {
     key.or_else(|| cfg.accounts.iter().find(|a| a.is_default).map(|a| a.key.clone()))
 }
 
-/// Adds or replaces `account` (a blank key gets a new one) and stores `password`; None or blank keeps the stored password.
-pub fn upsert_account(cfg: &mut Config, secrets: &dyn Secrets, mut account: Account, password: Option<String>) -> Result<Account, String> {
+/// Re-adding an account restarts its registration (and drops calls on it): only for a new account, a new password or a changed SIP setting.
+fn needs_readd(old: Option<&AccountCfg>, new: &AccountCfg, password_changed: bool) -> bool {
+    password_changed || old != Some(new)
+}
+
+/// Adds or replaces `account` (a blank key gets a new one); returns it as stored.
+fn upsert_account(cfg: &mut Config, mut account: Account) -> Account {
     if account.key.trim().is_empty() {
         account.key = uuid::Uuid::new_v4().to_string();
-    }
-    if let Some(pw) = password.filter(|p| !p.is_empty()) {
-        secrets.set(&account.key, &pw).map_err(|e| {
-            eprintln!("secrets: {e}");
-            "Impossible d'enregistrer le mot de passe".to_string()
-        })?;
     }
     match cfg.accounts.iter_mut().find(|a| a.key == account.key) {
         Some(slot) => *slot = account.clone(),
         None => cfg.accounts.push(account.clone()),
     }
     set_default(cfg, account.is_default.then_some(account.key.as_str()));
-    Ok(cfg.accounts.iter().find(|a| a.key == account.key).cloned().unwrap_or(account))
+    cfg.accounts.iter().find(|a| a.key == account.key).cloned().unwrap_or(account)
 }
 
 /// Exactly one default: `key` if given and present, else the current default, else the first account.
@@ -282,6 +301,7 @@ fn local_ips(servers: &[String]) -> Vec<IpAddr> {
     let mut ips: Vec<IpAddr> = servers
         .iter()
         .filter_map(|server| {
+            // shortcut: IPv6 literals are parsed as host:port, fine while servers are IPv4; upgrade if an IPv6 PBX appears
             let target = if server.contains(':') { server.clone() } else { format!("{server}:5060") };
             let sock = UdpSocket::bind("0.0.0.0:0").ok()?;
             sock.connect(target).ok()?;
@@ -327,39 +347,99 @@ mod tests {
         assert_eq!(resolve_key(&Config::default(), None), None);
     }
 
-    #[test]
-    fn save_account_with_none_password_keeps_secret() {
+    fn app(c: Config) -> (App, tempfile::TempDir) {
+        let dir = tempfile::tempdir().unwrap();
         let secrets = MemSecrets::default();
         secrets.set("a", "old").unwrap();
-        let mut c = cfg();
-        let mut a = c.accounts[0].clone();
+        let app = App {
+            engine: Mutex::new(None),
+            state: Mutex::default(),
+            cfg: Mutex::new(c),
+            dir: dir.path().into(),
+            secrets: Box::new(secrets),
+        };
+        (app, dir)
+    }
+
+    #[test]
+    fn save_account_with_none_password_keeps_secret() {
+        let (app, _dir) = app(cfg());
+        let mut a = cfg().accounts[0].clone();
         a.display_name = "A2".into();
-        upsert_account(&mut c, &secrets, a.clone(), None).unwrap();
-        assert_eq!(secrets.get("a").as_deref(), Some("old"));
-        assert_eq!(c.accounts[0].display_name, "A2");
-        upsert_account(&mut c, &secrets, a.clone(), Some(String::new())).unwrap();
-        assert_eq!(secrets.get("a").as_deref(), Some("old"));
-        upsert_account(&mut c, &secrets, a, Some("new".into())).unwrap();
-        assert_eq!(secrets.get("a").as_deref(), Some("new"));
-        assert_eq!(c.accounts.len(), 2);
+        app.save_account(a.clone(), None).unwrap();
+        assert_eq!(app.secrets.get("a").as_deref(), Some("old"));
+        assert_eq!(app.cfg.lock().unwrap().accounts[0].display_name, "A2");
+        assert_eq!(store::load(&app.dir).accounts[0].display_name, "A2");
+        app.save_account(a.clone(), Some(String::new())).unwrap();
+        assert_eq!(app.secrets.get("a").as_deref(), Some("old"));
+        app.save_account(a, Some("new".into())).unwrap();
+        assert_eq!(app.secrets.get("a").as_deref(), Some("new"));
+        assert_eq!(app.cfg.lock().unwrap().accounts.len(), 2);
+    }
+
+    #[test]
+    fn failed_save_writes_no_secret() {
+        let (app, _dir) = app(Config { save_blocked: true, ..cfg() });
+        let mut n = Account::new("C", "103");
+        n.key = "c".into();
+        assert_eq!(app.save_account(n, Some("pw".into())), Err(SAVE_ERROR.to_string()));
+        assert_eq!(app.secrets.get("c"), None);
+        assert_eq!(app.cfg.lock().unwrap().accounts.len(), 2);
+    }
+
+    #[test]
+    fn delete_unknown_account_is_refused() {
+        let (app, _dir) = app(cfg());
+        assert_eq!(app.delete_account("zz"), Err("Compte inconnu".to_string()));
+        assert!(!app.dir.join("accounts.json").exists());
+        app.delete_account("a").unwrap();
+        assert_eq!(app.secrets.get("a"), None);
+        assert_eq!(store::load(&app.dir).accounts.len(), 1);
+    }
+
+    #[test]
+    fn autostart_failure_still_saves_other_settings() {
+        // Debug builds refuse to touch the Run entry, so the toggle fails here without side effects.
+        let (app, _dir) = app(cfg());
+        let settings = Settings {
+            autostart: true,
+            capture: Some("mic".into()),
+            ..Settings::default()
+        };
+        assert!(app.save_settings(settings).is_err());
+        let saved = store::load(&app.dir).settings;
+        assert!(!saved.autostart);
+        assert_eq!(saved.capture.as_deref(), Some("mic"));
+    }
+
+    #[test]
+    fn readd_only_when_sip_side_changes() {
+        let a = account_cfg(&cfg().accounts[0]);
+        assert!(needs_readd(None, &a, false));
+        assert!(!needs_readd(Some(&a), &a, false));
+        assert!(needs_readd(Some(&a), &a, true));
+        let moved = AccountCfg { server: "10.0.0.1".into(), ..a.clone() };
+        assert!(needs_readd(Some(&a), &moved, false));
+        // A BLF-only edit leaves the AccountCfg as is.
+        let mut blf = cfg().accounts[0].clone();
+        blf.blf = vec!["9902".into()];
+        assert!(!needs_readd(Some(&a), &account_cfg(&blf), false));
     }
 
     #[test]
     fn new_default_account_takes_over() {
-        let secrets = MemSecrets::default();
         let mut c = cfg();
         let mut n = Account::new("C", "103");
         n.key = String::new();
         n.is_default = true;
-        let saved = upsert_account(&mut c, &secrets, n, Some("pw".into())).unwrap();
+        let saved = upsert_account(&mut c, n);
         assert!(!saved.key.is_empty());
-        assert_eq!(secrets.get(&saved.key).as_deref(), Some("pw"));
         let defaults: Vec<_> = c.accounts.iter().map(|a| a.is_default).collect();
         assert_eq!(defaults, [false, false, true]);
         // Clearing the flag on the only default still leaves one.
         let mut off = c.accounts[2].clone();
         off.is_default = false;
-        upsert_account(&mut c, &secrets, off, None).unwrap();
+        upsert_account(&mut c, off);
         assert_eq!(c.accounts.iter().filter(|a| a.is_default).count(), 1);
     }
 

@@ -127,6 +127,8 @@ static void on_buddy_evsub_dlg_event_state(pjsua_buddy_id buddy_id, pjsip_evsub 
     /* The URI lets Rust drop a NOTIFY queued for a buddy id that was since reused for another extension. */
     if (pjsua_buddy_get_info(buddy_id, &bi) == PJ_SUCCESS)
         pj_ansi_snprintf(uri, sizeof(uri), "%.*s", (int)bi.uri.slen, bi.uri.ptr);
+    else
+        PJ_LOG(2, ("vox", "BLF NOTIFY on buddy %d: no buddy info, the engine will drop it", buddy_id));
     emit(VOX_EV_BLF, -1, buddy_id, 0, 0, text, uri, NULL);
 }
 
