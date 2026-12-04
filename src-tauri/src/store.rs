@@ -9,8 +9,9 @@ const CONFIG_FILE: &str = "accounts.json";
 const HISTORY_FILE: &str = "history.json";
 const HISTORY_MAX: usize = 200;
 
+/// Missing fields take `Account::new` defaults: a field added later must not send an older accounts.json to `.bak`.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", default)]
 pub struct Account {
     pub key: String,
     pub display_name: String,
@@ -20,6 +21,12 @@ pub struct Account {
     pub pickup_prefix: String,
     pub blf: Vec<String>,
     pub is_default: bool,
+}
+
+impl Default for Account {
+    fn default() -> Account {
+        Account::new("", "")
+    }
 }
 
 impl Account {
@@ -239,6 +246,16 @@ mod tests {
         data.extend_from_slice(br#"{"accounts":[],"settings":{"autostart":true}}"#);
         fs::write(d.path().join("accounts.json"), data).unwrap();
         assert!(load(d.path()).settings.autostart);
+    }
+
+    #[test]
+    fn account_missing_fields_loads() {
+        let d = tempfile::tempdir().unwrap();
+        fs::write(d.path().join("accounts.json"), r#"{"accounts":[{"key":"k","displayName":"A","extension":"101","server":"10.0.0.1"}]}"#).unwrap();
+        let a = &load(d.path()).accounts[0];
+        assert_eq!((a.key.as_str(), a.server.as_str(), a.pickup_prefix.as_str()), ("k", "10.0.0.1", "**"));
+        assert!(a.blf.is_empty() && a.auth_user.is_none());
+        assert!(d.path().join("accounts.json").exists(), "not moved to .bak");
     }
 
     #[test]
