@@ -7,13 +7,13 @@ import type { Account, AppState, Config, HistoryEntry } from "./types";
 export const who = (c: { name: string; remote: string }) => c.name || c.remote || "Inconnu";
 
 class Store {
-  app = $state<AppState>({ accounts: [], calls: [], blf: [], waiting: null });
+  app = $state<AppState>({ accounts: [], calls: [], blf: [], waiting: null, failedDials: 0 });
   config = $state<Config>({ accounts: [], settings: { autostart: false, capture: null, playback: null, sipPort: 0 } });
   history = $state<HistoryEntry[]>([]);
   /** Last failed command, shown under the account bar until the next action. */
   error = $state<string | null>(null);
-  /** Transfer panel open for `call` (the current call), with its target field. */
-  transfer = $state<{ call: number; target: string } | null>(null);
+  /** Transfer panel open for `call` (the first call), with its target field. `consulting` during a supervised transfer: `call` is on hold and the other call is the consult call. */
+  transfer = $state<{ call: number; target: string; consulting: boolean } | null>(null);
   /** Set once the first `get_config` answered (an empty account list before that means nothing). */
   loaded = $state(false);
   /** Settings dialog open. */
@@ -21,8 +21,27 @@ class Store {
   /** Account being edited (blank key = new account) in AccountForm. */
   form = $state<Account | null>(null);
 
+  /** The consult call of a supervised transfer, once placed. */
+  get consult() {
+    const t = this.transfer;
+    return t?.consulting ? (this.app.calls.find((c) => c.call !== t.call) ?? null) : null;
+  }
+
+  /** The call the call panel controls: the consult call during a supervised transfer, else the first call. */
   get call() {
-    return this.app.calls[0] ?? null;
+    return this.consult ?? this.app.calls[0] ?? null;
+  }
+
+  /** The first call, on hold while the consult call is up (shown as a compact line). */
+  get held() {
+    return this.consult ? (this.app.calls.find((c) => c.call === this.transfer?.call) ?? null) : null;
+  }
+
+  /** Opens the transfer panel on the current call, or changes its target while no supervised transfer runs. */
+  transferTo(target: string) {
+    if (this.transfer) {
+      if (!this.transfer.consulting) this.transfer.target = target;
+    } else if (this.call) this.transfer = { call: this.call.call, target, consulting: false };
   }
 
   /** The current call while it is an incoming call not answered yet. */

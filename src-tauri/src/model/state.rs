@@ -79,6 +79,8 @@ pub struct AppState {
     pub calls: Vec<CallView>,
     pub blf: Vec<BlfView>,
     pub waiting: Option<CallView>,
+    /// Outgoing calls that could not be placed since start: the UI leaves a supervised transfer whose consult call failed.
+    pub failed_dials: u32,
     /// Incoming calls beyond the waiting one, oldest first: no UI, promoted to `waiting` when it frees.
     #[serde(skip)]
     pub queue: Vec<CallView>,
@@ -264,7 +266,10 @@ impl AppState {
                 }
                 vec![]
             }
-            SipEvent::CallFailed { key, remote, .. } => vec![Effect::History(history_of(&new_call(key, -1, remote, false, CallPhase::Disconnected, now_ms), now_ms))],
+            SipEvent::CallFailed { key, remote, .. } => {
+                self.failed_dials += 1;
+                vec![Effect::History(history_of(&new_call(key, -1, remote, false, CallPhase::Disconnected, now_ms), now_ms))]
+            }
             SipEvent::MediaError { call, text } => {
                 if let Some(c) = self.find_call(*call) {
                     c.error = Some(text.clone());
@@ -530,6 +535,7 @@ mod tests {
     fn failed_outgoing_goes_to_history() {
         let mut s = st();
         let fx = s.apply(&SipEvent::CallFailed { key: "a".into(), remote: "9902".into(), code: 0 }, 42);
+        assert_eq!(s.failed_dials, 1);
         assert_eq!(
             fx,
             vec![Effect::History(HistoryEntry {

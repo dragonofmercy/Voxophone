@@ -45,8 +45,10 @@
   {#if store.error}<p class="error selectable" role="alert">{store.error}</p>{/if}
 
   {#if store.call}
-    <CallPanel call={store.call} />
-    {#if store.transfer}<TransferDialog call={store.call} />{/if}
+    {#if store.held}<p class="held selectable">{who(store.held)} - en attente</p>{/if}
+    {#key store.call.call}<CallPanel call={store.call} />{/key}
+    <!-- The panel transfers the first call, also while the call panel controls the consult call. -->
+    {#if store.transfer}<TransferDialog call={store.app.calls[0]} />{/if}
   {:else if store.app.accounts.length}
     <DialPad />
   {/if}
@@ -92,6 +94,11 @@
   .waiting {
     margin: 0;
     color: var(--warn);
+    font-size: 12px;
+  }
+  .held {
+    margin: 0;
+    color: var(--muted);
     font-size: 12px;
   }
 </style>

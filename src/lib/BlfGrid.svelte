@@ -10,7 +10,7 @@
   const enabled = (b: BlfView) => (store.call ? inCall : b.state === "ringing" || b.state === "idle");
 
   function act(b: BlfView) {
-    if (store.call) store.transfer = { call: store.call.call, target: b.extension };
+    if (store.call) store.transferTo(b.extension);
     else if (b.state === "ringing") store.run(pickup(b.key, b.extension));
     else store.run(dial(b.key, b.extension));
   }

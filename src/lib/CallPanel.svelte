@@ -52,7 +52,7 @@
       <button type="button" class="btn ghost" class:on={call.held} aria-pressed={call.held} disabled={!up} onclick={() => store.run(hold(call.call, !call.held))}>Attente</button>
       <button type="button" class="btn ghost" class:on={call.muted} aria-pressed={call.muted} disabled={!up} onclick={() => store.run(mute(call.call, !call.muted))}>Muet</button>
       <button type="button" class="btn ghost" class:on={pad} aria-pressed={pad} disabled={!up} onclick={() => (pad = !pad)}>Clavier</button>
-      <button type="button" class="btn ghost" class:on={!!store.transfer} aria-pressed={!!store.transfer} disabled={!up} onclick={() => (store.transfer ??= { call: call.call, target: "" })}>Transférer</button>
+      <button type="button" class="btn ghost" class:on={!!store.transfer} aria-pressed={!!store.transfer} disabled={!up} onclick={() => store.transfer || store.transferTo("")}>Transférer</button>
     </div>
     {#if pad && up}<Keypad onkey={(k) => store.run(dtmf(call.call, k))} />{/if}
     <button type="button" class="btn danger hang" onclick={() => store.run(hangup(call.call))}>Raccrocher</button>

@@ -40,6 +40,8 @@ export interface AppState {
   calls: CallView[];
   blf: BlfView[];
   waiting: CallView | null;
+  /** Outgoing calls that could not be placed since start. */
+  failedDials: number;
 }
 
 export interface Account {
