@@ -1,4 +1,5 @@
 import { listen } from "@tauri-apps/api/event";
+import { check, type Update } from "@tauri-apps/plugin-updater";
 import { getConfig, getHistory, getState } from "./api";
 import type { Account, AppState, Config, HistoryEntry } from "./types";
 
@@ -72,6 +73,14 @@ class Store {
   editAccount(a?: Account) {
     this.error = null;
     this.form = a ? { ...a, blf: [...a.blf] } : { key: "", displayName: "", extension: "", authUser: null, server: "198.51.100.250", pickupPrefix: "**", blf: [], isDefault: false };
+  }
+
+  /** Signed update found on GitHub at startup, shown as a banner until "Plus tard". */
+  update = $state<Update | null>(null);
+
+  /** Same as Wallo: one check on start, every error (offline, timeout) silent. */
+  async checkUpdate() {
+    this.update = await check({ timeout: 10000 }).catch(() => null);
   }
 
   fail = (e: unknown) => {

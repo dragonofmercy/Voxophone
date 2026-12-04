@@ -21,6 +21,7 @@ Voxophone tient dans une colonne étroite qu'on laisse dans un coin de l'écran.
 - Historique des appels récents, rappel d'un clic.
 - Choix du micro et du haut-parleur.
 - Lancement au démarrage de Windows (optionnel), directement dans la zone de notification.
+- Mises à jour automatiques : quand une nouvelle version sort, un bandeau propose de l'installer à l'ouverture de la fenêtre. Rien ne s'installe sans votre clic, ni pendant un appel.
 
 ## Installation
 

@@ -11,11 +11,13 @@
   import Recents from "./lib/Recents.svelte";
   import SettingsDialog from "./lib/SettingsDialog.svelte";
   import TransferDialog from "./lib/TransferDialog.svelte";
+  import UpdateBanner from "./lib/UpdateBanner.svelte";
   import { store, who } from "./lib/state.svelte";
 
   onMount(() => {
     const unlisten = store.init();
     unlisten.catch(store.fail);
+    store.checkUpdate();
     // Tray "Options": the flag covers a window created by the click, the event an already open one.
     const openOptions = () => takeOpenOptions().then((open) => open && store.openOptions(), store.fail);
     openOptions();
@@ -39,6 +41,7 @@
       </svg>
     </button>
   </div>
+  {#if store.update}<UpdateBanner update={store.update} />{/if}
   {#if store.error}<p class="error selectable" role="alert">{store.error}</p>{/if}
 
   {#if store.call}

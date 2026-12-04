@@ -16,3 +16,4 @@ All notable changes to Voxophone are listed here. The format follows [Keep a Cha
 - Stays in the tray when the window is closed; optional start with Windows
 - Passwords stored in Windows Credential Manager
 - Registrations recover by themselves after a network change or sleep
+- Automatic updates: a banner offers the new version when the window opens (never during a call)
