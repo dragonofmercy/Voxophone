@@ -44,12 +44,12 @@ Le mot de passe est rangé dans le Gestionnaire d'identification de Windows, jam
 
 ## Supervision des postes (BLF)
 
-Dans le formulaire du compte, la section **Postes supervisés** liste les postes à suivre. Chacun apparaît ensuite dans la grille de la fenêtre principale, avec une pastille de couleur :
+Dans le formulaire du compte, la section **Postes supervisés** liste les postes à suivre. Chacun apparaît ensuite dans la grille de la fenêtre principale, avec une icône de couleur :
 
-- vert : libre, un clic l'appelle ;
-- rouge : en communication ;
-- orange clignotant : il sonne, un clic intercepte l'appel ;
-- gris : état inconnu (pas encore de réponse du serveur, ou supervision refusée).
+- combiné blanc : libre, un clic l'appelle ;
+- combiné rouge avec une flèche : en communication ;
+- combiné jaune avec des ondes, cadre clignotant : il sonne, un clic intercepte l'appel ;
+- combiné gris : état inconnu (pas encore de réponse du serveur, ou supervision refusée).
 
 Un poste déconnecté (téléphone éteint, softphone fermé) apparaît libre : le serveur Asterisk annonce la même chose pour un poste libre et pour un poste injoignable.
 

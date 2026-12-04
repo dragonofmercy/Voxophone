@@ -1,8 +1,11 @@
 <script lang="ts">
+  import { Phone, PhoneCall, PhoneOutgoing } from "@lucide/svelte";
   import { dial, pickup } from "./api";
   import { store } from "./state.svelte";
   import type { BlfState, BlfView } from "./types";
 
+  // Icon and colour together: the state stays readable without colour.
+  const ICON = { idle: Phone, ringing: PhoneCall, busy: PhoneOutgoing, unavailable: Phone, unknown: Phone };
   const STATE_TEXT: Record<BlfState, string> = { idle: "libre", busy: "occupé", ringing: "sonne", unavailable: "indisponible", unknown: "inconnu" };
 
   // In a call: any extension is a transfer target. Otherwise: pick up a ringing one, call a free one.
@@ -21,8 +24,9 @@
   <div class="grid">
     {#each store.app.blf as b, i (i)}
       {@const name = store.blfName(b.key, b.extension)}
+      {@const Icon = ICON[b.state]}
       <button type="button" class="b {b.state}" disabled={!enabled(b)} onclick={() => act(b)} aria-label="{b.extension} {name}, {STATE_TEXT[b.state]}" title={STATE_TEXT[b.state]}>
-        <span class="dot {b.state}"></span>
+        <span class="icon {b.state}"><Icon size={14} aria-hidden="true" /></span>
         <span class="ext">{b.extension}</span>
         {#if name}<span class="name">{name}</span>{/if}
       </button>
@@ -77,6 +81,20 @@
       animation: none;
       border-color: var(--warn);
     }
+  }
+  .icon {
+    display: inline-flex;
+    flex: none;
+    color: var(--muted);
+  }
+  .icon.idle {
+    color: var(--text);
+  }
+  .icon.ringing {
+    color: var(--warn);
+  }
+  .icon.busy {
+    color: var(--danger);
   }
   .name {
     color: var(--muted);
