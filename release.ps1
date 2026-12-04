@@ -36,9 +36,9 @@ try {
 }
 
 $bundle = Join-Path $PSScriptRoot "src-tauri\target\release\bundle"
-$setupName = "voxophone_${Version}_x64-setup.exe"
+$setupName = "Voxophone_${Version}_x64-setup.exe"
 $setup = Join-Path $bundle "nsis\$setupName"
-$msi = Join-Path $bundle "msi\voxophone_${Version}_x64_en-US.msi"
+$msi = Join-Path $bundle "msi\Voxophone_${Version}_x64_en-US.msi"
 $latest = [ordered]@{
     version   = $Version
     notes     = $notes
@@ -55,10 +55,10 @@ $latestPath = Join-Path $bundle "latest.json"
 
 git add CHANGELOG.md src-tauri/Cargo.toml src-tauri/Cargo.lock
 git commit -q -m "Release $tag"
-git tag -a $tag -m "voxophone $Version"
+git tag -a $tag -m "Voxophone $Version"
 git push origin main $tag
 
 $notesFile = New-TemporaryFile
 [IO.File]::WriteAllText($notesFile, $notes)
-gh release create $tag $setup $msi $latestPath --title "voxophone $Version" --notes-file $notesFile
+gh release create $tag $setup $msi $latestPath --title "Voxophone $Version" --notes-file $notesFile
 Remove-Item $notesFile

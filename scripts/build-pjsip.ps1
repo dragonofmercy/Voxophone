@@ -1,5 +1,5 @@
 # Clones pjproject at a pinned tag into third_party/pjproject and builds its static libs (Release-Dynamic = /MD, x64).
-# Idempotent: does nothing when the libs exist and the stamp file matches $PjTag and config_site.h.
+# Idempotent: does nothing when the libs exist and the stamp file matches $PjTag and config_site.h; a changed tag re-checks out the clone.
 $ErrorActionPreference = "Stop"
 $PjTag = "2.18"
 $root = Split-Path $PSScriptRoot -Parent
@@ -16,6 +16,12 @@ if ($libs.Count -gt 0 -and (Test-Path $stamp) -and (Get-Content $stamp -Raw).Tri
 
 if (-not (Test-Path $pj)) {
     git clone --depth 1 --branch $PjTag https://github.com/pjsip/pjproject.git $pj
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+} elseif (@(git -C $pj tag --points-at HEAD) -notcontains $PjTag) {
+    # The pinned tag changed since the last build: move the existing shallow clone to it.
+    git -C $pj fetch --depth 1 origin tag $PjTag
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    git -C $pj checkout -q $PjTag
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
 }
 Copy-Item $configSrc (Join-Path $pj "pjlib\include\pj\config_site.h") -Force

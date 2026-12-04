@@ -15,7 +15,7 @@ fn autolaunch() -> Result<AutoLaunch, String> {
 pub fn set_autostart(enabled: bool) -> Result<(), String> {
     // Dev and release share the "Voxophone" Run entry: enabling from dev would register the debug exe, disabling would remove the release's entry.
     if cfg!(debug_assertions) {
-        return Err("Le démarrage avec Windows ne peut pas etre modifie depuis une version de développement".into());
+        return Err("Le démarrage avec Windows ne peut pas être modifié depuis une version de développement".into());
     }
     let launch = autolaunch()?;
     if enabled { launch.enable() } else { launch.disable() }.map_err(|e| e.to_string())?;
