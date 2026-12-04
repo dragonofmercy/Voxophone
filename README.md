@@ -14,7 +14,7 @@ Voxophone tient dans une colonne étroite qu'on laisse dans un coin de l'écran.
 - Plusieurs comptes SIP enregistrés en même temps, dont un compte par défaut pour les appels sortants. Une pastille montre l'état de l'enregistrement (vert, orange, rouge, gris), avec la raison en clair en cas d'échec.
 - Appels entrants et sortants, mise en attente, micro coupé, clavier DTMF.
 - Transfert direct et transfert supervisé.
-- Supervision de postes (BLF) : libre, en communication, en train de sonner ou injoignable.
+- Supervision de postes (BLF) : libre, en communication ou en train de sonner.
 - Interception d'un appel qui sonne chez un collègue, d'un clic sur son poste.
 - Signal discret quand un deuxième appel arrive pendant une communication.
 - Notification Windows et fenêtre au premier plan à chaque appel entrant.
@@ -49,7 +49,9 @@ Dans le formulaire du compte, la section **Postes supervisés** liste les postes
 - vert : libre, un clic l'appelle ;
 - rouge : en communication ;
 - orange clignotant : il sonne, un clic intercepte l'appel ;
-- gris : injoignable ou état inconnu.
+- gris : état inconnu (pas encore de réponse du serveur, ou supervision refusée).
+
+Un poste déconnecté (téléphone éteint, softphone fermé) apparaît libre : le serveur Asterisk annonce la même chose pour un poste libre et pour un poste injoignable.
 
 L'interception compose `**` suivi du poste, qui est le code d'interception dirigée du serveur. Le préfixe se change dans **Avancé** si un autre serveur utilise un autre code. Attention, `*8` n'est pas l'interception d'un poste précis : c'est l'interception de groupe.
 

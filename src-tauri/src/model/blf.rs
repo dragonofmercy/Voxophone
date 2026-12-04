@@ -26,6 +26,7 @@ pub fn parse_dialog_info(body: &str) -> BlfState {
         let state = dialog.children().find(|n| n.has_tag_name("state")).and_then(|n| n.text()).map(str::trim).unwrap_or("");
         match state {
             "confirmed" => return BlfState::Busy,
+            // Asterisk 13 also sends terminated for an unregistered extension: it shows as idle (tests/integration.rs).
             "terminated" | "" => {}
             // early / trying / proceeding: ringing for the callee side (direction may be missing), busy for an outgoing call
             _ if dialog.attribute("direction") == Some("initiator") => result = BlfState::Busy,

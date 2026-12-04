@@ -8,7 +8,7 @@ All notable changes to Voxophone are listed here. The format follows [Keep a Cha
 - Registration status dot with the reason in plain French when it fails, and automatic retries
 - Incoming and outgoing calls, hold, mute and DTMF keypad
 - Blind and attended transfers
-- BLF grid of watched extensions (free, in a call, ringing, unavailable); click a ringing one to pick up its call
+- BLF grid of watched extensions (free, in a call, ringing); click a ringing one to pick up its call. Asterisk reports a logged-off extension as free
 - Discreet beep when a second call arrives during a call
 - Windows notification and window brought to the front on incoming calls
 - Recent calls, click to call back

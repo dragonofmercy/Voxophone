@@ -344,6 +344,25 @@ fn blf_sees_ringing_then_idle() {
     engine.shutdown();
 }
 
+/// Documents what Asterisk 13 sends for an unregistered extension (C is not registered here): the dialog-info carries no
+/// distinct "unavailable" state, so the lamp shows idle (see README, BLF colours).
+#[test]
+#[ignore]
+fn blf_of_unregistered_extension_is_idle() {
+    let _guard = PJSUA.lock().unwrap_or_else(|e| e.into_inner());
+    let (engine, rx) = registered(&["a"]);
+    let c_ext = ext("VOX_TEST_EXT_C");
+    engine.send(SipCommand::Watch { key: "a".into(), extensions: vec![c_ext.clone()] });
+    let body = wait(&rx, Duration::from_secs(10), &format!("BLF NOTIFY for {c_ext}"), |e| match e {
+        SipEvent::BlfNotify { key, extension, body } if key == "a" && *extension == c_ext => Some(body.clone()),
+        _ => None,
+    });
+    eprintln!("BLF body for unregistered {c_ext}:\n{body}");
+    assert_eq!(parse_dialog_info(&body), BlfState::Idle);
+    engine.send(SipCommand::Watch { key: "a".into(), extensions: vec![] });
+    engine.shutdown();
+}
+
 #[test]
 #[ignore]
 fn pickup_from_blf() {
