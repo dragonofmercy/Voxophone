@@ -266,6 +266,7 @@ mod tests {
             let e = HistoryEntry {
                 key: "k".into(),
                 remote: "r".into(),
+                name: "r".into(),
                 incoming: false,
                 answered: true,
                 at_ms: i,
@@ -336,6 +337,7 @@ mod tests {
         let e = HistoryEntry {
             key: "k".into(),
             remote: "r".into(),
+            name: "r".into(),
             incoming: false,
             answered: true,
             at_ms: 1,

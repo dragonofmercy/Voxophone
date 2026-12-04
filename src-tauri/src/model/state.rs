@@ -1,4 +1,5 @@
 use super::blf::{parse_dialog_info, BlfState};
+use super::{dial_number, display_remote};
 use crate::sip::{CallId, CallPhase, SipEvent};
 use serde::{Deserialize, Serialize};
 
@@ -6,7 +7,11 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "camelCase")]
 pub struct HistoryEntry {
     pub key: String,
+    /// Dialable number (URI user part).
     pub remote: String,
+    /// Display name, else the number.
+    #[serde(default)]
+    pub name: String,
     pub incoming: bool,
     pub answered: bool,
     pub at_ms: u64,
@@ -36,7 +41,10 @@ pub struct AccountView {
 pub struct CallView {
     pub call: CallId,
     pub key: String,
+    /// Dialable number (URI user part).
     pub remote: String,
+    /// Display name, else the number.
+    pub name: String,
     pub incoming: bool,
     pub phase: CallPhase,
     pub held: bool,
@@ -86,7 +94,8 @@ fn new_call(key: &str, call: CallId, remote: &str, incoming: bool, phase: CallPh
     CallView {
         call,
         key: key.into(),
-        remote: remote.into(),
+        remote: dial_number(remote),
+        name: display_remote(remote),
         incoming,
         phase,
         held: false,
@@ -105,6 +114,7 @@ fn history_of(c: &CallView, now_ms: u64) -> HistoryEntry {
     HistoryEntry {
         key: c.key.clone(),
         remote: c.remote.clone(),
+        name: c.name.clone(),
         incoming: c.incoming,
         answered: c.since_ms.is_some(),
         at_ms: c.started_ms,
@@ -278,6 +288,16 @@ mod tests {
     }
 
     #[test]
+    fn incoming_uri_splits_number_and_name() {
+        let mut s = st();
+        let remote = r#""Lionel" <sip:40@94.103.97.120>"#.to_string();
+        s.apply(&SipEvent::Incoming { key: "a".into(), call: 1, remote }, 0);
+        assert_eq!((s.calls[0].remote.as_str(), s.calls[0].name.as_str()), ("40", "Lionel"));
+        let fx = s.apply(&phase(1, CallPhase::Disconnected), 1);
+        assert!(matches!(&fx[..], [Effect::StopRing, Effect::History(h)] if h.remote == "40" && h.name == "Lionel"));
+    }
+
+    #[test]
     fn incoming_while_idle_rings() {
         let mut s = st();
         assert_eq!(s.apply(&incoming(1), 10), vec![Effect::Ring]);
@@ -368,6 +388,7 @@ mod tests {
             vec![Effect::History(HistoryEntry {
                 key: "a".into(),
                 remote: "201".into(),
+                name: "201".into(),
                 incoming: true,
                 answered: true,
                 at_ms: 100,
@@ -455,6 +476,7 @@ mod tests {
             vec![Effect::History(HistoryEntry {
                 key: "a".into(),
                 remote: "9902".into(),
+                name: "9902".into(),
                 incoming: false,
                 answered: false,
                 at_ms: 42,

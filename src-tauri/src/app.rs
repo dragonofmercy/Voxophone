@@ -1,5 +1,4 @@
 //! Glue between the SIP engine, the UI state and the store, kept by Tauri as managed state.
-use crate::model::display_remote;
 use crate::model::state::{AppState, Effect, RegView};
 use crate::sip::{AccountCfg, SipCommand, SipEngine, SipEvent};
 use crate::store::{self, Account, Config, KeyringSecrets, Secrets, Settings};
@@ -247,29 +246,19 @@ fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
 }
 
-/// Remotes are shown as names or extensions, never as the server's public URI; done once here so history and state agree.
-fn with_display_remote(ev: SipEvent) -> SipEvent {
-    match ev {
-        SipEvent::Incoming { key, call, remote } => SipEvent::Incoming { key, call, remote: display_remote(&remote) },
-        SipEvent::Outgoing { key, call, remote } => SipEvent::Outgoing { key, call, remote: display_remote(&remote) },
-        SipEvent::CallFailed { key, remote, code } => SipEvent::CallFailed { key, remote: display_remote(&remote), code },
-        ev => ev,
-    }
-}
-
 fn run_events(handle: AppHandle, rx: Receiver<SipEvent>) {
     for ev in rx {
         let app = handle.state::<App>();
         let (effects, ringing) = {
             let mut state = app.state.lock().unwrap();
-            let effects = state.apply(&with_display_remote(ev), now_ms());
-            (effects, state.calls.first().map(|c| c.remote.clone()).unwrap_or_default())
+            let effects = state.apply(&ev, now_ms());
+            (effects, state.calls.first().map(|c| c.name.clone()).unwrap_or_default())
         };
         for effect in effects {
             match effect {
                 Effect::Ring => {
                     app.send(SipCommand::Ring(true));
-                    if let Err(e) = handle.notification().builder().title("Voxophone").body(format!("Appel de {ringing}")).show() {
+                    if let Err(e) = handle.notification().builder().title("Voxophone").body(if ringing.is_empty() { "Appel entrant".into() } else { format!("Appel de {ringing}") }).show() {
                         eprintln!("app: notification failed: {e}");
                     }
                     tray::show_window(&handle);
