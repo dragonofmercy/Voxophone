@@ -97,6 +97,11 @@ pub enum SipEvent {
         call: CallId,
         held: bool,
     },
+    /// Mute state of our microphone on `call`, sent once the shim applied it.
+    Muted {
+        call: CallId,
+        muted: bool,
+    },
     /// An outgoing call could not be placed (`code` 0: no SIP answer, e.g. unknown account or local error).
     CallFailed {
         key: String,

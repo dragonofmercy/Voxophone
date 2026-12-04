@@ -76,11 +76,10 @@ pub fn hold(app: State<'_, App>, call: CallId, on: bool) {
     app.send(SipCommand::Hold(call, on));
 }
 
+/// Like hold: the muted flag only changes when the engine reports it applied the change (`SipEvent::Muted`).
 #[tauri::command]
-pub fn mute(app: State<'_, App>, handle: AppHandle, call: CallId, on: bool) {
+pub fn mute(app: State<'_, App>, call: CallId, on: bool) {
     app.send(SipCommand::Mute(call, on));
-    app.state.lock().unwrap().set_muted(call, on);
-    app.emit_state(&handle);
 }
 
 #[tauri::command]

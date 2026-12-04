@@ -244,7 +244,17 @@ impl Engine {
                     let _ = self.events.send(SipEvent::MediaError { call, text: "Mise en attente impossible".into() });
                 }
             }
-            SipCommand::Mute(call, on) => log_err("mute", self.shim.mute(call, on)),
+            SipCommand::Mute(call, on) => {
+                let event = match self.shim.mute(call, on) {
+                    Ok(()) => SipEvent::Muted { call, muted: on },
+                    Err(st) => {
+                        eprintln!("sip: mute failed (status {st})");
+                        let text = if on { "Coupure du micro impossible" } else { "Réactivation du micro impossible" };
+                        SipEvent::MediaError { call, text: text.into() }
+                    }
+                };
+                let _ = self.events.send(event);
+            }
             SipCommand::Dtmf(call, digits) => log_err("dtmf", self.shim.dtmf(call, &digits)),
             SipCommand::BlindTransfer(call, target) => {
                 let result = match self.calls.get(&call) {
@@ -593,6 +603,18 @@ mod tests {
                     text: "Mise en attente impossible".into()
                 }
             );
+        });
+    }
+
+    #[test]
+    fn mute_reports_what_the_shim_applied() {
+        with_fake(FakeShim::default(), |e, rx| {
+            e.send(SipCommand::Mute(2, true));
+            assert_eq!(rx.recv_timeout(Duration::from_secs(2)).unwrap(), SipEvent::Muted { call: 2, muted: true });
+        });
+        with_fake(FakeShim { mute_fails: Some(70013), ..Default::default() }, |e, rx| {
+            e.send(SipCommand::Mute(2, false));
+            assert_eq!(rx.recv_timeout(Duration::from_secs(2)).unwrap(), SipEvent::MediaError { call: 2, text: "Réactivation du micro impossible".into() });
         });
     }
 

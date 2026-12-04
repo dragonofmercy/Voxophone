@@ -12,6 +12,8 @@ pub struct FakeShim {
     pub add_fails: Option<i32>,
     /// When set, `hold` fails with this pj status.
     pub hold_fails: Option<i32>,
+    /// When set, `mute` fails with this pj status.
+    pub mute_fails: Option<i32>,
     pub next_acc: AccId,
     pub next_call: CallId,
     pub next_buddy: BuddyId,
@@ -117,7 +119,7 @@ impl Shim for FakeShim {
     }
     fn mute(&mut self, call: CallId, on: bool) -> Result<(), i32> {
         self.log(format!("mute {call} {on}"));
-        Ok(())
+        self.mute_fails.map_or(Ok(()), Err)
     }
     fn dtmf(&mut self, call: CallId, digits: &str) -> Result<(), i32> {
         self.log(format!("dtmf {call} {digits}"));

@@ -148,12 +148,6 @@ impl AppState {
         self.blf = old;
     }
 
-    pub fn set_muted(&mut self, call: CallId, on: bool) {
-        if let Some(c) = self.calls.iter_mut().find(|c| c.call == call) {
-            c.muted = on;
-        }
-    }
-
     /// The user retries an action (e.g. a transfer): the previous error goes away.
     pub fn clear_error(&mut self, call: CallId) {
         if let Some(c) = self.find_call(call) {
@@ -243,6 +237,12 @@ impl AppState {
                 if let Some(c) = self.find_call(*call) {
                     c.held = *held;
                     c.error = None;
+                }
+                vec![]
+            }
+            SipEvent::Muted { call, muted } => {
+                if let Some(c) = self.find_call(*call) {
+                    c.muted = *muted;
                 }
                 vec![]
             }
@@ -456,6 +456,16 @@ mod tests {
         assert!(s.calls[0].held);
         s.apply(&SipEvent::Held { call: 1, held: false }, 3);
         assert!(!s.calls[0].held);
+    }
+
+    #[test]
+    fn muted_event_sets_flag() {
+        let mut s = st();
+        s.apply(&incoming(1), 0);
+        s.apply(&SipEvent::Muted { call: 1, muted: true }, 1);
+        assert!(s.calls[0].muted);
+        s.apply(&SipEvent::Muted { call: 1, muted: false }, 2);
+        assert!(!s.calls[0].muted);
     }
 
     #[test]
