@@ -49,7 +49,8 @@ pub fn run() {
             commands::blind_transfer,
             commands::complete_attended,
             commands::pickup,
-            commands::get_history
+            commands::get_history,
+            commands::take_open_options
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

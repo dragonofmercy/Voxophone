@@ -1,13 +1,22 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, WebviewWindowBuilder};
 
 const TRAY_ID: &str = "main";
 static QUITTING: AtomicBool = AtomicBool::new(false);
+/// Set by the "Options" item, read once by the window (`take_open_options`): a window created by the click is not listening yet when the event fires.
+pub static OPEN_OPTIONS: AtomicBool = AtomicBool::new(false);
 
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
-    let menu = Menu::with_items(app, &[&MenuItem::with_id(app, "open", "Ouvrir", true, None::<&str>)?, &MenuItem::with_id(app, "quit", "Quitter", true, None::<&str>)?])?;
+    let menu = Menu::with_items(
+        app,
+        &[
+            &MenuItem::with_id(app, "open", "Ouvrir", true, None::<&str>)?,
+            &MenuItem::with_id(app, "options", "Options", true, None::<&str>)?,
+            &MenuItem::with_id(app, "quit", "Quitter", true, None::<&str>)?,
+        ],
+    )?;
     TrayIconBuilder::with_id(TRAY_ID)
         .icon(app.default_window_icon().cloned().expect("bundle has an icon"))
         .tooltip("Voxophone")
@@ -15,6 +24,11 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "open" => show_window(app),
+            "options" => {
+                OPEN_OPTIONS.store(true, Ordering::SeqCst);
+                show_window(app);
+                let _ = app.emit("open-options", ());
+            }
             // A second click while shutting down does nothing.
             "quit" if !QUITTING.swap(true, Ordering::SeqCst) => {
                 // Shutdown waits up to ~1 s for calls to end: off the main thread, then exit.

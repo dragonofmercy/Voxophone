@@ -180,3 +180,94 @@ input.field {
 .dot.busy {
   background: var(--danger);
 }
+
+.lbl {
+  display: block;
+  font-weight: 500;
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+/* Switch (Wallo): <span class="switch"><input type="checkbox" role="switch"><span class="track"></span></span> inside a <label> */
+.switch {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.switch input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.track {
+  display: block;
+  width: 44px;
+  height: 24px;
+  border-radius: 12px;
+  border: 1px solid var(--line2);
+  background: var(--field);
+  transition: all 0.15s;
+}
+
+.track::after {
+  content: "";
+  display: block;
+  width: 16px;
+  height: 16px;
+  margin: 3px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: all 0.15s;
+}
+
+label:hover .track {
+  border-color: var(--accent);
+}
+
+.switch input:checked + .track {
+  background: var(--accent);
+  border-color: var(--accent-hi);
+}
+
+.switch input:checked + .track::after {
+  background: #fff;
+  transform: translateX(20px);
+}
+
+.switch input:focus-visible + .track {
+  box-shadow: 0 0 0 3px rgba(var(--cyan-rgb), 0.3);
+}
+
+/* Modal dialogs (Wallo), sized for the 320 px window. The top layer does not inherit body styles. */
+dialog {
+  width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  background: #0d1f38;
+  color: var(--text);
+  border: 1px solid var(--line2);
+  border-radius: 12px;
+  padding: 14px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+  font-size: 13px;
+  user-select: none;
+}
+
+dialog::backdrop {
+  background: rgba(0, 0, 0, 0.55);
+}
+
+dialog .buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+dialog .error {
+  color: var(--danger);
+  font-size: 12px;
+  margin: 10px 0 0;
+}

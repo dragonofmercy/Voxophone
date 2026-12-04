@@ -120,3 +120,9 @@ pub fn pickup(app: State<'_, App>, key: String, extension: String) -> Res {
 pub fn get_history(app: State<'_, App>) -> Vec<HistoryEntry> {
     store::load_history(&app.dir)
 }
+
+/// True once after the tray "Options" item: a window created by the click is not listening yet when the event fires.
+#[tauri::command]
+pub fn take_open_options() -> bool {
+    crate::tray::OPEN_OPTIONS.swap(false, std::sync::atomic::Ordering::SeqCst)
+}

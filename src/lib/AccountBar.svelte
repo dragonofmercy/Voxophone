@@ -80,7 +80,10 @@
     font-size: 12px;
   }
   .empty {
-    margin: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
     color: var(--muted);
   }
   .list {

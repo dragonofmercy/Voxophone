@@ -1,6 +1,6 @@
 import { listen } from "@tauri-apps/api/event";
 import { getConfig, getHistory, getState } from "./api";
-import type { AppState, Config, HistoryEntry } from "./types";
+import type { Account, AppState, Config, HistoryEntry } from "./types";
 
 /** Label of a call or history entry: name, else number, never a host. */
 export const who = (c: { name: string; remote: string }) => c.name || c.remote || "Inconnu";
@@ -13,6 +13,12 @@ class Store {
   error = $state<string | null>(null);
   /** Transfer panel open for `call` (the current call), with its target field. */
   transfer = $state<{ call: number; target: string } | null>(null);
+  /** Set once the first `get_config` answered (an empty account list before that means nothing). */
+  loaded = $state(false);
+  /** Settings dialog open. */
+  options = $state(false);
+  /** Account being edited (blank key = new account) in AccountForm. */
+  form = $state<Account | null>(null);
 
   get call() {
     return this.app.calls[0] ?? null;
@@ -31,7 +37,23 @@ class Store {
     // The panel belongs to one call: close it when that call is no longer the current one (ended, or replaced by the waiting call).
     if (this.transfer && this.transfer.call !== s.calls[0]?.call) this.transfer = null;
     getHistory().then((h) => (this.history = h), this.fail);
-    getConfig().then((c) => (this.config = c), this.fail);
+    this.reloadConfig();
+  }
+
+  /** Also called after `save_settings`, which emits no `state` event. */
+  reloadConfig() {
+    getConfig().then((c) => {
+      this.config = c;
+      // First launch with no account: straight to the account form.
+      if (!this.loaded && !c.accounts.length) this.editAccount();
+      this.loaded = true;
+    }, this.fail);
+  }
+
+  /** Opens AccountForm on a copy of `a`, or on a new account. */
+  editAccount(a?: Account) {
+    this.error = null;
+    this.form = a ? { ...a, blf: [...a.blf] } : { key: "", displayName: "", extension: "", authUser: null, server: "198.51.100.250", pickupPrefix: "**", blf: [], isDefault: false };
   }
 
   fail = (e: unknown) => {

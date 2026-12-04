@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { AppState, Config, HistoryEntry } from "./types";
+import type { Account, AppState, AudioDevice, Config, HistoryEntry, Settings } from "./types";
 
 // Commands from src-tauri/src/commands.rs. Rejections carry a French message.
 export const getState = () => invoke<AppState>("get_state");
@@ -15,3 +15,8 @@ export const mute = (call: number, on: boolean) => invoke<void>("mute", { call, 
 export const dtmf = (call: number, digits: string) => invoke<void>("dtmf", { call, digits });
 export const blindTransfer = (call: number, target: string) => invoke<void>("blind_transfer", { call, target });
 export const completeAttended = (held: number, consult: number) => invoke<void>("complete_attended", { held, consult });
+export const saveAccount = (account: Account, password: string | null) => invoke<void>("save_account", { account, password });
+export const deleteAccount = (key: string) => invoke<void>("delete_account", { key });
+export const saveSettings = (settings: Settings) => invoke<void>("save_settings", { settings });
+export const listAudioDevices = () => invoke<AudioDevice[]>("list_audio_devices");
+export const takeOpenOptions = () => invoke<boolean>("take_open_options");
