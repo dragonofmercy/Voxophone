@@ -1,5 +1,7 @@
 # Clones pjproject at a pinned tag into third_party/pjproject and builds its static libs (Release-Dynamic = /MD, x64).
 # Idempotent: does nothing when the libs exist and the stamp file matches $PjTag and config_site.h; a changed tag re-checks out the clone.
+# -Toolset forces an MSVC platform toolset (e.g. v143); by default the newest one installed with MSBuild is used (v143 = VS 2022, v145 = VS 18).
+param([string]$Toolset)
 $ErrorActionPreference = "Stop"
 $PjTag = "2.18"
 $root = Split-Path $PSScriptRoot -Parent
@@ -27,11 +29,17 @@ if (-not (Test-Path $pj)) {
 Copy-Item $configSrc (Join-Path $pj "pjlib\include\pj\config_site.h") -Force
 
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-$msbuild = & $vswhere -latest -products * -requires Microsoft.Component.MSBuild -find "MSBuild\**\Bin\MSBuild.exe" | Select-Object -First 1
-if (-not $msbuild) { throw "MSBuild not found (install VS 2022 Build Tools with the C++ workload)" }
+$vs = & $vswhere -latest -products * -requires Microsoft.Component.MSBuild -property installationPath | Select-Object -First 1
+$msbuild = if ($vs) { Get-ChildItem (Join-Path $vs "MSBuild\*\Bin\MSBuild.exe") | Select-Object -First 1 -ExpandProperty FullName }
+if (-not $msbuild) { throw "MSBuild not found (install Visual Studio Build Tools with the C++ workload)" }
+if (-not $Toolset) {
+    $Toolset = Get-ChildItem (Join-Path $vs "MSBuild\Microsoft\VC\*\Platforms\x64\PlatformToolsets\v*") -Directory | Where-Object Name -match '^v\d+$' | Sort-Object { [int]$_.Name.Substring(1) } | Select-Object -Last 1 -ExpandProperty Name
+    if (-not $Toolset) { throw "No MSVC platform toolset found in $vs (install the C++ workload, or pass -Toolset)" }
+}
+Write-Host "Building PJSIP $PjTag with toolset $Toolset"
 $sdk = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\Include" -Directory | Where-Object Name -match '^10\.' | Sort-Object { [version]$_.Name } | Select-Object -Last 1).Name
 
-& $msbuild (Join-Path $pj "pjproject-vs14.sln") /p:Configuration=Release-Dynamic /p:Platform=x64 /p:PlatformToolset=v143 "/p:WindowsTargetPlatformVersion=$sdk" /m /nologo /v:minimal
+& $msbuild (Join-Path $pj "pjproject-vs14.sln") /p:Configuration=Release-Dynamic /p:Platform=x64 "/p:PlatformToolset=$Toolset" "/p:WindowsTargetPlatformVersion=$sdk" /m /nologo /v:minimal
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
 [IO.File]::WriteAllText($stamp, $stampValue)
