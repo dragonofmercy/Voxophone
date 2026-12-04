@@ -11,6 +11,7 @@ pub type CallId = i32;
 
 /// `key` is the persistent account id (accounts.json), never the pjsua account index.
 pub enum SipCommand {
+    /// Re-adding a key drops its watches: resend Watch.
     AddAccount {
         key: String,
         cfg: AccountCfg,
@@ -31,6 +32,7 @@ pub enum SipCommand {
         held: CallId,
         consult: CallId,
     },
+    /// Re-adding a key drops its watches: resend Watch.
     Watch {
         key: String,
         extensions: Vec<String>,

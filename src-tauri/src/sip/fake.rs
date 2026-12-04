@@ -43,8 +43,8 @@ impl FakeShim {
         (self.sink.lock().unwrap().as_ref().expect("engine started"))(ev);
     }
 
-    /// A NOTIFY body received on `buddy`'s dialog-event subscription.
-    pub fn emit_blf(&self, acc: AccId, buddy: BuddyId, body: &str) {
+    /// A NOTIFY body received on `buddy`'s dialog-event subscription to `uri`.
+    pub fn emit_blf(&self, acc: AccId, buddy: BuddyId, uri: &str, body: &str) {
         let ev = ShimEvent {
             kind: 6,
             acc,
@@ -52,7 +52,7 @@ impl FakeShim {
             code: 0,
             state: 0,
             text: body.into(),
-            remote: String::new(),
+            remote: uri.into(),
         };
         (self.sink.lock().unwrap().as_ref().expect("engine started"))(ev);
     }

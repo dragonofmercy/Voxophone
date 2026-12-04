@@ -111,6 +111,8 @@ static void on_buddy_evsub_dlg_event_state(pjsua_buddy_id buddy_id, pjsip_evsub 
 {
     pjsip_rx_data *rdata;
     pjsip_msg_body *body;
+    pjsua_buddy_info bi;
+    char uri[256] = "";
     char *text;
     PJ_UNUSED_ARG(sub);
     if (e->type != PJSIP_EVENT_TSX_STATE || e->body.tsx_state.type != PJSIP_EVENT_RX_MSG || pjsip_method_cmp(&e->body.tsx_state.tsx->method, pjsip_get_notify_method()) != 0)
@@ -122,7 +124,10 @@ static void on_buddy_evsub_dlg_event_state(pjsua_buddy_id buddy_id, pjsip_evsub 
     if (body)
         pj_memcpy(text, body->data, body->len);
     text[body ? body->len : 0] = '\0';
-    emit(VOX_EV_BLF, -1, buddy_id, 0, 0, text, NULL, NULL);
+    /* The URI lets Rust drop a NOTIFY queued for a buddy id that was since reused for another extension. */
+    if (pjsua_buddy_get_info(buddy_id, &bi) == PJ_SUCCESS)
+        pj_ansi_snprintf(uri, sizeof(uri), "%.*s", (int)bi.uri.slen, bi.uri.ptr);
+    emit(VOX_EV_BLF, -1, buddy_id, 0, 0, text, uri, NULL);
 }
 
 static pj_status_t create_tonegen(const char *label, unsigned clock_rate, unsigned ptime, unsigned options, pjmedia_port **port, pjsua_conf_port_id *slot)

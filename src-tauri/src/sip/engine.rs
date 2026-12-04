@@ -356,12 +356,16 @@ impl Engine {
             EV_MEDIA_ERROR => Some(SipEvent::MediaError { call: ev.call, text: ev.text }),
             EV_TRANSFER => Some(SipEvent::Transfer { call: ev.call, code }),
             EV_HELD => Some(SipEvent::Held { call: ev.call, held: ev.state != 0 }),
-            // `call` carries the buddy id; a NOTIFY racing an unwatch finds no entry and is dropped.
-            EV_BLF => self.watches.get(&ev.call).map(|(key, ext)| SipEvent::BlfNotify {
-                key: key.clone(),
-                extension: ext.clone(),
-                body: ev.text,
-            }),
+            // `call` carries the buddy id and `remote` its URI: a NOTIFY racing an unwatch finds no entry, or a reused id with another URI, and is dropped.
+            EV_BLF => self
+                .watches
+                .get(&ev.call)
+                .filter(|(key, ext)| self.accounts.get(key).is_some_and(|(_, server)| call_uri(ext, server) == ev.remote))
+                .map(|(key, ext)| SipEvent::BlfNotify {
+                    key: key.clone(),
+                    extension: ext.clone(),
+                    body: ev.text,
+                }),
             _ => None,
         };
         if let Some(event) = event {
@@ -740,7 +744,7 @@ mod tests {
             add_on(e, "198.51.100.250");
             watch(e, &["9902", "9903"]);
             // Buddy 1 is 9903; the body is forwarded untouched.
-            shim.emit_blf(1, 1, "<dialog-info/>");
+            shim.emit_blf(1, 1, "sip:9903@198.51.100.250", "<dialog-info/>");
             let ev = wait_for(rx, |ev| matches!(ev, SipEvent::BlfNotify { .. }));
             assert_eq!(
                 ev,
@@ -751,7 +755,20 @@ mod tests {
                 }
             );
             // An unknown buddy (already unwatched) is dropped.
-            shim.emit_blf(1, 7, "");
+            shim.emit_blf(1, 7, "sip:9903@198.51.100.250", "");
+            assert!(rx.recv_timeout(Duration::from_millis(300)).is_err(), "no event expected");
+        });
+    }
+
+    #[test]
+    fn blf_notify_with_stale_uri_is_dropped() {
+        let fake = FakeShim::default();
+        let shim = fake.clone();
+        with_fake(fake, |e, rx| {
+            add_on(e, "198.51.100.250");
+            watch(e, &["9902"]);
+            // Buddy 0 was reused for 9902: a NOTIFY queued for its previous URI must not be labeled 9902.
+            shim.emit_blf(1, 0, "sip:9903@198.51.100.250", "<dialog-info/>");
             assert!(rx.recv_timeout(Duration::from_millis(300)).is_err(), "no event expected");
         });
     }
