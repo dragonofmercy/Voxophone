@@ -1,10 +1,14 @@
 import { listen } from "@tauri-apps/api/event";
 import { check, type Update } from "@tauri-apps/plugin-updater";
-import { getConfig, getHistory, getState } from "./api";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { getConfig, getHistory, getState, openWindow } from "./api";
 import type { Account, AppState, Config, HistoryEntry } from "./types";
 
 /** Label of a call or history entry: name, else number, never a host. */
 export const who = (c: { name: string; remote: string }) => c.name || c.remote || "Inconnu";
+
+/** Window label: "main", "accounts" or "settings" (tray.rs open_window). Each window has its own store. */
+export const view = getCurrentWindow().label;
 
 class Store {
   app = $state<AppState>({ accounts: [], calls: [], blf: [], waiting: null, failedDials: 0 });
@@ -16,8 +20,6 @@ class Store {
   transfer = $state<{ call: number; target: string; consulting: boolean } | null>(null);
   /** Set once the first `get_config` answered (an empty account list before that means nothing). */
   loaded = $state(false);
-  /** Settings dialog open. */
-  options = $state(false);
   /** Account being edited (blank key = new account) in AccountForm. */
   form = $state<Account | null>(null);
 
@@ -73,19 +75,13 @@ class Store {
       const first = !this.loaded;
       this.loaded = true;
       this.config = c;
-      // First launch with no account: straight to the account form.
-      if (first && !c.accounts.length && !this.form) this.editAccount();
+      // First launch with no account: the main window opens the accounts window, which opens the form.
+      if (first && !c.accounts.length) {
+        if (view === "main") openWindow("accounts").catch(this.fail);
+        else if (view === "accounts" && !this.form) this.editAccount();
+      }
       return c;
     }, this.fail);
-  }
-
-  /** Gear and tray "Options". The dialog waits for the config: retry a failed load so the click is never a silent no-op. */
-  openOptions() {
-    this.options = true;
-    if (!this.loaded) {
-      this.error = null;
-      this.reloadConfig();
-    }
   }
 
   /** Opens AccountForm on a copy of `a`, or on a new account. */

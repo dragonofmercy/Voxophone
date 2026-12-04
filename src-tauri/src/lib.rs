@@ -50,7 +50,7 @@ pub fn run() {
             commands::complete_attended,
             commands::pickup,
             commands::get_history,
-            commands::take_open_options
+            commands::open_window
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

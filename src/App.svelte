@@ -1,15 +1,11 @@
 <script lang="ts">
-  import { listen } from "@tauri-apps/api/event";
   import { onMount } from "svelte";
   import AccountBar from "./lib/AccountBar.svelte";
   import BlfGrid from "./lib/BlfGrid.svelte";
   import CallPanel from "./lib/CallPanel.svelte";
   import DialPad from "./lib/DialPad.svelte";
-  import IncomingDialog from "./lib/IncomingDialog.svelte";
-  import AccountForm from "./lib/AccountForm.svelte";
-  import { takeOpenOptions } from "./lib/api";
+  import { openWindow } from "./lib/api";
   import Recents from "./lib/Recents.svelte";
-  import SettingsDialog from "./lib/SettingsDialog.svelte";
   import TransferDialog from "./lib/TransferDialog.svelte";
   import UpdateBanner from "./lib/UpdateBanner.svelte";
   import { store, who } from "./lib/state.svelte";
@@ -18,24 +14,23 @@
     const unlisten = store.init();
     unlisten.catch(store.fail);
     store.checkUpdate();
-    // Tray "Options": the flag covers a window created by the click, the event an already open one.
-    const openOptions = () => takeOpenOptions().then((open) => open && store.openOptions(), store.fail);
-    openOptions();
-    const unlistenOptions = listen("open-options", openOptions);
-    return () => {
-      for (const u of [unlisten, unlistenOptions])
-        u.then(
-          (f) => f(),
-          () => {},
-        );
-    };
+    return () =>
+      unlisten.then(
+        (f) => f(),
+        () => {},
+      );
   });
 </script>
 
 <main>
   <div class="top">
     <div class="grow"><AccountBar /></div>
-    <button type="button" class="btn ghost gear" onclick={() => store.openOptions()} aria-label="Options" title="Options">
+    <button type="button" class="btn ghost icon" onclick={() => store.run(openWindow("accounts"))} aria-label="Comptes" title="Comptes">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 4-6 8-6s8 2 8 6" />
+      </svg>
+    </button>
+    <button type="button" class="btn ghost icon" onclick={() => store.run(openWindow("settings"))} aria-label="Paramètres" title="Paramètres">
       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
         <circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1" />
       </svg>
@@ -58,13 +53,6 @@
   <Recents />
 </main>
 
-<!-- Not before the first config: saving defaults would overwrite the real settings. -->
-{#if store.options && store.loaded}<SettingsDialog />{/if}
-<!-- After the settings dialog: opened from it, the form stacks on top. -->
-{#if store.form}<AccountForm />{/if}
-<!-- Last, so it stacks above the dialogs that cover the call panel. -->
-{#if (store.options || store.form) && store.ringing}<IncomingDialog call={store.ringing} />{/if}
-
 <style>
   main {
     height: 100%;
@@ -83,7 +71,7 @@
     flex: 1;
     min-width: 0;
   }
-  .gear {
+  .icon {
     padding: 0 9px;
   }
   .error {
