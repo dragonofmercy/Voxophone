@@ -91,11 +91,13 @@ impl App {
         self.state.lock().unwrap().set_watched(&a.key, extensions.clone());
         if readd {
             let Some(password) = self.secrets.get(&a.key) else {
-                return self.set_failed(&a.key, "Mot de passe manquant");
+                return self.set_reg(&a.key, RegView::Failed("Mot de passe manquant".into()));
             };
             if self.engine.lock().unwrap().is_none() {
-                return self.set_failed(&a.key, "Moteur SIP indisponible");
+                return self.set_reg(&a.key, RegView::Failed("Moteur SIP indisponible".into()));
             }
+            // Orange until the first final answer; before the send, so the engine's own report always comes after.
+            self.set_reg(&a.key, RegView::Registering);
             self.send(SipCommand::AddAccount {
                 key: a.key.clone(),
                 cfg: account_cfg(a),
@@ -105,9 +107,9 @@ impl App {
         self.send(SipCommand::Watch { key: a.key.clone(), extensions });
     }
 
-    fn set_failed(&self, key: &str, reason: &str) {
+    fn set_reg(&self, key: &str, reg: RegView) {
         if let Some(view) = self.state.lock().unwrap().accounts.iter_mut().find(|v| v.key == key) {
-            view.reg = RegView::Failed(reason.into());
+            view.reg = reg;
         }
     }
 
@@ -385,6 +387,19 @@ mod tests {
         assert_eq!(app.save_account(n, Some("pw".into())), Err(SAVE_ERROR.to_string()));
         assert_eq!(app.secrets.get("c"), None);
         assert_eq!(app.cfg.lock().unwrap().accounts.len(), 2);
+    }
+
+    #[test]
+    fn new_account_shows_registering_until_answered() {
+        let (tx, _rx) = channel();
+        let engine = SipEngine::start_with(Box::new(crate::sip::fake::FakeShim::default()), 0, tx).unwrap();
+        let (app, _dir) = app(cfg());
+        *app.engine.lock().unwrap() = Some(engine);
+        let mut n = Account::new("C", "103");
+        n.key = "c".into();
+        app.save_account(n, Some("pw".into())).unwrap();
+        let reg = app.state.lock().unwrap().accounts.iter().find(|a| a.key == "c").map(|a| a.reg.clone());
+        assert_eq!(reg, Some(RegView::Registering));
     }
 
     #[test]
