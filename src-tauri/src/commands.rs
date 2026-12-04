@@ -21,9 +21,10 @@ pub fn get_config(app: State<'_, App>) -> Config {
 
 #[tauri::command]
 pub fn save_account(app: State<'_, App>, handle: AppHandle, account: Account, password: Option<String>) -> Res {
-    app.save_account(account, password)?;
+    // Also on error: a password-store failure still saved the account, which must appear (with "Mot de passe manquant").
+    let saved = app.save_account(account, password);
     app.emit_state(&handle);
-    Ok(())
+    saved
 }
 
 #[tauri::command]
