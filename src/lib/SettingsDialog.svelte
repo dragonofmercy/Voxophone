@@ -13,23 +13,28 @@
   let autostart = $state(saved.autostart);
   let port = $state(String(saved.sipPort));
   let devices = $state<AudioDevice[]>([]);
+  let devicesLoaded = $state(false);
   let removing = $state<Account | null>(null);
   let dialog: HTMLDialogElement;
 
   onMount(() => {
     store.error = null;
     dialog.showModal();
-    listAudioDevices().then((d) => (devices = d), store.fail);
+    listAudioDevices().then((d) => {
+      devices = d;
+      devicesLoaded = true;
+    }, store.fail);
   });
 
   // The saved device stays selectable when it is unplugged, so opening the dialog never changes it.
   function options(input: boolean, current: string | null) {
     const names = devices.filter((d) => (input ? d.input : d.output)).map((d) => d.name);
     if (current && !names.includes(current)) names.push(current);
-    return [{ value: "", label: "Par défaut (Windows)" }, ...names.map((n) => ({ value: n, label: n === current && !devices.some((d) => d.name === n) ? `${n} (absent)` : n }))];
+    return [{ value: "", label: "Par défaut (Windows)" }, ...names.map((n) => ({ value: n, label: devicesLoaded && n === current && !devices.some((d) => d.name === n) ? `${n} (absent)` : n }))];
   }
 
   const label = (a: Account) => a.displayName.trim() || a.extension;
+  const busy = (key: string) => store.app.calls.some((c) => c.key === key) || store.app.waiting?.key === key;
 
   function close() {
     store.error = null;
@@ -51,7 +56,11 @@
       },
       (e) => {
         store.fail(e);
-        store.reloadConfig();
+        // The toggle shows what Windows actually got (a failed autostart change keeps the old value).
+        store.reloadConfig().then((c) => {
+          if (c) autostart = c.settings.autostart;
+          store.fail(e);
+        });
       },
     );
   }
@@ -71,7 +80,7 @@
         <span class="name">{label(a)}</span>
         <div class="actions">
           <button type="button" class="btn ghost" onclick={() => store.editAccount(a)}>Modifier</button>
-          <button type="button" class="btn danger" onclick={() => (removing = a)}>Supprimer</button>
+          <button type="button" class="btn danger" onclick={() => (removing = a)} disabled={busy(a.key)} title={busy(a.key) ? "Impossible pendant un appel sur ce compte" : undefined}>Supprimer</button>
           <!-- Never "no default": the current default cannot be unset, only another account picked. -->
           <button type="button" class="btn" class:primary={a.isDefault} aria-pressed={a.isDefault} disabled={a.isDefault} onclick={() => store.run(setDefaultAccount(a.key))}>Par défaut</button>
         </div>

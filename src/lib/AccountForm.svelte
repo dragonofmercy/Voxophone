@@ -33,7 +33,17 @@
     store.error = check();
     if (store.error) return;
     const account = { ...$state.snapshot(a), displayName: a.displayName.trim(), extension: a.extension.trim(), authUser: auth.trim() || null, server: a.server.trim(), pickupPrefix: a.pickupPrefix.trim() };
-    saveAccount(account, password || null).then(close, store.fail);
+    const before = new Set(store.config.accounts.map((x) => x.key));
+    saveAccount(account, password || null).then(close, (err) => {
+      store.fail(err);
+      // A new account can be saved even though its password was not: switch the form to it, so a retry updates it instead of adding a duplicate.
+      if (isNew)
+        store.reloadConfig().then((c) => {
+          const added = c?.accounts.find((x) => !before.has(x.key));
+          if (added) a.key = added.key;
+          store.fail(err);
+        });
+    });
   }
 </script>
 

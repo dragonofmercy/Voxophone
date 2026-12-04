@@ -24,6 +24,12 @@ class Store {
     return this.app.calls[0] ?? null;
   }
 
+  /** The current call while it is an incoming call not answered yet. */
+  get ringing() {
+    const c = this.call;
+    return c && c.incoming && ["calling", "ringing", "early"].includes(c.phase) ? c : null;
+  }
+
   /** Resolves to the unlisten function of the `state` subscription. */
   async init() {
     const unlisten = await listen<AppState>("state", (e) => this.apply(e.payload));
@@ -40,14 +46,26 @@ class Store {
     this.reloadConfig();
   }
 
-  /** Also called after `save_settings`, which emits no `state` event. */
+  /** Also called after `save_settings`, which emits no `state` event. Resolves to the config, or undefined on failure (shown on the error line). */
   reloadConfig() {
-    getConfig().then((c) => {
+    return getConfig().then((c) => {
+      // Callbacks run one at a time: only the first answer to arrive sees `loaded` false, so the first-launch form opens once.
+      const first = !this.loaded;
+      this.loaded = true;
       this.config = c;
       // First launch with no account: straight to the account form.
-      if (!this.loaded && !c.accounts.length) this.editAccount();
-      this.loaded = true;
+      if (first && !c.accounts.length && !this.form) this.editAccount();
+      return c;
     }, this.fail);
+  }
+
+  /** Gear and tray "Options". The dialog waits for the config: retry a failed load so the click is never a silent no-op. */
+  openOptions() {
+    this.options = true;
+    if (!this.loaded) {
+      this.error = null;
+      this.reloadConfig();
+    }
   }
 
   /** Opens AccountForm on a copy of `a`, or on a new account. */

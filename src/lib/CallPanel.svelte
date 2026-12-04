@@ -14,7 +14,7 @@
     return () => clearInterval(t);
   });
 
-  const ringingIn = $derived(call.incoming && ["calling", "ringing", "early"].includes(call.phase));
+  const ringingIn = $derived(store.ringing?.call === call.call);
   const up = $derived(call.phase === "confirmed");
   // The receiving account only matters when there are several.
   const account = $derived(store.app.accounts.length > 1 ? store.app.accounts.find((a) => a.key === call.key)?.label : undefined);
