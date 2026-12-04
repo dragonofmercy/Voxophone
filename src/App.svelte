@@ -9,7 +9,13 @@
   import { store, who } from "./lib/state.svelte";
 
   onMount(() => {
-    store.init().catch(store.fail);
+    const unlisten = store.init();
+    unlisten.catch(store.fail);
+    return () =>
+      unlisten.then(
+        (f) => f(),
+        () => {},
+      );
   });
 </script>
 

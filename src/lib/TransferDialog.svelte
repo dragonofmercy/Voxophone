@@ -13,8 +13,12 @@
   const consult = $derived(held === null ? null : (store.app.calls.find((c) => c.call !== held) ?? null));
 
   // Consult call gone (refused, hung up): back to choosing a target, the first call stays held.
+  // Held call gone: the transfer is over, close the panel without touching the remaining call.
   $effect(() => {
-    if (consult) seen = true;
+    if (held !== null && !store.app.calls.some((c) => c.call === held)) {
+      held = null;
+      store.transfer = null;
+    } else if (consult) seen = true;
     else if (seen) {
       seen = false;
       held = null;
@@ -29,8 +33,18 @@
   }
 
   function supervised() {
-    held = call.call;
-    store.run(hold(call.call, true).then(() => dial(call.key, target)));
+    const first = call.call;
+    held = first;
+    seen = false;
+    store.error = null;
+    // A rejected hold or dial: leave consult mode and resume the first call.
+    hold(first, true)
+      .then(() => dial(call.key, target))
+      .catch((e) => {
+        store.fail(e);
+        held = null;
+        hold(first, false).catch(store.fail);
+      });
   }
 
   function complete() {
@@ -49,10 +63,9 @@
   }
 </script>
 
-<svelte:window onkeydown={(e) => e.key === "Escape" && cancel()} />
-
 {#if store.transfer}
-  <div class="card" role="dialog" aria-label="Transfert">
+  <!-- Escape only when focus is inside the panel. -->
+  <div class="card" role="dialog" aria-label="Transfert" tabindex="-1" onkeydown={(e) => e.key === "Escape" && cancel()}>
     <h2>Transfert</h2>
     {#if held === null}
       <!-- svelte-ignore a11y_autofocus -->

@@ -33,13 +33,11 @@
         <span class="count">{accounts.length} comptes</span>
       </button>
       {#if open}
-        <ul role="listbox" aria-label="Compte par défaut">
+        <div class="list" role="listbox" aria-label="Compte par défaut">
           {#each accounts as a (a.key)}
-            <li role="option" aria-selected={a.key === current.key}>
-              <button type="button" class:active={a.key === current.key} onclick={() => pick(a.key)}>{@render dot(a.reg)}<span class="label">{a.label}</span></button>
-            </li>
+            <button type="button" role="option" aria-selected={a.key === current.key} class:active={a.key === current.key} onclick={() => pick(a.key)}>{@render dot(a.reg)}<span class="label">{a.label}</span></button>
           {/each}
-        </ul>
+        </div>
       {/if}
     {:else}
       <div class="field current">{@render dot(current.reg)}<span class="label">{current.label}</span></div>
@@ -85,21 +83,19 @@
     margin: 0;
     color: var(--muted);
   }
-  ul {
+  .list {
     position: absolute;
     z-index: 20;
     left: 0;
     right: 0;
     top: 38px;
-    margin: 0;
     padding: 5px;
-    list-style: none;
     background: #0d1f38;
     border: 1px solid var(--line2);
     border-radius: 10px;
     box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55);
   }
-  ul button {
+  .list button {
     width: 100%;
     display: flex;
     align-items: center;
@@ -116,10 +112,10 @@
     cursor: pointer;
     text-align: left;
   }
-  ul button:hover {
+  .list button:hover {
     background: rgba(var(--accent-rgb), 0.16);
   }
-  ul button.active {
+  .list button.active {
     background: rgba(var(--accent-rgb), 0.24);
     color: #fff;
   }

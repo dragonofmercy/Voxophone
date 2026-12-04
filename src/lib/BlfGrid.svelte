@@ -10,7 +10,7 @@
   const enabled = (b: BlfView) => (store.call ? inCall : b.state === "ringing" || b.state === "idle");
 
   function act(b: BlfView) {
-    if (store.call) store.transfer = { target: b.extension };
+    if (store.call) store.transfer = { call: store.call.call, target: b.extension };
     else if (b.state === "ringing") store.run(pickup(b.key, b.extension));
     else store.run(dial(b.key, b.extension));
   }
@@ -19,7 +19,7 @@
 <section>
   <h2>Postes</h2>
   <div class="grid">
-    {#each store.app.blf as b (b.key + "|" + b.extension)}
+    {#each store.app.blf as b, i (i)}
       {@const name = store.blfName(b.key, b.extension)}
       <button type="button" class="b {b.state}" disabled={!enabled(b)} onclick={() => act(b)} aria-label="{b.extension} {name}, {STATE_TEXT[b.state]}" title={STATE_TEXT[b.state]}>
         <span class="dot {b.state}"></span>

@@ -11,22 +11,25 @@ class Store {
   history = $state<HistoryEntry[]>([]);
   /** Last failed command, shown under the account bar until the next action. */
   error = $state<string | null>(null);
-  /** Transfer panel open for the current call, with its target field. */
-  transfer = $state<{ target: string } | null>(null);
+  /** Transfer panel open for `call` (the current call), with its target field. */
+  transfer = $state<{ call: number; target: string } | null>(null);
 
   get call() {
     return this.app.calls[0] ?? null;
   }
 
+  /** Resolves to the unlisten function of the `state` subscription. */
   async init() {
-    await listen<AppState>("state", (e) => this.apply(e.payload));
-    this.apply(await getState());
+    const unlisten = await listen<AppState>("state", (e) => this.apply(e.payload));
+    getState().then((s) => this.apply(s), this.fail);
+    return unlisten;
   }
 
   // shortcut: history and config are re-read on every state event (both small and local); add a dedicated event if BLF traffic makes this noticeable.
   private apply(s: AppState) {
     this.app = s;
-    if (!s.calls.length) this.transfer = null;
+    // The panel belongs to one call: close it when that call is no longer the current one (ended, or replaced by the waiting call).
+    if (this.transfer && this.transfer.call !== s.calls[0]?.call) this.transfer = null;
     getHistory().then((h) => (this.history = h), this.fail);
     getConfig().then((c) => (this.config = c), this.fail);
   }
