@@ -614,7 +614,13 @@ mod tests {
         });
         with_fake(FakeShim { mute_fails: Some(70013), ..Default::default() }, |e, rx| {
             e.send(SipCommand::Mute(2, false));
-            assert_eq!(rx.recv_timeout(Duration::from_secs(2)).unwrap(), SipEvent::MediaError { call: 2, text: "Réactivation du micro impossible".into() });
+            assert_eq!(
+                rx.recv_timeout(Duration::from_secs(2)).unwrap(),
+                SipEvent::MediaError {
+                    call: 2,
+                    text: "Réactivation du micro impossible".into()
+                }
+            );
         });
     }
 

@@ -352,7 +352,10 @@ fn blf_of_unregistered_extension_is_idle() {
     let _guard = PJSUA.lock().unwrap_or_else(|e| e.into_inner());
     let (engine, rx) = registered(&["a"]);
     let c_ext = ext("VOX_TEST_EXT_C");
-    engine.send(SipCommand::Watch { key: "a".into(), extensions: vec![c_ext.clone()] });
+    engine.send(SipCommand::Watch {
+        key: "a".into(),
+        extensions: vec![c_ext.clone()],
+    });
     let body = wait(&rx, Duration::from_secs(10), &format!("BLF NOTIFY for {c_ext}"), |e| match e {
         SipEvent::BlfNotify { key, extension, body } if key == "a" && *extension == c_ext => Some(body.clone()),
         _ => None,
