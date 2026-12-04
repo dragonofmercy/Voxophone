@@ -7,18 +7,27 @@
   // The installer closes Voxophone: never while a call is up or waiting.
   let busy = $derived(store.app.calls.length > 0 || store.app.waiting !== null);
 
-  /** Downloads, checks the signature, then runs the installer (passive mode): it closes Voxophone and restarts it. */
+  /** Downloaded and verified package kept in memory, waiting for a free line. */
+  let ready = $state(false);
+
+  /** Downloads and checks the signature, then runs the installer (passive mode): it closes Voxophone and restarts it. */
   async function install() {
     if (busy) return;
-    let total = 0;
-    let done = 0;
-    progress = 0;
     try {
-      await update.downloadAndInstall((e) => {
-        if (e.event === "Started") total = e.data.contentLength ?? 0;
-        if (e.event === "Progress") done += e.data.chunkLength;
-        if (total) progress = Math.round((done / total) * 100);
-      });
+      if (!ready) {
+        let total = 0;
+        let done = 0;
+        progress = 0;
+        await update.download((e) => {
+          if (e.event === "Started") total = e.data.contentLength ?? 0;
+          if (e.event === "Progress") done += e.data.chunkLength;
+          if (total) progress = Math.round((done / total) * 100);
+        });
+        progress = null;
+        ready = true;
+      }
+      // A call may have arrived during the download: then the button waits for the line to be free.
+      if (!busy) await update.install();
     } catch (e) {
       progress = null;
       store.error = `Mise à jour impossible : ${e}`;
@@ -31,7 +40,9 @@
   <small>Version actuelle : {update.currentVersion}. Voxophone redémarre pour terminer la mise à jour.</small>
   <div class="row">
     <button type="button" class="btn ghost" disabled={progress !== null} onclick={() => (store.update = null)}>Plus tard</button>
-    <button type="button" class="btn primary" disabled={progress !== null || busy} title={busy ? "Impossible pendant un appel" : undefined} onclick={install}>{progress === null ? "Installer" : `Téléchargement ${progress} %`}</button>
+    <button type="button" class="btn primary" disabled={progress !== null || busy} title={busy ? "Impossible pendant un appel" : undefined} onclick={install}>
+      {progress !== null ? `Téléchargement ${progress} %` : ready ? "Installer maintenant" : "Installer"}
+    </button>
   </div>
 </div>
 
