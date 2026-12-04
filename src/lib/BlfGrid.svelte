@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { Phone, PhoneCall, PhoneOutgoing } from "@lucide/svelte";
+  import { Phone, PhoneCall, PhoneOff, PhoneOutgoing } from "@lucide/svelte";
   import { dial, pickup } from "./api";
   import { store } from "./state.svelte";
   import type { BlfState, BlfView } from "./types";
 
   // Icon and colour together: the state stays readable without colour.
-  const ICON = { idle: Phone, ringing: PhoneCall, busy: PhoneOutgoing, unavailable: Phone, unknown: Phone };
+  const ICON = { idle: Phone, ringing: PhoneCall, busy: PhoneOutgoing, unavailable: PhoneOff, unknown: PhoneOff };
   const STATE_TEXT: Record<BlfState, string> = { idle: "libre", busy: "occupé", ringing: "sonne", unavailable: "indisponible", unknown: "inconnu" };
 
   // In a call: any extension is a transfer target. Otherwise: pick up a ringing one, call a free one.

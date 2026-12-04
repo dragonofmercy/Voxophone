@@ -49,7 +49,7 @@ Dans le formulaire du compte, la section **Postes supervisés** liste les postes
 - combiné blanc : libre, un clic l'appelle ;
 - combiné rouge avec une flèche : en communication ;
 - combiné jaune avec des ondes, cadre clignotant : il sonne, un clic intercepte l'appel ;
-- combiné gris : état inconnu (pas encore de réponse du serveur, ou supervision refusée).
+- combiné barré gris : état inconnu (pas encore de réponse du serveur, ou supervision refusée).
 
 Un poste déconnecté (téléphone éteint, softphone fermé) apparaît libre : le serveur Asterisk annonce la même chose pour un poste libre et pour un poste injoignable.
 
