@@ -1,0 +1,122 @@
+//! Tauri commands: thin wrappers over `App`; every change is followed by a `state` event.
+use crate::app::{resolve_key, App};
+use crate::model::state::{AppState, HistoryEntry};
+use crate::sip::{pickup_uri, AudioDevice, CallId, SipCommand};
+use crate::store::{self, Account, Config, Settings};
+use std::time::Duration;
+use tauri::{AppHandle, State};
+
+type Res<T = ()> = Result<T, String>;
+
+#[tauri::command]
+pub fn get_state(app: State<'_, App>) -> AppState {
+    app.state.lock().unwrap().clone()
+}
+
+/// Passwords are never part of it (Credential Manager only).
+#[tauri::command]
+pub fn get_config(app: State<'_, App>) -> Config {
+    app.cfg.lock().unwrap().clone()
+}
+
+#[tauri::command]
+pub fn save_account(app: State<'_, App>, handle: AppHandle, account: Account, password: Option<String>) -> Res {
+    app.save_account(account, password)?;
+    app.emit_state(&handle);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn delete_account(app: State<'_, App>, handle: AppHandle, key: String) -> Res {
+    app.delete_account(&key)?;
+    app.emit_state(&handle);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn set_default_account(app: State<'_, App>, handle: AppHandle, key: String) -> Res {
+    app.set_default_account(&key)?;
+    app.emit_state(&handle);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn save_settings(app: State<'_, App>, settings: Settings) -> Res {
+    app.save_settings(settings)
+}
+
+/// Waits on the SIP thread, so off the main thread.
+#[tauri::command(async)]
+pub fn list_audio_devices(app: State<'_, App>) -> Res<Vec<AudioDevice>> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.send(SipCommand::ListAudioDevices(tx));
+    rx.recv_timeout(Duration::from_secs(3)).map_err(|_| "Moteur SIP indisponible".to_string())
+}
+
+#[tauri::command]
+pub fn dial(app: State<'_, App>, key: Option<String>, input: String) -> Res {
+    let key = resolve_key(&app.cfg.lock().unwrap(), key).ok_or("Aucun compte configuré")?;
+    app.send(SipCommand::MakeCall { key, uri: input });
+    Ok(())
+}
+
+#[tauri::command]
+pub fn answer(app: State<'_, App>, call: CallId) {
+    app.send(SipCommand::Answer(call));
+}
+
+#[tauri::command]
+pub fn hangup(app: State<'_, App>, call: CallId) {
+    app.send(SipCommand::Hangup(call));
+}
+
+/// The held flag only changes when the engine reports the real media state (`SipEvent::Held`).
+#[tauri::command]
+pub fn hold(app: State<'_, App>, call: CallId, on: bool) {
+    app.send(SipCommand::Hold(call, on));
+}
+
+#[tauri::command]
+pub fn mute(app: State<'_, App>, handle: AppHandle, call: CallId, on: bool) {
+    app.send(SipCommand::Mute(call, on));
+    app.state.lock().unwrap().set_muted(call, on);
+    app.emit_state(&handle);
+}
+
+#[tauri::command]
+pub fn dtmf(app: State<'_, App>, call: CallId, digits: String) {
+    app.send(SipCommand::Dtmf(call, digits));
+}
+
+#[tauri::command]
+pub fn blind_transfer(app: State<'_, App>, handle: AppHandle, call: CallId, target: String) {
+    app.state.lock().unwrap().clear_error(call);
+    app.emit_state(&handle);
+    app.send(SipCommand::BlindTransfer(call, target));
+}
+
+#[tauri::command]
+pub fn complete_attended(app: State<'_, App>, handle: AppHandle, held: CallId, consult: CallId) {
+    app.state.lock().unwrap().clear_error(held);
+    app.emit_state(&handle);
+    app.send(SipCommand::CompleteAttended { held, consult });
+}
+
+/// Directed pickup of the call ringing on `extension`, through the account's pickup prefix.
+#[tauri::command]
+pub fn pickup(app: State<'_, App>, key: String, extension: String) -> Res {
+    let uri = {
+        let cfg = app.cfg.lock().unwrap();
+        let a = cfg.accounts.iter().find(|a| a.key == key).ok_or("Compte inconnu")?;
+        let prefix = if a.pickup_prefix.is_empty() { "**" } else { &a.pickup_prefix };
+        pickup_uri(prefix, &extension, &a.server)
+    };
+    app.send(SipCommand::MakeCall { key, uri });
+    Ok(())
+}
+
+/// Oldest first.
+#[tauri::command]
+pub fn get_history(app: State<'_, App>) -> Vec<HistoryEntry> {
+    store::load_history(&app.dir)
+}

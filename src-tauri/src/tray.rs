@@ -13,7 +13,16 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "open" => show_window(app),
-            "quit" => app.exit(0),
+            "quit" => {
+                // Shutdown waits up to ~1 s for calls to end: off the main thread, then exit.
+                let app = app.clone();
+                std::thread::spawn(move || {
+                    if let Some(state) = app.try_state::<crate::app::App>() {
+                        state.shutdown();
+                    }
+                    app.exit(0);
+                });
+            }
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {

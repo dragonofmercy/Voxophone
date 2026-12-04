@@ -12,12 +12,6 @@ fn autolaunch() -> Result<AutoLaunch, String> {
         .map_err(|e| e.to_string())
 }
 
-#[tauri::command(async)]
-pub fn get_autostart() -> Result<bool, String> {
-    autolaunch()?.is_enabled().map_err(|e| e.to_string())
-}
-
-#[tauri::command(async)]
 pub fn set_autostart(enabled: bool) -> Result<(), String> {
     // Dev and release share the "Voxophone" Run entry: enabling from dev would register the debug exe, disabling would remove the release's entry.
     if cfg!(debug_assertions) {

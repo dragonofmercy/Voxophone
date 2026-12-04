@@ -1,0 +1,403 @@
+//! Glue between the SIP engine, the UI state and the store, kept by Tauri as managed state.
+use crate::model::display_remote;
+use crate::model::state::{AppState, Effect, RegView};
+use crate::sip::{AccountCfg, SipCommand, SipEngine, SipEvent};
+use crate::store::{self, Account, Config, KeyringSecrets, Secrets, Settings};
+use crate::tray;
+use std::net::{IpAddr, UdpSocket};
+use std::path::PathBuf;
+use std::sync::mpsc::{channel, Receiver};
+use std::sync::Mutex;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use tauri::{AppHandle, Emitter, Manager};
+use tauri_plugin_notification::NotificationExt;
+
+pub const SAVE_ERROR: &str = "Impossible d'enregistrer la configuration";
+const WATCHDOG_PERIOD: Duration = Duration::from_secs(60);
+
+pub struct App {
+    /// None once shut down, or when PJSIP could not start.
+    engine: Mutex<Option<SipEngine>>,
+    pub state: Mutex<AppState>,
+    /// Always the config `store::load` returned, mutated in place: a clone keeps its `save_blocked` flag.
+    pub cfg: Mutex<Config>,
+    pub dir: PathBuf,
+    secrets: Box<dyn Secrets>,
+}
+
+/// Loads the config, starts the engine and the event and watchdog threads, registers every account.
+pub fn start(handle: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
+    let dir = handle.path().app_data_dir()?;
+    let cfg = store::load(&dir);
+    let (tx, rx) = channel();
+    let engine = SipEngine::start(cfg.settings.sip_port, tx).map_err(|e| eprintln!("sip: {e}")).ok();
+    handle.manage(App {
+        engine: Mutex::new(engine),
+        state: Mutex::default(),
+        cfg: Mutex::new(cfg),
+        dir,
+        secrets: Box::new(KeyringSecrets),
+    });
+    let h = handle.clone();
+    std::thread::Builder::new().name("events".into()).spawn(move || run_events(h, rx))?;
+    handle.state::<App>().start_accounts();
+    let h = handle.clone();
+    std::thread::Builder::new().name("watchdog".into()).spawn(move || run_watchdog(h))?;
+    Ok(())
+}
+
+impl App {
+    pub fn send(&self, cmd: SipCommand) {
+        if let Some(engine) = self.engine.lock().unwrap().as_ref() {
+            engine.send(cmd);
+        }
+    }
+
+    /// Hangs up, unregisters and stops PJSIP (bounded, see `SipEngine::shutdown`); later calls do nothing.
+    pub fn shutdown(&self) {
+        let engine = self.engine.lock().unwrap().take();
+        if let Some(engine) = engine {
+            engine.shutdown();
+        }
+    }
+
+    pub fn emit_state(&self, handle: &AppHandle) {
+        let state = self.state.lock().unwrap().clone();
+        if let Err(e) = handle.emit("state", state) {
+            eprintln!("app: emit state failed: {e}");
+        }
+    }
+
+    fn start_accounts(&self) {
+        let cfg = self.cfg.lock().unwrap().clone();
+        self.sync_accounts(&cfg);
+        let Settings { capture, playback, .. } = cfg.settings;
+        // Selecting a device opens it: only when the user picked one, the Windows default needs nothing.
+        if capture.is_some() || playback.is_some() {
+            self.send(SipCommand::SetAudioDevices { capture, playback });
+        }
+        for a in &cfg.accounts {
+            self.register(a, true);
+        }
+    }
+
+    fn sync_accounts(&self, cfg: &Config) {
+        let views = cfg.accounts.iter().map(|a| (a.key.clone(), label(a), a.is_default)).collect();
+        self.state.lock().unwrap().set_accounts(views);
+    }
+
+    /// (Re)adds the account to the engine when `readd`, then (re)sends its BLF watch list.
+    fn register(&self, a: &Account, readd: bool) {
+        let extensions = bare_extensions(&a.blf);
+        self.state.lock().unwrap().set_watched(&a.key, extensions.clone());
+        if readd {
+            let Some(password) = self.secrets.get(&a.key) else {
+                return self.set_failed(&a.key, "Mot de passe manquant");
+            };
+            if self.engine.lock().unwrap().is_none() {
+                return self.set_failed(&a.key, "Moteur SIP indisponible");
+            }
+            self.send(SipCommand::AddAccount {
+                key: a.key.clone(),
+                cfg: account_cfg(a),
+                password,
+            });
+        }
+        self.send(SipCommand::Watch { key: a.key.clone(), extensions });
+    }
+
+    fn set_failed(&self, key: &str, reason: &str) {
+        if let Some(view) = self.state.lock().unwrap().accounts.iter_mut().find(|v| v.key == key) {
+            view.reg = RegView::Failed(reason.into());
+        }
+    }
+
+    /// Clones the config, lets `f` change the clone, saves it, and only then keeps it.
+    fn update_config<T>(&self, f: impl FnOnce(&mut Config) -> Result<T, String>) -> Result<T, String> {
+        let mut cfg = self.cfg.lock().unwrap();
+        let mut next = cfg.clone();
+        let out = f(&mut next)?;
+        store::save(&self.dir, &next).map_err(|e| {
+            eprintln!("store: save failed: {e}");
+            SAVE_ERROR.to_string()
+        })?;
+        *cfg = next;
+        Ok(out)
+    }
+
+    pub fn save_account(&self, account: Account, password: Option<String>) -> Result<(), String> {
+        let old = self.cfg.lock().unwrap().accounts.iter().find(|a| a.key == account.key).map(account_cfg);
+        let new_password = password.as_deref().is_some_and(|p| !p.is_empty());
+        let saved = self.update_config(|cfg| upsert_account(cfg, &*self.secrets, account, password))?;
+        let cfg = self.cfg.lock().unwrap().clone();
+        self.sync_accounts(&cfg);
+        // Re-adding an account restarts its registration: only when something SIP-related changed.
+        self.register(&saved, new_password || old != Some(account_cfg(&saved)));
+        Ok(())
+    }
+
+    pub fn delete_account(&self, key: &str) -> Result<(), String> {
+        self.update_config(|cfg| {
+            cfg.accounts.retain(|a| a.key != key);
+            set_default(cfg, None);
+            Ok(())
+        })?;
+        self.secrets.delete(key);
+        self.send(SipCommand::RemoveAccount(key.into()));
+        let cfg = self.cfg.lock().unwrap().clone();
+        self.sync_accounts(&cfg);
+        Ok(())
+    }
+
+    pub fn set_default_account(&self, key: &str) -> Result<(), String> {
+        self.update_config(|cfg| {
+            if !cfg.accounts.iter().any(|a| a.key == key) {
+                return Err("Compte inconnu".into());
+            }
+            set_default(cfg, Some(key));
+            Ok(())
+        })?;
+        let cfg = self.cfg.lock().unwrap().clone();
+        self.sync_accounts(&cfg);
+        Ok(())
+    }
+
+    /// `sip_port` applies at the next start.
+    pub fn save_settings(&self, settings: Settings) -> Result<(), String> {
+        let old = self.cfg.lock().unwrap().settings.clone();
+        if settings.autostart != old.autostart {
+            crate::autostart::set_autostart(settings.autostart)?;
+        }
+        self.update_config(|cfg| {
+            cfg.settings = settings.clone();
+            Ok(())
+        })?;
+        if (&settings.capture, &settings.playback) != (&old.capture, &old.playback) {
+            self.send(SipCommand::SetAudioDevices {
+                capture: settings.capture,
+                playback: settings.playback,
+            });
+        }
+        Ok(())
+    }
+}
+
+fn label(a: &Account) -> String {
+    if a.display_name.trim().is_empty() {
+        a.extension.clone()
+    } else {
+        a.display_name.clone()
+    }
+}
+
+fn account_cfg(a: &Account) -> AccountCfg {
+    AccountCfg {
+        display_name: a.display_name.clone(),
+        extension: a.extension.clone(),
+        auth_user: a.auth_user.clone().filter(|u| !u.trim().is_empty()),
+        server: a.server.clone(),
+    }
+}
+
+/// The account `dial` uses: the given one, else the default one.
+pub fn resolve_key(cfg: &Config, key: Option<String>) -> Option<String> {
+    key.or_else(|| cfg.accounts.iter().find(|a| a.is_default).map(|a| a.key.clone()))
+}
+
+/// Adds or replaces `account` (a blank key gets a new one) and stores `password`; None or blank keeps the stored password.
+pub fn upsert_account(cfg: &mut Config, secrets: &dyn Secrets, mut account: Account, password: Option<String>) -> Result<Account, String> {
+    if account.key.trim().is_empty() {
+        account.key = uuid::Uuid::new_v4().to_string();
+    }
+    if let Some(pw) = password.filter(|p| !p.is_empty()) {
+        secrets.set(&account.key, &pw).map_err(|e| {
+            eprintln!("secrets: {e}");
+            "Impossible d'enregistrer le mot de passe".to_string()
+        })?;
+    }
+    match cfg.accounts.iter_mut().find(|a| a.key == account.key) {
+        Some(slot) => *slot = account.clone(),
+        None => cfg.accounts.push(account.clone()),
+    }
+    set_default(cfg, account.is_default.then_some(account.key.as_str()));
+    Ok(cfg.accounts.iter().find(|a| a.key == account.key).cloned().unwrap_or(account))
+}
+
+/// Exactly one default: `key` if given and present, else the current default, else the first account.
+fn set_default(cfg: &mut Config, key: Option<&str>) {
+    let chosen = key.and_then(|k| cfg.accounts.iter().position(|a| a.key == k)).or_else(|| cfg.accounts.iter().position(|a| a.is_default)).unwrap_or(0);
+    for (i, a) in cfg.accounts.iter_mut().enumerate() {
+        a.is_default = i == chosen;
+    }
+}
+
+/// BLF entries are `"<ext>"` or `"<ext>|<name>"`: the engine only gets the extension.
+pub fn bare_extensions(blf: &[String]) -> Vec<String> {
+    blf.iter().map(|e| e.split('|').next().unwrap_or_default().trim().to_string()).filter(|e| !e.is_empty()).collect()
+}
+
+/// True when the local addresses differ from the previous sample (the first sample only records).
+pub fn network_changed(last: &mut Option<Vec<IpAddr>>, now: Vec<IpAddr>) -> bool {
+    let changed = last.as_ref().is_some_and(|l| *l != now);
+    *last = Some(now);
+    changed
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
+}
+
+/// Remotes are shown as names or extensions, never as the server's public URI; done once here so history and state agree.
+fn with_display_remote(ev: SipEvent) -> SipEvent {
+    match ev {
+        SipEvent::Incoming { key, call, remote } => SipEvent::Incoming { key, call, remote: display_remote(&remote) },
+        SipEvent::Outgoing { key, call, remote } => SipEvent::Outgoing { key, call, remote: display_remote(&remote) },
+        SipEvent::CallFailed { key, remote, code } => SipEvent::CallFailed { key, remote: display_remote(&remote), code },
+        ev => ev,
+    }
+}
+
+fn run_events(handle: AppHandle, rx: Receiver<SipEvent>) {
+    for ev in rx {
+        let app = handle.state::<App>();
+        let (effects, ringing) = {
+            let mut state = app.state.lock().unwrap();
+            let effects = state.apply(&with_display_remote(ev), now_ms());
+            (effects, state.calls.first().map(|c| c.remote.clone()).unwrap_or_default())
+        };
+        for effect in effects {
+            match effect {
+                Effect::Ring => {
+                    app.send(SipCommand::Ring(true));
+                    if let Err(e) = handle.notification().builder().title("Voxophone").body(format!("Appel de {ringing}")).show() {
+                        eprintln!("app: notification failed: {e}");
+                    }
+                    tray::show_window(&handle);
+                }
+                Effect::StopRing => app.send(SipCommand::Ring(false)),
+                // The engine already plays the beep.
+                Effect::WaitingBeep => {}
+                Effect::History(entry) => {
+                    if let Err(e) = store::append_history(&app.dir, &entry) {
+                        eprintln!("store: history append failed: {e}");
+                    }
+                }
+            }
+        }
+        app.emit_state(&handle);
+    }
+}
+
+/// Local address used to reach each account server; no packet is sent (UDP connect only picks a route).
+fn local_ips(servers: &[String]) -> Vec<IpAddr> {
+    let mut ips: Vec<IpAddr> = servers
+        .iter()
+        .filter_map(|server| {
+            let target = if server.contains(':') { server.clone() } else { format!("{server}:5060") };
+            let sock = UdpSocket::bind("0.0.0.0:0").ok()?;
+            sock.connect(target).ok()?;
+            Some(sock.local_addr().ok()?.ip())
+        })
+        .collect();
+    ips.sort();
+    ips.dedup();
+    ips
+}
+
+/// Sleep/resume or a network switch changes the local address: PJSIP must re-register from the new one.
+fn run_watchdog(handle: AppHandle) {
+    let mut last = None;
+    loop {
+        let app = handle.state::<App>();
+        let servers: Vec<String> = app.cfg.lock().unwrap().accounts.iter().map(|a| a.server.clone()).collect();
+        if network_changed(&mut last, local_ips(&servers)) {
+            app.send(SipCommand::NetworkChanged);
+        }
+        std::thread::sleep(WATCHDOG_PERIOD);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::MemSecrets;
+
+    fn cfg() -> Config {
+        let mut a = Account::new("A", "101");
+        let mut b = Account::new("B", "102");
+        a.key = "a".into();
+        b.key = "b".into();
+        b.is_default = true;
+        Config { accounts: vec![a, b], ..Config::default() }
+    }
+
+    #[test]
+    fn dial_uses_default_account_when_none_given() {
+        assert_eq!(resolve_key(&cfg(), None).as_deref(), Some("b"));
+        assert_eq!(resolve_key(&cfg(), Some("a".into())).as_deref(), Some("a"));
+        assert_eq!(resolve_key(&Config::default(), None), None);
+    }
+
+    #[test]
+    fn save_account_with_none_password_keeps_secret() {
+        let secrets = MemSecrets::default();
+        secrets.set("a", "old").unwrap();
+        let mut c = cfg();
+        let mut a = c.accounts[0].clone();
+        a.display_name = "A2".into();
+        upsert_account(&mut c, &secrets, a.clone(), None).unwrap();
+        assert_eq!(secrets.get("a").as_deref(), Some("old"));
+        assert_eq!(c.accounts[0].display_name, "A2");
+        upsert_account(&mut c, &secrets, a.clone(), Some(String::new())).unwrap();
+        assert_eq!(secrets.get("a").as_deref(), Some("old"));
+        upsert_account(&mut c, &secrets, a, Some("new".into())).unwrap();
+        assert_eq!(secrets.get("a").as_deref(), Some("new"));
+        assert_eq!(c.accounts.len(), 2);
+    }
+
+    #[test]
+    fn new_default_account_takes_over() {
+        let secrets = MemSecrets::default();
+        let mut c = cfg();
+        let mut n = Account::new("C", "103");
+        n.key = String::new();
+        n.is_default = true;
+        let saved = upsert_account(&mut c, &secrets, n, Some("pw".into())).unwrap();
+        assert!(!saved.key.is_empty());
+        assert_eq!(secrets.get(&saved.key).as_deref(), Some("pw"));
+        let defaults: Vec<_> = c.accounts.iter().map(|a| a.is_default).collect();
+        assert_eq!(defaults, [false, false, true]);
+        // Clearing the flag on the only default still leaves one.
+        let mut off = c.accounts[2].clone();
+        off.is_default = false;
+        upsert_account(&mut c, &secrets, off, None).unwrap();
+        assert_eq!(c.accounts.iter().filter(|a| a.is_default).count(), 1);
+    }
+
+    #[test]
+    fn set_default_keeps_exactly_one() {
+        let mut c = cfg();
+        set_default(&mut c, Some("a"));
+        assert!(c.accounts[0].is_default && !c.accounts[1].is_default);
+        c.accounts.remove(0);
+        set_default(&mut c, None);
+        assert!(c.accounts[0].is_default);
+    }
+
+    #[test]
+    fn blf_entries_send_bare_extensions() {
+        let blf = vec!["9902".to_string(), "9903|Accueil".into(), " |x".into()];
+        assert_eq!(bare_extensions(&blf), ["9902", "9903"]);
+    }
+
+    #[test]
+    fn network_change_detection() {
+        let ip = |s: &str| s.parse::<IpAddr>().unwrap();
+        let mut last = None;
+        assert!(!network_changed(&mut last, vec![ip("10.0.0.2")]));
+        assert!(!network_changed(&mut last, vec![ip("10.0.0.2")]));
+        assert!(network_changed(&mut last, vec![ip("10.0.0.3")]));
+        assert!(network_changed(&mut last, vec![]));
+        assert!(network_changed(&mut last, vec![ip("10.0.0.3")]));
+    }
+}

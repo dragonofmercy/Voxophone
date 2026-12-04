@@ -1,8 +1,12 @@
+mod app;
 mod autostart;
+mod commands;
 pub mod model;
 pub mod sip;
 pub mod store;
 mod tray;
+
+use tauri::Manager;
 
 /// Command-line flag used by the autostart entry: start in the tray, no window.
 pub(crate) const TRAY_ARG: &str = "--tray";
@@ -22,18 +26,42 @@ pub fn run() {
         .plugin(tauri_plugin_window_state::Builder::new().with_state_flags(tauri_plugin_window_state::StateFlags::POSITION).build())
         .setup(move |app| {
             tray::create(app.handle())?;
+            app::start(app.handle())?;
             if !hidden {
                 tray::show_window(app.handle());
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![autostart::get_autostart, autostart::set_autostart])
+        .invoke_handler(tauri::generate_handler![
+            commands::get_state,
+            commands::get_config,
+            commands::save_account,
+            commands::delete_account,
+            commands::set_default_account,
+            commands::save_settings,
+            commands::list_audio_devices,
+            commands::dial,
+            commands::answer,
+            commands::hangup,
+            commands::hold,
+            commands::mute,
+            commands::dtmf,
+            commands::blind_transfer,
+            commands::complete_attended,
+            commands::pickup,
+            commands::get_history
+        ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
-        .run(|_app, event| {
+        .run(|app, event| match event {
             // Closing the window keeps Voxophone in the tray; only "Quitter" (app.exit) carries an exit code.
-            if let tauri::RunEvent::ExitRequested { code: None, api, .. } = event {
-                api.prevent_exit();
+            tauri::RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
+            // Any other way out still hangs up and unregisters (a no-op after "Quitter").
+            tauri::RunEvent::Exit => {
+                if let Some(state) = app.try_state::<app::App>() {
+                    state.shutdown();
+                }
             }
+            _ => {}
         });
 }

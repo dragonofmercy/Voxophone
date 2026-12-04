@@ -116,7 +116,7 @@ pub enum CallPhase {
     Disconnected,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct AudioDevice {
     pub name: String,
     pub input: bool,
