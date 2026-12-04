@@ -90,8 +90,11 @@ static void on_call_media_state(pjsua_call_id call_id)
     } else if (ci.media_status == PJSUA_CALL_MEDIA_LOCAL_HOLD) {
         emit(VOX_EV_HELD, ci.acc_id, call_id, 0, 1, NULL, NULL, NULL);
     } else if (ci.media_status == PJSUA_CALL_MEDIA_REMOTE_HOLD) {
-        /* Remote hold is not our hold: our flag stays off. */
+        /* Remote hold is not our hold: our flag stays off. Speaker only, so the remote music on hold is heard. */
+        pj_status_t st = pjsua_conf_connect(ci.conf_slot, 0);
         emit(VOX_EV_HELD, ci.acc_id, call_id, 0, 0, NULL, NULL, NULL);
+        if (st != PJ_SUCCESS)
+            emit(VOX_EV_MEDIA_ERROR, ci.acc_id, call_id, st, 0, "Audio indisponible", NULL, NULL);
     } else if (ci.media_status == PJSUA_CALL_MEDIA_ERROR || (ci.media_status == PJSUA_CALL_MEDIA_NONE && ci.state == PJSIP_INV_STATE_CONFIRMED)) {
         emit(VOX_EV_MEDIA_ERROR, ci.acc_id, call_id, 0, 0, "Erreur audio", NULL, NULL);
     }
@@ -274,6 +277,7 @@ int vox_add_account(const char *display, const char *user, const char *auth_user
     ac.id = pj_str(uri);
     ac.reg_uri = pj_str(reg);
     ac.reg_timeout = 300;
+    ac.reg_retry_interval = 60; /* pjsua waits 300 s by default after a failed registration */
     ac.cred_count = 1;
     ac.cred_info[0].realm = pj_str("*");
     ac.cred_info[0].scheme = pj_str("digest");
@@ -393,16 +397,18 @@ int vox_hold(int call, int on)
 int vox_mute(int call, int on)
 {
     /* The call's conf port is looked up each time: it changes when media is renegotiated. */
-    pjsua_conf_port_id slot;
+    pjsua_call_info ci;
     pj_status_t st;
     if (call < 0 || call >= PJSUA_MAX_CALLS || !pjsua_call_is_active(call))
         return PJ_EINVAL;
+    st = pjsua_call_get_info(call, &ci);
+    if (st != PJ_SUCCESS)
+        return st;
     g_muted[call] = !!on;
-    slot = pjsua_call_get_conf_port(call);
-    if (slot == PJSUA_INVALID_ID)
-        return PJ_SUCCESS; /* no media yet: on_call_media_state honours g_muted */
-    st = on ? pjsua_conf_disconnect(0, slot) : pjsua_conf_connect(0, slot);
-    return st;
+    /* No media yet, or on hold (the mic is not connected then): on_call_media_state honours g_muted once the call is active. */
+    if (ci.conf_slot == PJSUA_INVALID_ID || ci.media_status != PJSUA_CALL_MEDIA_ACTIVE)
+        return PJ_SUCCESS;
+    return on ? pjsua_conf_disconnect(0, ci.conf_slot) : pjsua_conf_connect(0, ci.conf_slot);
 }
 
 int vox_dtmf(int call, const char *digits)
