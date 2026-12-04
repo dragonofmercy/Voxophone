@@ -79,6 +79,9 @@ pub struct AppState {
     pub calls: Vec<CallView>,
     pub blf: Vec<BlfView>,
     pub waiting: Option<CallView>,
+    /// Incoming calls beyond the waiting one, oldest first: no UI, promoted to `waiting` when it frees.
+    #[serde(skip)]
+    pub queue: Vec<CallView>,
 }
 
 pub fn reg_reason(code: u16) -> String {
@@ -158,7 +161,15 @@ impl AppState {
     fn find_call(&mut self, call: CallId) -> Option<&mut CallView> {
         let waiting = self.waiting.as_mut().filter(|w| w.call == call);
         let active = self.calls.iter_mut().find(|c| c.call == call);
-        active.or(waiting)
+        let queued = self.queue.iter_mut().find(|c| c.call == call);
+        active.or(waiting).or(queued)
+    }
+
+    /// The waiting slot freed: the oldest queued call takes it.
+    fn promote_queued(&mut self) {
+        if self.waiting.is_none() && !self.queue.is_empty() {
+            self.waiting = Some(self.queue.remove(0));
+        }
     }
 
     /// `calls` holds at most one call; any further incoming call waits.
@@ -189,7 +200,8 @@ impl AppState {
                     self.waiting = Some(view);
                     vec![Effect::WaitingBeep]
                 } else {
-                    // Third call: not tracked, it keeps ringing server-side.
+                    // The engine already beeped for it, as for any call arriving during a call.
+                    self.queue.push(view);
                     vec![]
                 }
             }
@@ -213,8 +225,13 @@ impl AppState {
                     }
                     return fx;
                 }
+                if let Some(pos) = self.queue.iter().position(|c| c.call == *call) {
+                    let q = self.queue.remove(pos);
+                    return vec![Effect::History(history_of(&q, now_ms))];
+                }
                 if self.waiting.as_ref().is_some_and(|w| w.call == *call) {
                     let w = self.waiting.take().unwrap();
+                    self.promote_queued();
                     return vec![Effect::History(history_of(&w, now_ms))];
                 }
                 let Some(pos) = self.calls.iter().position(|c| c.call == *call) else { return vec![] };
@@ -228,6 +245,7 @@ impl AppState {
                     if let Some(w) = self.waiting.take() {
                         self.calls.push(w);
                         fx.push(Effect::Ring);
+                        self.promote_queued();
                     }
                 }
                 fx
@@ -424,16 +442,47 @@ mod tests {
         assert_eq!(s.waiting.as_ref().unwrap().call, 2);
     }
 
-    #[test]
-    fn third_incoming_is_ignored() {
+    /// Calls 1 (confirmed) and 2 (waiting), then 3 arrives.
+    fn three_calls() -> AppState {
         let mut s = st();
         s.apply(&incoming(1), 0);
-        s.apply(&incoming(2), 1);
-        let before = s.clone();
-        assert!(s.apply(&incoming(3), 2).is_empty());
-        assert_eq!(s, before);
-        assert!(s.apply(&phase(3, CallPhase::Disconnected), 3).is_empty());
-        assert_eq!(s, before);
+        s.apply(&phase(1, CallPhase::Confirmed), 1);
+        s.apply(&incoming(2), 2);
+        assert!(s.apply(&incoming(3), 3).is_empty());
+        assert_eq!((s.calls.len(), s.waiting.as_ref().unwrap().call, s.queue.len()), (1, 2, 1));
+        s
+    }
+
+    #[test]
+    fn third_incoming_is_queued_and_not_sent_to_the_ui() {
+        let s = three_calls();
+        assert!(serde_json::to_value(&s).unwrap().get("queue").is_none());
+    }
+
+    #[test]
+    fn queued_call_waits_once_the_waiting_call_leaves() {
+        let mut s = three_calls();
+        s.apply(&phase(2, CallPhase::Disconnected), 4);
+        assert_eq!(s.waiting.as_ref().unwrap().call, 3);
+        assert!(s.queue.is_empty());
+    }
+
+    #[test]
+    fn queued_call_moves_up_when_the_call_ends() {
+        let mut s = three_calls();
+        let fx = s.apply(&phase(1, CallPhase::Disconnected), 4);
+        assert!(matches!(&fx[..], [Effect::History(_), Effect::Ring]));
+        assert_eq!((s.calls[0].call, s.waiting.as_ref().unwrap().call), (2, 3));
+        assert!(s.queue.is_empty());
+    }
+
+    #[test]
+    fn queued_call_hanging_up_is_a_missed_call() {
+        let mut s = three_calls();
+        let fx = s.apply(&phase(3, CallPhase::Disconnected), 9);
+        assert!(matches!(&fx[..], [Effect::History(h)] if h.incoming && !h.answered && h.at_ms == 3));
+        assert!(s.queue.is_empty());
+        assert_eq!(s.waiting.as_ref().unwrap().call, 2);
     }
 
     #[test]
