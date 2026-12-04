@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ChevronDown, ChevronUp, Plus, X } from "@lucide/svelte";
   // shortcut: the name is stored inline as "<ext>|<name>"; move to a struct if more fields come.
   let { blf = $bindable() }: { blf: string[] } = $props();
 
@@ -38,9 +39,9 @@
   {#each blf as entry, i}
     <div class="row">
       <span class="text"><strong>{extOf(entry)}</strong> {nameOf(entry)}</span>
-      <button type="button" class="btn ghost icon" onclick={() => move(i, -1)} disabled={i === 0} aria-label="Monter {extOf(entry)}" title="Monter">&#9650;</button>
-      <button type="button" class="btn ghost icon" onclick={() => move(i, 1)} disabled={i === blf.length - 1} aria-label="Descendre {extOf(entry)}" title="Descendre">&#9660;</button>
-      <button type="button" class="btn danger icon" onclick={() => blf.splice(i, 1)} aria-label="Retirer {extOf(entry)}" title="Retirer">&#10005;</button>
+      <button type="button" class="btn ghost icon" onclick={() => move(i, -1)} disabled={i === 0} aria-label="Monter {extOf(entry)}" title="Monter"><ChevronUp size={14} aria-hidden="true" /></button>
+      <button type="button" class="btn ghost icon" onclick={() => move(i, 1)} disabled={i === blf.length - 1} aria-label="Descendre {extOf(entry)}" title="Descendre"><ChevronDown size={14} aria-hidden="true" /></button>
+      <button type="button" class="btn danger icon" onclick={() => blf.splice(i, 1)} aria-label="Retirer {extOf(entry)}" title="Retirer"><X size={14} aria-hidden="true" /></button>
     </div>
   {:else}
     <p class="empty">Aucun poste supervisé</p>
@@ -48,7 +49,7 @@
   <div class="add">
     <input class="field ext" bind:value={ext} onkeydown={enter} placeholder="Poste" aria-label="Poste à superviser" inputmode="numeric" autocomplete="off" />
     <input class="field name" bind:value={name} onkeydown={enter} placeholder="Nom (facultatif)" aria-label="Nom du poste" autocomplete="off" />
-    <button type="button" class="btn icon" onclick={add} disabled={!ext.trim()} aria-label="Ajouter le poste" title="Ajouter">+</button>
+    <button type="button" class="btn icon" onclick={add} disabled={!ext.trim()} aria-label="Ajouter le poste" title="Ajouter"><Plus size={14} aria-hidden="true" /></button>
   </div>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
 </div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Grid3x3 } from "@lucide/svelte";
   import { dial } from "./api";
   import Keypad from "./Keypad.svelte";
   import { store } from "./state.svelte";
@@ -18,7 +19,7 @@
 <form onsubmit={submit}>
   <div class="row">
     <input class="field" bind:value={number} placeholder="Numéro" aria-label="Numéro à appeler" autocomplete="off" />
-    <button type="button" class="btn ghost" onclick={() => (pad = !pad)} aria-label="Clavier" aria-pressed={pad} title="Clavier">#</button>
+    <button type="button" class="btn ghost" onclick={() => (pad = !pad)} aria-label="Clavier" aria-pressed={pad} title="Clavier"><Grid3x3 size={16} aria-hidden="true" /></button>
     <button type="submit" class="btn ok" disabled={!number.trim()}>Appeler</button>
   </div>
   {#if pad}<Keypad onkey={(k) => (number += k)} />{/if}

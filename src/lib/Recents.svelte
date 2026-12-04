@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PhoneIncoming, PhoneMissed, PhoneOutgoing } from "@lucide/svelte";
   import { dial } from "./api";
   import { store, who } from "./state.svelte";
   import type { HistoryEntry } from "./types";
@@ -27,7 +28,9 @@
       {#each recent as e, i (i)}
         <li>
           <button type="button" class:missed={e.incoming && !e.answered} disabled={!e.remote || !!store.call} onclick={() => callBack(e)} aria-label="{kind(e)} : {who(e)}, {when(e.atMs)}">
-            <span class="dir" aria-hidden="true">{e.incoming ? "↙" : "↗"}</span>
+            <span class="dir" aria-hidden="true">
+              {#if !e.incoming}<PhoneOutgoing size={14} />{:else if e.answered}<PhoneIncoming size={14} />{:else}<PhoneMissed size={14} />{/if}
+            </span>
             <span class="who">{who(e)}</span>
             <span class="at">{when(e.atMs)}</span>
           </button>
@@ -74,6 +77,7 @@
     color: var(--danger);
   }
   .dir {
+    display: inline-flex;
     width: 14px;
     color: var(--muted);
   }
