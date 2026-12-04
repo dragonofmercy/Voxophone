@@ -60,9 +60,11 @@ impl App {
         }
     }
 
+    /// Under the state lock: commands and the event thread both emit, and a snapshot must never overtake a newer one.
+    /// (emit only queues the script for the webview, it never waits on the main thread.)
     pub fn emit_state(&self, handle: &AppHandle) {
-        let state = self.state.lock().unwrap().clone();
-        if let Err(e) = handle.emit("state", state) {
+        let state = self.state.lock().unwrap();
+        if let Err(e) = handle.emit("state", &*state) {
             eprintln!("app: emit state failed: {e}");
         }
     }
