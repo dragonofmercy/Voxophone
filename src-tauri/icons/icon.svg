@@ -1,6 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
   <rect x="64" y="64" width="896" height="896" rx="200" fill="#22A06B" />
-  <g fill="#FFFFFF" transform="rotate(-45 512 512) translate(512 512) scale(1.15) translate(-472 -512)">
+  <!-- Handset bounding box before rotation: x 345..620 (spine bulge at x 400 minus half the 110 stroke), y 230..794; centred on (482.5, 512). -->
+  <g fill="#FFFFFF" transform="rotate(-45 512 512) translate(512 512) scale(1.15) translate(-482.5 -512)">
     <path d="M470 300Q330 512 470 724" fill="none" stroke="#FFFFFF" stroke-width="110" stroke-linecap="round" />
     <rect x="430" y="230" width="190" height="130" rx="55" />
     <rect x="430" y="664" width="190" height="130" rx="55" />
