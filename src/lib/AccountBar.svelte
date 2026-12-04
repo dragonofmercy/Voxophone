@@ -10,6 +10,9 @@
 
   const accounts = $derived(store.app.accounts);
   const current = $derived(accounts.find((a) => a.isDefault) ?? accounts[0]);
+  const RANK: Record<RegView["kind"], number> = { ok: 0, registering: 1, off: 2, failed: 3 };
+  // The closed bar shows the worst registration of all accounts: a failing non-default account must not go unnoticed.
+  const worst = $derived(accounts.reduce<RegView>((w, a) => (RANK[a.reg.kind] > RANK[w.kind] ? a.reg : w), { kind: "ok" }));
 
   // Picking the current default does nothing: there is always exactly one default.
   function pick(key: string) {
@@ -28,7 +31,7 @@
   <div class="bar" bind:this={root}>
     {#if accounts.length > 1}
       <button type="button" class="field current" onclick={() => (open = !open)} aria-label="Compte par défaut" aria-haspopup="listbox" aria-expanded={open}>
-        {@render dot(current.reg)}
+        {@render dot(worst)}
         <span class="label">{current.label}</span>
         <span class="count">{accounts.length} comptes</span>
       </button>
@@ -40,9 +43,11 @@
         </div>
       {/if}
     {:else}
-      <div class="field current">{@render dot(current.reg)}<span class="label">{current.label}</span></div>
+      <div class="field current">{@render dot(worst)}<span class="label">{current.label}</span></div>
     {/if}
-    {#if current.reg.kind === "failed"}<p class="reason selectable">{current.reg.reason}</p>{/if}
+    {#each accounts as a (a.key)}
+      {#if a.reg.kind === "failed"}<p class="reason selectable">{a.key === current.key ? a.reg.reason : `Compte ${a.label} : ${a.reg.reason}`}</p>{/if}
+    {/each}
   </div>
 {:else}
   <p class="empty">Aucun compte configuré</p>
