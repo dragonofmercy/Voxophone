@@ -123,6 +123,6 @@ pub fn get_history(app: State<'_, App>) -> Vec<HistoryEntry> {
 
 /// Async: a sync command runs on the main thread, where building a window deadlocks on Windows.
 #[tauri::command]
-pub async fn open_window(handle: AppHandle, label: String) {
-    crate::tray::open_window(&handle, &label);
+pub async fn open_window(handle: AppHandle, section: String) {
+    crate::tray::open_window(&handle, &section);
 }

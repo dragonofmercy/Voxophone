@@ -19,4 +19,4 @@ export const saveAccount = (account: Account, password: string | null) => invoke
 export const deleteAccount = (key: string) => invoke<void>("delete_account", { key });
 export const saveSettings = (settings: Settings) => invoke<void>("save_settings", { settings });
 export const listAudioDevices = () => invoke<AudioDevice[]>("list_audio_devices");
-export const openWindow = (label: "accounts" | "settings") => invoke<void>("open_window", { label });
+export const openWindow = (section: "general" | "accounts") => invoke<void>("open_window", { section });

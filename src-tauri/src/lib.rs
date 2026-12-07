@@ -22,8 +22,8 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        // Fixed-size window: only the position is remembered.
-        .plugin(tauri_plugin_window_state::Builder::new().with_state_flags(tauri_plugin_window_state::StateFlags::POSITION).build())
+        // Fixed-size windows: only the main window position is remembered (tray.rs places the settings window over it).
+        .plugin(tauri_plugin_window_state::Builder::new().with_state_flags(tauri_plugin_window_state::StateFlags::POSITION).with_denylist(&["settings"]).build())
         .setup(move |app| {
             tray::create(app.handle())?;
             app::start(app.handle())?;

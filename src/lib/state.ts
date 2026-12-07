@@ -8,7 +8,7 @@ import type { Account, AppState, Config, HistoryEntry } from "./types";
 /** Label of a call or history entry: name, else number, never a host. */
 export const who = (c: { name: string; remote: string }) => c.name || c.remote || "Inconnu";
 
-/** Window label: "main", "accounts" or "settings" (tray.rs open_window). Each window has its own store. */
+/** Window label: "main" or "settings" (tray.rs open_window). Each window has its own store. */
 export const view = getCurrentWindow().label;
 
 class Store {
@@ -21,6 +21,8 @@ class Store {
   transfer: { call: number; target: string; consulting: boolean } | null = null;
   /** Set once the first `get_config` answered (an empty account list before that means nothing). */
   loaded = false;
+  /** Settings window section, from the URL hash then from `section` events (tray.rs open_window). */
+  section = location.hash.slice(1) || "general";
   /** Account being edited (blank key = new account) in AccountForm. */
   form: Account | null = null;
 
@@ -76,10 +78,10 @@ class Store {
       const first = !this.loaded;
       this.loaded = true;
       this.config = c;
-      // First launch with no account: the main window opens the accounts window, which opens the form.
+      // First launch with no account: the main window opens the settings window on Comptes, which opens the form.
       if (first && !c.accounts.length) {
         if (view === "main") openWindow("accounts").catch(this.fail);
-        else if (view === "accounts" && !this.form) this.editAccount();
+        else if (view === "settings" && this.section === "accounts" && !this.form) this.editAccount();
       }
       return c;
     }, this.fail);

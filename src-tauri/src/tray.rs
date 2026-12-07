@@ -1,7 +1,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, Theme, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, Theme, WebviewUrl, WebviewWindowBuilder};
 
 const TRAY_ID: &str = "main";
 static QUITTING: AtomicBool = AtomicBool::new(false);
@@ -23,7 +23,8 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "open" => show_window(app),
-            label @ ("accounts" | "settings") => open_window(app, label),
+            "accounts" => open_window(app, "accounts"),
+            "settings" => open_window(app, "general"),
             // A second click while shutting down does nothing.
             "quit" if !QUITTING.swap(true, Ordering::SeqCst) => {
                 // Shutdown waits up to ~1 s for calls to end: off the main thread, then exit.
@@ -73,19 +74,57 @@ pub fn show_window(app: &AppHandle) {
     let _ = window.set_focus();
 }
 
-/// Opens the "accounts" or "settings" window, or brings it to front. The frontend picks its view from the window label.
-pub fn open_window(app: &AppHandle, label: &str) {
-    let (title, width, height) = match label {
-        "accounts" => ("Comptes - Voxophone", 360.0, 560.0),
-        "settings" => ("Paramètres - Voxophone", 360.0, 440.0),
-        _ => return,
+const SETTINGS_SIZE: (f64, f64) = (760.0, 520.0);
+
+/// Logical position of a window of logical `size` next to the main window, inside its monitor's work area.
+// shortcut: uses the inner size, so the frame can overhang the work area by a few pixels; fine for a dialog-like window.
+fn beside_main(app: &AppHandle, size: (f64, f64)) -> Option<(f64, f64)> {
+    let main = app.get_webview_window("main")?;
+    let (pos, outer, monitor) = (main.outer_position().ok()?, main.outer_size().ok()?, main.current_monitor().ok()??);
+    let scale = monitor.scale_factor();
+    let area = monitor.work_area();
+    let parent = (pos.x as f64, pos.y as f64, outer.width as f64, outer.height as f64);
+    let bounds = (area.position.x as f64, area.position.y as f64, area.size.width as f64, area.size.height as f64);
+    let (x, y) = beside(parent, (size.0 * scale, size.1 * scale), bounds, 16.0 * scale);
+    Some((x / scale, y / scale))
+}
+
+/// Top-left corner (physical) of a `size` box `gap` left of `parent` (x, y, w, h), tops aligned; on its right when the
+/// left side does not fit in `area` (x, y, w, h); clamped into `area` when neither fits.
+fn beside(parent: (f64, f64, f64, f64), size: (f64, f64), area: (f64, f64, f64, f64), gap: f64) -> (f64, f64) {
+    let clamp = |v: f64, lo: f64, len: f64, max: f64| v.min(lo + max - len).max(lo);
+    let left = parent.0 - gap - size.0;
+    let right = parent.0 + parent.2 + gap;
+    let x = if left >= area.0 {
+        left
+    } else if right + size.0 <= area.0 + area.2 {
+        right
+    } else {
+        clamp(left, area.0, size.0, area.2)
     };
-    let window = match app.get_webview_window(label) {
-        Some(window) => window,
+    (x, clamp(parent.1, area.1, size.1, area.3))
+}
+
+/// Opens the settings window on `section` ("general" or "accounts"), or brings it to front and switches it there.
+/// A new window reads the section from the URL hash; an existing one gets a `section` event.
+pub fn open_window(app: &AppHandle, section: &str) {
+    if !matches!(section, "general" | "accounts") {
+        return;
+    }
+    let window = match app.get_webview_window("settings") {
+        Some(window) => {
+            let _ = window.emit_to("settings", "section", section);
+            window
+        }
         None => {
-            let built = WebviewWindowBuilder::new(app, label, WebviewUrl::default())
-                .title(title)
-                .inner_size(width, height)
+            let builder = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App(format!("index.html#{section}").into()));
+            let builder = match beside_main(app, SETTINGS_SIZE) {
+                Some((x, y)) => builder.position(x, y),
+                None => builder.center(),
+            };
+            let built = builder
+                .title("Paramètres - Voxophone")
+                .inner_size(SETTINGS_SIZE.0, SETTINGS_SIZE.1)
                 .resizable(false)
                 .maximizable(false)
                 .theme(Some(Theme::Dark))
@@ -94,7 +133,7 @@ pub fn open_window(app: &AppHandle, label: &str) {
             match built {
                 Ok(window) => window,
                 // A concurrent call may have built it first (duplicate label): show that one.
-                Err(_) => match app.get_webview_window(label) {
+                Err(_) => match app.get_webview_window("settings") {
                     Some(window) => window,
                     None => return,
                 },
@@ -104,4 +143,28 @@ pub fn open_window(app: &AppHandle, label: &str) {
     let _ = window.unminimize();
     let _ = window.show();
     let _ = window.set_focus();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::beside;
+
+    const AREA: (f64, f64, f64, f64) = (0.0, 0.0, 1920.0, 1040.0);
+
+    #[test]
+    fn settings_window_goes_left_of_main_when_it_fits() {
+        assert_eq!(beside((1500.0, 200.0, 320.0, 640.0), (760.0, 520.0), AREA, 16.0), (724.0, 200.0));
+    }
+
+    #[test]
+    fn settings_window_falls_back_to_the_right_of_main() {
+        assert_eq!(beside((100.0, 200.0, 320.0, 640.0), (760.0, 520.0), AREA, 16.0), (436.0, 200.0));
+    }
+
+    #[test]
+    fn settings_window_is_clamped_when_neither_side_fits() {
+        // Also on a second monitor, with the main window low on the screen.
+        let area = (1920.0, 0.0, 1280.0, 1000.0);
+        assert_eq!(beside((2300.0, 900.0, 320.0, 640.0), (760.0, 520.0), area, 16.0), (1920.0, 480.0));
+    }
 }
