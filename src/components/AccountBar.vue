@@ -8,6 +8,12 @@ import StatusDot from "./ui/StatusDot.vue";
 const REG_TEXT: Record<RegView["kind"], string> = { off: "Non enregistré", registering: "Enregistrement en cours", ok: "Enregistré", failed: "Échec d'enregistrement" };
 const REG_TONE = { off: "grey", registering: "warn", ok: "ok", failed: "danger" } as const;
 
+// The number in grey after the name, unless the label already is the number.
+const number = (a: { key: string; label: string }) => {
+  const ext = store.config.accounts.find((c) => c.key === a.key)?.extension;
+  return ext && ext !== a.label ? ext : "";
+};
+
 const open = ref(false);
 const root = useTemplateRef("root");
 
@@ -47,7 +53,9 @@ onUnmounted(() => {
         @click="open = !open"
       >
         <StatusDot :tone="REG_TONE[worst.kind]" :label="REG_TEXT[worst.kind]" />
-        <span class="min-w-0 flex-1 truncate">{{ current.label }}</span>
+        <span class="min-w-0 flex-1 truncate"
+          >{{ current.label }}<span v-if="number(current)" class="ml-1.5 font-normal text-muted">{{ number(current) }}</span></span
+        >
         <span class="text-sm text-muted">{{ accounts.length }} comptes</span>
       </button>
       <div v-if="open" class="absolute top-9.5 right-0 left-0 z-20 rounded-lg border border-line2 bg-panel p-1.25 shadow-[0_14px_34px_rgba(0,0,0,0.55)]" role="listbox" aria-label="Compte par défaut">
@@ -61,12 +69,16 @@ onUnmounted(() => {
           :class="a.key === current.key ? 'bg-accent/24 text-white' : 'bg-transparent text-text hover:bg-accent/16'"
           @click="pick(a.key)"
         >
-          <StatusDot :tone="REG_TONE[a.reg.kind]" :label="REG_TEXT[a.reg.kind]" /><span class="min-w-0 flex-1 truncate">{{ a.label }}</span>
+          <StatusDot :tone="REG_TONE[a.reg.kind]" :label="REG_TEXT[a.reg.kind]" /><span class="min-w-0 flex-1 truncate"
+            >{{ a.label }}<span v-if="number(a)" class="ml-1.5 font-normal text-muted">{{ number(a) }}</span></span
+          >
         </button>
       </div>
     </template>
     <div v-else class="flex h-8.5 w-full items-center gap-2 rounded-md border border-line bg-field px-2.5 text-left font-sans text-base font-medium text-text">
-      <StatusDot :tone="REG_TONE[worst.kind]" :label="REG_TEXT[worst.kind]" /><span class="min-w-0 flex-1 truncate">{{ current.label }}</span>
+      <StatusDot :tone="REG_TONE[worst.kind]" :label="REG_TEXT[worst.kind]" /><span class="min-w-0 flex-1 truncate"
+        >{{ current.label }}<span v-if="number(current)" class="ml-1.5 font-normal text-muted">{{ number(current) }}</span></span
+      >
     </div>
     <template v-for="a in accounts" :key="a.key">
       <p v-if="a.reg.kind === 'failed'" class="selectable mt-1 mb-0 text-sm text-danger">{{ a.key === current.key ? a.reg.reason : `Compte ${a.label} : ${a.reg.reason}` }}</p>
