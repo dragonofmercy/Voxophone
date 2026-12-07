@@ -67,6 +67,11 @@ pub fn test_ring(app: State<'_, App>) {
 }
 
 #[tauri::command]
+pub fn stop_ring_test(app: State<'_, App>) {
+    app.ringer.stop_test();
+}
+
+#[tauri::command]
 pub fn dial(app: State<'_, App>, key: Option<String>, input: String) -> Res {
     let key = resolve_key(&app.cfg.lock().unwrap(), key).ok_or("Aucun compte configuré")?;
     app.send(SipCommand::MakeCall { key, uri: input });

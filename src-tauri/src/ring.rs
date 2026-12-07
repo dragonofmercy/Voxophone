@@ -28,6 +28,8 @@ enum Cmd {
     /// Loops until `Stop`, or for the given time (test).
     Play(Ring, Option<Duration>),
     Stop,
+    /// Stops a test only, never a real ring.
+    StopTest,
 }
 
 pub struct Ringer(Sender<Cmd>);
@@ -54,6 +56,10 @@ impl Ringer {
 
     pub fn stop(&self) {
         self.send(Cmd::Stop);
+    }
+
+    pub fn stop_test(&self) {
+        self.send(Cmd::StopTest);
     }
 
     fn send(&self, cmd: Cmd) {
@@ -86,7 +92,8 @@ fn run(rx: Receiver<Cmd>, report: impl Fn(Option<String>)) {
             },
         };
         match cmd {
-            Cmd::Stop => {
+            Cmd::StopTest if until.is_none() => {}
+            Cmd::Stop | Cmd::StopTest => {
                 sinks.clear();
                 until = None;
             }
