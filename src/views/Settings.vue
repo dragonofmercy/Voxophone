@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { BellRing, Headphones, Info, Mic, Music, Network, Play, Plus, Power, Scale, SlidersHorizontal, Speaker, UserRound, Volume2, Wrench } from "@lucide/vue";
+import { BellRing, Headphones, Info, Mic, Music, Network, Play, Plus, Square, Power, Scale, SlidersHorizontal, Speaker, UserRound, Volume2, Wrench } from "@lucide/vue";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -14,7 +14,8 @@ import Select from "../components/ui/Select.vue";
 import SettingsGroup from "../components/ui/SettingsGroup.vue";
 import SettingsRow from "../components/ui/SettingsRow.vue";
 import Switch from "../components/ui/Switch.vue";
-import { deleteAccount, listAudioDevices, listRingDevices, saveSettings, setDefaultAccount, testRing } from "../lib/api";
+import { deleteAccount, listAudioDevices, listRingDevices, saveSettings, setDefaultAccount, stopRingTest, testRing } from "../lib/api";
+import logo from "../assets/logo.svg";
 import { store } from "../lib/state";
 import type { Account, AudioDevice, Settings } from "../lib/types";
 
@@ -25,6 +26,21 @@ const SECTIONS = [
   { id: "advanced", label: "Avancé", icon: Wrench },
 ];
 const ABOUT = { id: "about", label: "À propos", icon: Info };
+// shortcut: the 5 s matches ring.rs TEST_LENGTH instead of an end event from Rust; add one if the length becomes variable.
+const testing = ref(false);
+let testTimer: number | undefined;
+function toggleTest() {
+  clearTimeout(testTimer);
+  testing.value = !testing.value;
+  if (!testing.value) return void store.run(stopRingTest());
+  store.run(testRing());
+  testTimer = window.setTimeout(() => (testing.value = false), 5000);
+}
+onUnmounted(() => {
+  clearTimeout(testTimer);
+  if (testing.value) stopRingTest().catch(() => {});
+});
+
 const title = () => [...SECTIONS, ABOUT].find((s) => s.id === store.section)?.label;
 
 // Every change is saved at once, with the whole object. Empty device = Windows default.
@@ -166,7 +182,9 @@ function remove() {
               <div class="flex shrink-0 gap-1">
                 <Button variant="ghost" size="sm" @click="pickRingtone">Changer...</Button>
                 <Button variant="ghost" size="sm" :disabled="!settings.ringtone" @click="save({ ringtone: null })">Par défaut</Button>
-                <Button variant="ghost" size="sm" title="Jouer la sonnerie quelques secondes" @click="store.run(testRing())"><Play :size="14" aria-hidden="true" />Tester</Button>
+                <Button variant="ghost" size="sm" :title="testing ? 'Arrêter la sonnerie' : 'Jouer la sonnerie quelques secondes'" @click="toggleTest"
+                  ><component :is="testing ? Square : Play" :size="14" aria-hidden="true" />{{ testing ? "Stop" : "Tester" }}</Button
+                >
               </div>
             </SettingsRow>
             <SettingsRow :icon="BellRing" title="Sortie de la sonnerie">
@@ -201,6 +219,7 @@ function remove() {
         <Button :disabled="!store.loaded" @click="store.editAccount()"><Plus :size="16" aria-hidden="true" />Ajouter un compte</Button>
       </template>
 
+      <img v-if="store.section === 'about'" :src="logo" alt="Voxophone" class="mb-6 block h-10 w-auto" />
       <SettingsGroup v-if="store.section === 'about'">
         <SettingsRow :icon="Info" title="Voxophone" :description="version && `Version ${version}`" />
         <SettingsRow :icon="Scale" title="Licence" description="GPL-3.0" />

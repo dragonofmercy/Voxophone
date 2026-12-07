@@ -1,9 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <rect x="64" y="64" width="896" height="896" rx="200" fill="#22A06B" />
-  <!-- Handset bounding box before rotation: x 345..620 (spine bulge at x 400 minus half the 110 stroke), y 230..794; centred on (482.5, 512). -->
-  <g fill="#FFFFFF" transform="rotate(-45 512 512) translate(512 512) scale(1.15) translate(-482.5 -512)">
-    <path d="M470 300Q330 512 470 724" fill="none" stroke="#FFFFFF" stroke-width="110" stroke-linecap="round" />
-    <rect x="430" y="230" width="190" height="130" rx="55" />
-    <rect x="430" y="664" width="190" height="130" rx="55" />
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256"><title>Voxophone</title><rect width="256" height="256" rx="57.6" fill="#1E4A45"/><g transform="translate(46.08 41.6) scale(0.64)" fill="#C9973A"><path fill="#C9973A" fill-rule="evenodd" transform="translate(0 0) scale(1.00000)" d="M128 238 C114 176 90 82 6 46 C2 42 4 32 12 32 L244 32 C252 32 254 42 250 46 C166 82 142 176 128 238 Z M128 160 C122 122 110 82 94 60 C104 54 110 46 113 32 L143 32 C146 46 152 54 162 60 C146 82 134 122 128 160 Z"/></g></svg>
