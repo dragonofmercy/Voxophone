@@ -1,6 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { markRaw, reactive } from "vue";
 import { getConfig, getHistory, getState, openWindow } from "./api";
 import type { Account, AppState, Config, HistoryEntry } from "./types";
 
@@ -11,17 +12,17 @@ export const who = (c: { name: string; remote: string }) => c.name || c.remote |
 export const view = getCurrentWindow().label;
 
 class Store {
-  app = $state<AppState>({ accounts: [], calls: [], blf: [], waiting: null, failedDials: 0 });
-  config = $state<Config>({ accounts: [], settings: { autostart: false, capture: null, playback: null, sipPort: 0 } });
-  history = $state<HistoryEntry[]>([]);
+  app: AppState = { accounts: [], calls: [], blf: [], waiting: null, failedDials: 0 };
+  config: Config = { accounts: [], settings: { autostart: false, capture: null, playback: null, sipPort: 0 } };
+  history: HistoryEntry[] = [];
   /** Last failed command, shown under the account bar until the next action. */
-  error = $state<string | null>(null);
+  error: string | null = null;
   /** Transfer panel open for `call` (the first call), with its target field. `consulting` during a supervised transfer: `call` is on hold and the other call is the consult call. */
-  transfer = $state<{ call: number; target: string; consulting: boolean } | null>(null);
+  transfer: { call: number; target: string; consulting: boolean } | null = null;
   /** Set once the first `get_config` answered (an empty account list before that means nothing). */
-  loaded = $state(false);
+  loaded = false;
   /** Account being edited (blank key = new account) in AccountForm. */
-  form = $state<Account | null>(null);
+  form: Account | null = null;
 
   /** The consult call of a supervised transfer, once placed. */
   get consult() {
@@ -91,15 +92,18 @@ class Store {
   }
 
   /** Signed update found on GitHub at startup, shown as a banner until "Plus tard". */
-  update = $state<Update | null>(null);
+  update: Update | null = null;
 
   /** Same as Wallo: one check on start, every error (offline, timeout) silent. */
   async checkUpdate() {
-    this.update = await check({ timeout: 10000 }).catch(() => null);
+    const u = await check({ timeout: 10000 }).catch(() => null);
+    // Raw: Update keeps its resource id in a private field, which a reactive proxy cannot reach.
+    this.update = u && markRaw(u);
   }
 
+  // Arrow function passed around as a callback: it goes through the reactive `store`, `this` would be the raw object.
   fail = (e: unknown) => {
-    this.error = String(e);
+    store.error = String(e);
   };
 
   /** Runs a command, clearing the previous error and showing a new one. */
@@ -115,4 +119,5 @@ class Store {
   }
 }
 
-export const store = new Store();
+// Getters are plain getters on the reactive proxy (recomputed on read, still tracked). Cast: the unwrapped type drops the private members.
+export const store = reactive(new Store()) as Store;

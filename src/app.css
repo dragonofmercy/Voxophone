@@ -1,273 +1,93 @@
-:root {
-  --bg0: #091629;
-  --bg1: #0c2340;
-  --bg2: #123a66;
-  --field: #0a1a2f;
-  --line: #1c3557;
-  --line2: #27486f;
-  --text: #e2e8f0;
-  --muted: #8da2bf;
-  --dim: #5d7391;
-  --accent: #3b82f6;
-  --accent-rgb: 59, 130, 246;
-  --accent-hi: #5b9bff;
-  --cyan: #22d3ee;
-  --cyan-rgb: 34, 211, 238;
-  --ok: #3ecf6e;
-  --danger: #f87171;
-  --warn: #fbbf24;
-  --grey: #5b6b80;
-  color-scheme: dark;
-  font-family: Inter, system-ui, sans-serif;
-  font-size: 13px;
-  color: var(--text);
+/* No preflight: the styles were written against browser defaults (line-height normal, paragraph margins, placeholder colour), keeping them keeps the look unchanged. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source("./");
+@import "@fontsource/inter/400.css";
+@import "@fontsource/inter/500.css";
+@import "@fontsource/inter/600.css";
+
+/* Static: every token stays available as a CSS variable (var(--color-muted)...), used or not. */
+@theme static {
+  --color-bg0: #091629;
+  --color-bg1: #0c2340;
+  --color-bg2: #123a66;
+  --color-field: #0a1a2f;
+  --color-panel: #0d1f38;
+  --color-line: #1c3557;
+  --color-line2: #27486f;
+  --color-text: #e2e8f0;
+  --color-muted: #8da2bf;
+  --color-dim: #5d7391;
+  --color-accent: #3b82f6;
+  --color-accent-hi: #5b9bff;
+  --color-cyan: #22d3ee;
+  --color-ok: #3ecf6e;
+  --color-danger: #f87171;
+  --color-warn: #fbbf24;
+  --color-grey: #5b6b80;
+
+  --font-sans: Inter, system-ui, sans-serif;
+
+  /* The root font size is 13px, so rem-based defaults would shrink: spacing, sizes and radii are in px. p-3 = 12px. */
+  --spacing: 4px;
+  --text-*: initial;
+  --text-2xs: 11px;
+  --text-2xs--line-height: normal;
+  --text-sm: 12px;
+  --text-sm--line-height: normal;
+  --text-base: 13px;
+  --text-base--line-height: normal;
+  --text-md: 15px;
+  --text-md--line-height: normal;
+  --text-lg: 16px;
+  --text-lg--line-height: normal;
+  --radius-*: initial;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+  --default-transition-timing-function: ease;
+
+  /* BLF ringing. */
+  --animate-blink: blink 1s step-end infinite;
+  @keyframes blink {
+    50% {
+      border-color: var(--color-warn);
+      box-shadow: 0 0 0 1px var(--color-warn);
+    }
+  }
 }
 
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-  user-select: none;
-}
+@layer base {
+  :root {
+    color-scheme: dark;
+    font-family: var(--font-sans);
+    font-size: 13px;
+    color: var(--color-text);
+  }
 
-input,
-.selectable {
-  user-select: text;
-}
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+    user-select: none;
+  }
 
-html,
-body {
-  margin: 0;
-  height: 100%;
-  background: radial-gradient(120% 90% at 85% 0%, var(--bg2) 0%, var(--bg1) 45%, var(--bg0) 100%);
-  overflow: hidden;
-}
+  /* main.ts also keeps the context menu on these. */
+  input,
+  .selectable {
+    user-select: text;
+  }
 
-#app {
-  height: 100%;
-}
+  html,
+  body {
+    margin: 0;
+    height: 100%;
+    background: radial-gradient(120% 90% at 85% 0%, var(--color-bg2) 0%, var(--color-bg1) 45%, var(--color-bg0) 100%);
+    overflow: hidden;
+  }
 
-h2 {
-  margin: 0 0 6px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-.card {
-  background: linear-gradient(180deg, rgba(18, 38, 66, 0.78), rgba(11, 26, 47, 0.78));
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 12px;
-}
-
-/* Buttons (Wallo style) */
-.btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 34px;
-  padding: 0 14px;
-  border-radius: 8px;
-  border: 1px solid var(--line2);
-  background: rgba(15, 32, 58, 0.9);
-  color: var(--text);
-  font:
-    600 13px Inter,
-    sans-serif;
-  cursor: pointer;
-  white-space: nowrap;
-  transition:
-    border-color 0.15s,
-    box-shadow 0.15s,
-    background 0.15s;
-}
-
-.btn:hover:not(:disabled) {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.14);
-}
-
-.btn:focus-visible {
-  outline: none;
-  border-color: var(--cyan);
-  box-shadow: 0 0 0 3px rgba(var(--cyan-rgb), 0.25);
-}
-
-.btn:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.btn.primary {
-  background: var(--accent);
-  border-color: var(--accent-hi);
-  color: #fff;
-}
-
-.btn.ok {
-  background: var(--ok);
-  border-color: var(--ok);
-  color: #0a1422;
-}
-
-.btn.ghost {
-  background: transparent;
-  color: var(--muted);
-}
-
-.btn.ghost:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.04);
-  color: var(--text);
-}
-
-.btn.danger {
-  color: #fca5a5;
-  border-color: rgba(248, 113, 113, 0.35);
-  background: rgba(127, 29, 29, 0.18);
-}
-
-.btn.danger:hover:not(:disabled) {
-  border-color: var(--danger);
-  box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.14);
-  background: rgba(127, 29, 29, 0.28);
-}
-
-/* Text fields */
-.field {
-  height: 34px;
-  border-radius: 8px;
-  border: 1px solid var(--line);
-  background: var(--field);
-  color: var(--text);
-  font:
-    500 13px Inter,
-    sans-serif;
-}
-
-.field:focus-visible {
-  outline: none;
-  border-color: var(--cyan);
-  box-shadow: 0 0 0 3px rgba(var(--cyan-rgb), 0.15);
-}
-
-input.field {
-  padding: 0 12px;
-}
-
-/* State dots: registration (ok/registering/failed/off) and BLF (idle/ringing/busy/unavailable/unknown). */
-.dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  background: var(--grey);
-}
-
-.dot.ok,
-.dot.idle {
-  background: var(--ok);
-}
-
-.dot.registering,
-.dot.ringing {
-  background: var(--warn);
-}
-
-.dot.failed,
-.dot.busy {
-  background: var(--danger);
-}
-
-.lbl {
-  display: block;
-  font-weight: 500;
-  font-size: 12px;
-  color: var(--muted);
-  margin-bottom: 4px;
-}
-
-/* Switch (Wallo): <span class="switch"><input type="checkbox" role="switch"><span class="track"></span></span> inside a <label> */
-.switch {
-  position: relative;
-  flex-shrink: 0;
-}
-
-.switch input {
-  position: absolute;
-  opacity: 0;
-  width: 1px;
-  height: 1px;
-}
-
-.track {
-  display: block;
-  width: 44px;
-  height: 24px;
-  border-radius: 12px;
-  border: 1px solid var(--line2);
-  background: var(--field);
-  transition: all 0.15s;
-}
-
-.track::after {
-  content: "";
-  display: block;
-  width: 16px;
-  height: 16px;
-  margin: 3px;
-  border-radius: 50%;
-  background: var(--muted);
-  transition: all 0.15s;
-}
-
-label:hover .track {
-  border-color: var(--accent);
-}
-
-.switch input:checked + .track {
-  background: var(--accent);
-  border-color: var(--accent-hi);
-}
-
-.switch input:checked + .track::after {
-  background: #fff;
-  transform: translateX(20px);
-}
-
-.switch input:focus-visible + .track {
-  box-shadow: 0 0 0 3px rgba(var(--cyan-rgb), 0.3);
-}
-
-/* Modal dialogs (Wallo), sized for the 320 px window. The top layer does not inherit body styles. */
-dialog {
-  width: calc(100vw - 16px);
-  max-height: calc(100vh - 16px);
-  background: #0d1f38;
-  color: var(--text);
-  border: 1px solid var(--line2);
-  border-radius: 12px;
-  padding: 14px;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
-  font-size: 13px;
-  user-select: none;
-}
-
-dialog::backdrop {
-  background: rgba(0, 0, 0, 0.55);
-}
-
-.buttons {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 14px;
-}
-
-.error {
-  color: var(--danger);
-  font-size: 12px;
-  margin: 10px 0 0;
+  #app {
+    height: 100%;
+  }
 }
