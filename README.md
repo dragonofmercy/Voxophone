@@ -38,7 +38,7 @@ Au premier lancement, Voxophone n'a aucun compte. Cliquez sur **Ajouter un compt
 
 Enregistrez. La pastille passe au vert quand le serveur a accepté le compte. Si elle reste rouge, la raison s'affiche juste en dessous (mot de passe refusé, serveur injoignable) et Voxophone réessaie tout seul.
 
-La section **Avancé** du formulaire contient l'identifiant d'authentification (le numéro du poste par défaut) et le préfixe d'interception. Le port SIP local se règle dans la fenêtre Paramètres : par défaut, Windows en choisit un libre, ce qui permet de garder un autre softphone ouvert sur le même PC.
+La section **Avancé** du formulaire contient l'identifiant d'authentification (le numéro du poste par défaut) et le préfixe d'interception. Le port SIP local se règle dans la section **Avancé** des paramètres : par défaut, Windows en choisit un libre, ce qui permet de garder un autre softphone ouvert sur le même PC.
 
 Le mot de passe est rangé dans le Gestionnaire d'identification de Windows, jamais dans un fichier.
 
