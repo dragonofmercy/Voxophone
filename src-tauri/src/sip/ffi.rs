@@ -35,7 +35,6 @@ extern "C" {
     fn vox_audio_dev_count() -> c_int;
     fn vox_audio_dev_info(idx: c_int, name: *mut c_char, len: c_int, in_ch: *mut c_int, out_ch: *mut c_int) -> c_int;
     fn vox_set_audio_devs(capture_idx: c_int, playback_idx: c_int) -> c_int;
-    fn vox_ring(on: c_int) -> c_int;
     fn vox_make_call(acc: c_int, uri: *const c_char, out_call: *mut c_int) -> c_int;
     fn vox_answer(call: c_int, code: c_int) -> c_int;
     fn vox_hangup(call: c_int) -> c_int;
@@ -178,11 +177,6 @@ impl Shim for PjShim {
     fn set_audio_devs(&mut self, capture: i32, playback: i32) -> Result<(), i32> {
         // SAFETY: plain integer arguments.
         status(unsafe { vox_set_audio_devs(capture, playback) })
-    }
-
-    fn ring(&mut self, on: bool) -> Result<(), i32> {
-        // SAFETY: plain integer argument.
-        status(unsafe { vox_ring(c_int::from(on)) })
     }
 
     fn make_call(&mut self, acc: AccId, uri: &str) -> Result<CallId, i32> {

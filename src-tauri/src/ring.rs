@@ -1,0 +1,259 @@
+//! Incoming-call ringtone, played with rodio on its own thread (WASAPI output devices through cpal).
+//! The waiting beep stays a PJSIP tone in the call device (vox.c).
+use crate::store::Settings;
+use rodio::cpal::traits::{DeviceTrait, HostTrait};
+use rodio::decoder::{DecoderError, LoopedDecoder};
+use rodio::{Decoder, DeviceSinkBuilder, MixerDeviceSink};
+use std::io::Cursor;
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+/// Default ringtone, used when no custom file is set or when it cannot be played.
+const DEFAULT_TONE: &[u8] = include_bytes!("../sounds/ring.mp3");
+/// Ringtones are read whole into memory.
+const MAX_FILE: u64 = 20 * 1024 * 1024;
+const TEST_LENGTH: Duration = Duration::from_secs(5);
+pub const UNREADABLE: &str = "Sonnerie personnalisée illisible, sonnerie par défaut utilisée.";
+
+/// What to play and where, resolved on the ring thread (file read and device lookup can take time).
+struct Ring {
+    ringtone: Option<String>,
+    device: Option<String>,
+    /// Some(call playback device, PJSIP name, None = Windows default) when the call device rings too.
+    headset: Option<Option<String>>,
+}
+
+enum Cmd {
+    /// Loops until `Stop`, or for the given time (test).
+    Play(Ring, Option<Duration>),
+    Stop,
+}
+
+pub struct Ringer(Sender<Cmd>);
+
+impl Ringer {
+    /// `report` gets the error to show after each play (None when the chosen ringtone played).
+    pub fn start(report: impl Fn(Option<String>) + Send + 'static) -> Ringer {
+        let (tx, rx) = channel();
+        if let Err(e) = std::thread::Builder::new().name("ring".into()).spawn(move || run(rx, report)) {
+            eprintln!("ring: thread failed to start: {e}");
+        }
+        Ringer(tx)
+    }
+
+    pub fn ring(&self, s: &Settings) {
+        let headset = s.ring_on_headset.then(|| s.playback.clone());
+        self.send(Cmd::Play(ring(s, headset), None));
+    }
+
+    /// Plays the ringtone for a few seconds on the ring output only; ignored while a call rings.
+    pub fn test(&self, s: &Settings) {
+        self.send(Cmd::Play(ring(s, None), Some(TEST_LENGTH)));
+    }
+
+    pub fn stop(&self) {
+        self.send(Cmd::Stop);
+    }
+
+    fn send(&self, cmd: Cmd) {
+        let _ = self.0.send(cmd);
+    }
+}
+
+fn ring(s: &Settings, headset: Option<Option<String>>) -> Ring {
+    Ring {
+        ringtone: s.ringtone.clone(),
+        device: s.ring_device.clone(),
+        headset,
+    }
+}
+
+fn run(rx: Receiver<Cmd>, report: impl Fn(Option<String>)) {
+    // Dropping a sink closes its stream: stopping is immediate.
+    let mut sinks: Vec<MixerDeviceSink> = Vec::new();
+    let mut until: Option<Instant> = None;
+    loop {
+        let cmd = match until {
+            Some(t) => match rx.recv_timeout(t.saturating_duration_since(Instant::now())) {
+                Ok(cmd) => cmd,
+                Err(RecvTimeoutError::Timeout) => Cmd::Stop,
+                Err(RecvTimeoutError::Disconnected) => return,
+            },
+            None => match rx.recv() {
+                Ok(cmd) => cmd,
+                Err(_) => return,
+            },
+        };
+        match cmd {
+            Cmd::Stop => {
+                sinks.clear();
+                until = None;
+            }
+            // A test never cuts a real ring.
+            Cmd::Play(_, Some(_)) if !sinks.is_empty() && until.is_none() => {}
+            Cmd::Play(ring, limit) => {
+                sinks.clear();
+                let (tone, error) = load_tone(ring.ringtone.as_deref());
+                report(error);
+                sinks = open_sinks(&ring, &tone);
+                until = limit.map(|d| Instant::now() + d);
+            }
+        }
+    }
+}
+
+/// Output devices by their full WASAPI name ("Haut-parleurs (Realtek(R) Audio)").
+fn outputs() -> (Vec<(String, rodio::Device)>, Option<String>) {
+    let host = rodio::cpal::default_host();
+    let name = |d: &rodio::Device| d.description().ok().map(|d| d.name().to_string());
+    let devices = host.output_devices().map(|ds| ds.filter_map(|d| Some((name(&d)?, d))).collect()).unwrap_or_default();
+    (devices, host.default_output_device().as_ref().and_then(name))
+}
+
+/// Names for the "Sortie de la sonnerie" list.
+pub fn output_names() -> Vec<String> {
+    outputs().0.into_iter().map(|(n, _)| n).collect()
+}
+
+fn open_sinks(ring: &Ring, tone: &Arc<[u8]>) -> Vec<MixerDeviceSink> {
+    let (devices, default) = outputs();
+    let names: Vec<String> = devices.iter().map(|(n, _)| n.clone()).collect();
+    let headset = ring.headset.as_ref().map(|h| h.as_deref());
+    targets(&names, default.as_deref(), ring.device.as_deref(), headset)
+        .into_iter()
+        .filter_map(|name| {
+            let device = devices.iter().find(|(n, _)| *n == name)?.1.clone();
+            let mut sink = DeviceSinkBuilder::from_device(device).and_then(|b| b.open_sink_or_fallback()).map_err(|e| eprintln!("ring: cannot open {name}: {e}")).ok()?;
+            sink.log_on_drop(false);
+            sink.mixer().add(looped(tone.clone()).ok()?);
+            Some(sink)
+        })
+        .collect()
+}
+
+/// Devices to ring on, without duplicates: the ring output (`ring`, the default output when None or unplugged), then the
+/// call playback device when `headset` is Some (PJSIP name, None = default output), skipped when it cannot be found.
+fn targets(outputs: &[String], default: Option<&str>, ring: Option<&str>, headset: Option<Option<&str>>) -> Vec<String> {
+    let ring = ring.filter(|r| outputs.iter().any(|o| o == r)).or(default);
+    let headset = headset.and_then(|h| match h {
+        None => default,
+        Some(pjsip) => pjsip_match(outputs, pjsip),
+    });
+    let mut out: Vec<String> = ring.into_iter().chain(headset).map(String::from).collect();
+    out.dedup();
+    out
+}
+
+/// The WASAPI name of a PJSIP device: WMME truncates names to 31 characters, so a prefix match after the exact one.
+fn pjsip_match<'a>(outputs: &'a [String], pjsip: &str) -> Option<&'a str> {
+    if pjsip.is_empty() {
+        return None;
+    }
+    outputs.iter().find(|o| *o == pjsip).or_else(|| outputs.iter().find(|o| o.starts_with(pjsip))).map(String::as_str)
+}
+
+fn looped(tone: Arc<[u8]>) -> Result<LoopedDecoder<Cursor<Arc<[u8]>>>, DecoderError> {
+    let len = tone.len() as u64;
+    Decoder::builder().with_data(Cursor::new(tone)).with_byte_len(len).with_seekable(true).build_looped()
+}
+
+/// True when the data decodes to at least one sample.
+fn decodes(tone: &Arc<[u8]>) -> bool {
+    let len = tone.len() as u64;
+    Decoder::builder().with_data(Cursor::new(tone.clone())).with_byte_len(len).with_seekable(true).build().is_ok_and(|mut d| d.next().is_some())
+}
+
+/// Reads and test-decodes a ringtone file; the error is shown when the user picks the file.
+pub fn read_tone(path: &str) -> Result<Arc<[u8]>, String> {
+    let len = std::fs::metadata(path).map_err(|_| "fichier introuvable".to_string())?.len();
+    if len > MAX_FILE {
+        return Err("fichier trop volumineux (20 Mo au maximum)".into());
+    }
+    let tone: Arc<[u8]> = std::fs::read(path).map_err(|_| "fichier illisible".to_string())?.into();
+    if !decodes(&tone) {
+        return Err("format audio non reconnu".into());
+    }
+    Ok(tone)
+}
+
+/// The custom ringtone when it reads and decodes, else the default one with the message to show.
+fn load_tone(path: Option<&str>) -> (Arc<[u8]>, Option<String>) {
+    match path.map(read_tone) {
+        None => (DEFAULT_TONE.into(), None),
+        Some(Ok(tone)) => (tone, None),
+        Some(Err(e)) => {
+            eprintln!("ring: custom ringtone: {e}");
+            (DEFAULT_TONE.into(), Some(UNREADABLE.into()))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn names() -> Vec<String> {
+        ["Haut-parleurs (Realtek(R) Audio)", "Casque (Jabra Evolve2 65 Stereo)", "Casque (Jabra Evolve2 65 Mono)"].map(String::from).to_vec()
+    }
+
+    #[test]
+    fn pjsip_name_matches_exact_or_truncated() {
+        let n = names();
+        assert_eq!(pjsip_match(&n, "Haut-parleurs (Realtek(R) Audio)"), Some("Haut-parleurs (Realtek(R) Audio)"));
+        // WMME keeps 31 characters.
+        let truncated: String = "Casque (Jabra Evolve2 65 Stereo)".chars().take(31).collect();
+        assert_eq!(pjsip_match(&n, &truncated), Some("Casque (Jabra Evolve2 65 Stereo)"));
+        assert_eq!(pjsip_match(&n, "Absent"), None);
+        assert_eq!(pjsip_match(&n, ""), None);
+    }
+
+    #[test]
+    fn exact_name_wins_over_prefix() {
+        let n = ["Casque (USB) 2".to_string(), "Casque (USB)".to_string()];
+        assert_eq!(pjsip_match(&n, "Casque (USB)"), Some("Casque (USB)"));
+    }
+
+    #[test]
+    fn ring_targets() {
+        let n = names();
+        let (spk, jabra) = ("Haut-parleurs (Realtek(R) Audio)", "Casque (Jabra Evolve2 65 Stereo)");
+        // Default output only.
+        assert_eq!(targets(&n, Some(spk), None, None), [spk]);
+        // Unplugged ring device falls back to the default output.
+        assert_eq!(targets(&n, Some(spk), Some("Gone"), None), [spk]);
+        // Headset too, from its truncated PJSIP name.
+        assert_eq!(targets(&n, Some(spk), None, Some(Some("Casque (Jabra Evolve2 65 Stereo"))), [spk, jabra]);
+        // Same device twice plays once: default + default playback, or the chosen ring device equal to the headset.
+        assert_eq!(targets(&n, Some(spk), None, Some(None)), [spk]);
+        assert_eq!(targets(&n, Some(spk), Some(jabra), Some(Some(jabra))), [jabra]);
+        assert_eq!(targets(&n, Some(jabra), Some(jabra), Some(None)), [jabra]);
+        // A headset that cannot be found is skipped.
+        assert_eq!(targets(&n, Some(spk), Some(jabra), Some(Some("Absent"))), [jabra]);
+        // No device at all.
+        assert!(targets(&[], None, None, Some(None)).is_empty());
+    }
+
+    #[test]
+    fn default_tone_decodes() {
+        // The mp3 starts with an ID3v2 tag.
+        assert!(DEFAULT_TONE.starts_with(b"ID3"));
+        assert!(decodes(&DEFAULT_TONE.into()));
+    }
+
+    #[test]
+    fn custom_tone_or_fallback() {
+        let d = tempfile::tempdir().unwrap();
+        let good = d.path().join("good.mp3");
+        let bad = d.path().join("bad.ogg");
+        std::fs::write(&good, DEFAULT_TONE).unwrap();
+        std::fs::write(&bad, b"not audio at all").unwrap();
+        let path = |p: &std::path::Path| p.to_string_lossy().into_owned();
+
+        assert_eq!(load_tone(None), (DEFAULT_TONE.into(), None));
+        assert_eq!(load_tone(Some(&path(&good))).1, None);
+        assert_eq!(load_tone(Some(&path(&bad))), (DEFAULT_TONE.into(), Some(UNREADABLE.into())));
+        assert_eq!(load_tone(Some(&path(&d.path().join("missing.wav")))), (DEFAULT_TONE.into(), Some(UNREADABLE.into())));
+        assert_eq!(read_tone(&path(&bad)), Err("format audio non reconnu".into()));
+    }
+}

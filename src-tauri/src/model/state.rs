@@ -81,6 +81,8 @@ pub struct AppState {
     pub waiting: Option<CallView>,
     /// Outgoing calls that could not be placed since start: the UI leaves a supervised transfer whose consult call failed.
     pub failed_dials: u32,
+    /// Set when the custom ringtone could not be played and the default one rang instead (ring.rs).
+    pub ring_error: Option<String>,
     /// Incoming calls beyond the waiting one, oldest first: no UI, promoted to `waiting` when it frees.
     #[serde(skip)]
     pub queue: Vec<CallView>,

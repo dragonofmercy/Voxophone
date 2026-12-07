@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { Info, Mic, Network, Plus, Power, Scale, SlidersHorizontal, Speaker, UserRound, Volume2, Wrench } from "@lucide/vue";
+import { BellRing, Headphones, Info, Mic, Music, Network, Play, Plus, Power, Scale, SlidersHorizontal, Speaker, UserRound, Volume2, Wrench } from "@lucide/vue";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
+import { open } from "@tauri-apps/plugin-dialog";
 import { onMounted, onUnmounted, ref, watchEffect } from "vue";
 import AccountForm from "../components/AccountForm.vue";
 import Button from "../components/ui/Button.vue";
@@ -13,7 +14,7 @@ import Select from "../components/ui/Select.vue";
 import SettingsGroup from "../components/ui/SettingsGroup.vue";
 import SettingsRow from "../components/ui/SettingsRow.vue";
 import Switch from "../components/ui/Switch.vue";
-import { deleteAccount, listAudioDevices, saveSettings, setDefaultAccount } from "../lib/api";
+import { deleteAccount, listAudioDevices, listRingDevices, saveSettings, setDefaultAccount, testRing } from "../lib/api";
 import { store } from "../lib/state";
 import type { Account, AudioDevice, Settings } from "../lib/types";
 
@@ -33,6 +34,9 @@ const settings = ref<Settings | null>(null);
 const port = ref("0");
 const devices = ref<AudioDevice[]>([]);
 const devicesLoaded = ref(false);
+/** Ring outputs: WASAPI names (ring.rs), not the PJSIP list. */
+const ringDevices = ref<string[]>([]);
+const ringDevicesLoaded = ref(false);
 const version = ref("");
 const removing = ref<Account | null>(null);
 
@@ -47,6 +51,10 @@ onMounted(() => {
   listAudioDevices().then((d) => {
     devices.value = d;
     devicesLoaded.value = true;
+  }, store.fail);
+  listRingDevices().then((d) => {
+    ringDevices.value = d;
+    ringDevicesLoaded.value = true;
   }, store.fail);
   getVersion().then((v) => (version.value = v), store.fail);
 });
@@ -67,10 +75,26 @@ watchEffect(() => {
 });
 
 // The saved device stays selectable when it is unplugged, so opening the window never changes it.
-function options(input: boolean, current: string | null) {
-  const names = devices.value.filter((d) => (input ? d.input : d.output)).map((d) => d.name);
-  if (current && !names.includes(current)) names.push(current);
-  return [{ value: "", label: "Par défaut (Windows)" }, ...names.map((n) => ({ value: n, label: devicesLoaded.value && n === current && !devices.value.some((d) => d.name === n) ? `${n} (absent)` : n }))];
+function choices(names: string[], current: string | null, loaded: boolean) {
+  const all = current && !names.includes(current) ? [...names, current] : names;
+  return [{ value: "", label: "Par défaut (Windows)" }, ...all.map((n) => ({ value: n, label: loaded && !names.includes(n) ? `${n} (absent)` : n }))];
+}
+
+const options = (input: boolean, current: string | null) =>
+  choices(
+    devices.value.filter((d) => (input ? d.input : d.output)).map((d) => d.name),
+    current,
+    devicesLoaded.value,
+  );
+
+const fileName = (path: string) => path.split(/[\\/]/).pop() || path;
+
+// Rust test-decodes the file on save and refuses it when it cannot be read.
+function pickRingtone() {
+  store.error = null;
+  open({ multiple: false, directory: false, filters: [{ name: "Audio", extensions: ["wav", "mp3", "ogg", "flac"] }] }).then((path) => {
+    if (typeof path === "string") save({ ringtone: path });
+  }, store.fail);
 }
 
 function save(change: Partial<Settings>) {
@@ -82,7 +106,7 @@ function save(change: Partial<Settings>) {
     store.fail(e);
     // The toggle shows what Windows actually got (a failed autostart change keeps the old value).
     store.reloadConfig().then((c) => {
-      if (c && settings.value) settings.value.autostart = c.settings.autostart;
+      if (c && settings.value) Object.assign(settings.value, { autostart: c.settings.autostart, ringtone: c.settings.ringtone });
       store.fail(e);
     });
   });
@@ -127,14 +151,33 @@ function remove() {
           </SettingsRow>
         </SettingsGroup>
 
-        <SettingsGroup v-else-if="store.section === 'audio'">
-          <SettingsRow :icon="Mic" title="Microphone">
-            <Select class="w-64" :model-value="settings.capture ?? ''" :options="options(true, saved.capture)" label="Microphone" @update:model-value="(v: string) => save({ capture: v || null })" />
-          </SettingsRow>
-          <SettingsRow :icon="Speaker" title="Haut-parleur">
-            <Select class="w-64" :model-value="settings.playback ?? ''" :options="options(false, saved.playback)" label="Haut-parleur" @update:model-value="(v: string) => save({ playback: v || null })" />
-          </SettingsRow>
-        </SettingsGroup>
+        <template v-else-if="store.section === 'audio'">
+          <SettingsGroup>
+            <SettingsRow :icon="Mic" title="Microphone">
+              <Select class="w-64" :model-value="settings.capture ?? ''" :options="options(true, saved.capture)" label="Microphone" @update:model-value="(v: string) => save({ capture: v || null })" />
+            </SettingsRow>
+            <SettingsRow :icon="Speaker" title="Haut-parleur">
+              <Select class="w-64" :model-value="settings.playback ?? ''" :options="options(false, saved.playback)" label="Haut-parleur" @update:model-value="(v: string) => save({ playback: v || null })" />
+            </SettingsRow>
+          </SettingsGroup>
+
+          <SettingsGroup heading="Sonnerie">
+            <SettingsRow :icon="Music" title="Son de sonnerie" :description="settings.ringtone ? fileName(settings.ringtone) : 'Par défaut'">
+              <div class="flex shrink-0 gap-1">
+                <Button variant="ghost" size="sm" @click="pickRingtone">Changer...</Button>
+                <Button variant="ghost" size="sm" :disabled="!settings.ringtone" @click="save({ ringtone: null })">Par défaut</Button>
+                <Button variant="ghost" size="sm" title="Jouer la sonnerie quelques secondes" @click="store.run(testRing())"><Play :size="14" aria-hidden="true" />Tester</Button>
+              </div>
+            </SettingsRow>
+            <SettingsRow :icon="BellRing" title="Sortie de la sonnerie">
+              <Select class="w-64" :model-value="settings.ringDevice ?? ''" :options="choices(ringDevices, saved.ringDevice, ringDevicesLoaded)" label="Sortie de la sonnerie" @update:model-value="(v: string) => save({ ringDevice: v || null })" />
+            </SettingsRow>
+            <SettingsRow as="label" :icon="Headphones" title="Sonner aussi dans le casque" description="Le périphérique d'appel sonne en plus de la sortie choisie">
+              <Switch :model-value="settings.ringOnHeadset" aria-label="Sonner aussi dans le casque" @update:model-value="(v: boolean) => save({ ringOnHeadset: v })" />
+            </SettingsRow>
+          </SettingsGroup>
+          <ErrorMessage v-if="store.app.ringError" class="selectable -mt-3 mb-5">{{ store.app.ringError }}</ErrorMessage>
+        </template>
 
         <SettingsGroup v-else-if="store.section === 'advanced'" heading="Réseau">
           <SettingsRow as="label" :icon="Network" title="Port SIP local (0 = automatique)" description="Pris en compte au prochain démarrage.">

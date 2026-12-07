@@ -54,6 +54,18 @@ pub fn list_audio_devices(app: State<'_, App>) -> Res<Vec<AudioDevice>> {
     rx.recv_timeout(Duration::from_secs(3)).map_err(|_| "Moteur SIP indisponible".to_string())
 }
 
+/// Output devices for the ring (WASAPI names, unlike the PJSIP list). Enumeration takes time: off the main thread.
+#[tauri::command(async)]
+pub fn list_ring_devices() -> Vec<String> {
+    crate::ring::output_names()
+}
+
+/// Plays the saved ringtone for a few seconds on the ring output.
+#[tauri::command]
+pub fn test_ring(app: State<'_, App>) {
+    app.ringer.test(&app.cfg.lock().unwrap().settings);
+}
+
 #[tauri::command]
 pub fn dial(app: State<'_, App>, key: Option<String>, input: String) -> Res {
     let key = resolve_key(&app.cfg.lock().unwrap(), key).ok_or("Aucun compte configuré")?;

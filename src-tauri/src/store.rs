@@ -51,6 +51,12 @@ pub struct Settings {
     pub capture: Option<String>,
     pub playback: Option<String>,
     pub sip_port: u16,
+    /// Absolute path of a custom ringtone file; None = the embedded default (ring.rs).
+    pub ringtone: Option<String>,
+    /// Ring output, full WASAPI name; None = Windows default output.
+    pub ring_device: Option<String>,
+    /// Also ring on the call playback device (`playback`).
+    pub ring_on_headset: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
@@ -212,6 +218,9 @@ mod tests {
                 capture: Some("mic".into()),
                 playback: None,
                 sip_port: 5070,
+                ringtone: Some("C:\ring.wav".into()),
+                ring_device: Some("Haut-parleurs".into()),
+                ring_on_headset: true,
             },
             ..Config::default()
         };
@@ -246,6 +255,16 @@ mod tests {
         data.extend_from_slice(br#"{"accounts":[],"settings":{"autostart":true}}"#);
         fs::write(d.path().join("accounts.json"), data).unwrap();
         assert!(load(d.path()).settings.autostart);
+    }
+
+    #[test]
+    fn settings_without_ring_fields_load() {
+        let d = tempfile::tempdir().unwrap();
+        fs::write(d.path().join("accounts.json"), r#"{"accounts":[],"settings":{"autostart":true,"capture":null,"playback":"Casque","sipPort":5070}}"#).unwrap();
+        let s = load(d.path()).settings;
+        assert_eq!((s.playback.as_deref(), s.sip_port), (Some("Casque"), 5070));
+        assert_eq!((s.ringtone, s.ring_device, s.ring_on_headset), (None, None, false));
+        assert!(d.path().join("accounts.json").exists(), "not moved to .bak");
     }
 
     #[test]

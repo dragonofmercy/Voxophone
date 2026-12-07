@@ -42,6 +42,8 @@ export interface AppState {
   waiting: CallView | null;
   /** Outgoing calls that could not be placed since start. */
   failedDials: number;
+  /** The custom ringtone could not be played (the default one rang). */
+  ringError: string | null;
 }
 
 export interface Account {
@@ -61,6 +63,11 @@ export interface Settings {
   capture: string | null;
   playback: string | null;
   sipPort: number;
+  /** Custom ringtone file (absolute path), null = default. */
+  ringtone: string | null;
+  /** Ring output (WASAPI name, not a PJSIP device), null = Windows default. */
+  ringDevice: string | null;
+  ringOnHeadset: boolean;
 }
 
 export interface Config {

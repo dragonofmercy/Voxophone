@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "enables the default permissions",
   "windows": ["main", "settings"],
-  "permissions": ["core:app:allow-version", "core:event:allow-listen", "core:event:allow-unlisten", "core:window:allow-close", "notification:default", "updater:default"]
+  "permissions": ["core:app:allow-version", "core:event:allow-listen", "core:event:allow-unlisten", "core:window:allow-close", "notification:default", "dialog:allow-open", "updater:default"]
 }

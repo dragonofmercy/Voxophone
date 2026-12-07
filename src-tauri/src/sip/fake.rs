@@ -97,9 +97,6 @@ impl Shim for FakeShim {
     fn set_audio_devs(&mut self, _capture: i32, _playback: i32) -> Result<(), i32> {
         Ok(())
     }
-    fn ring(&mut self, _on: bool) -> Result<(), i32> {
-        Ok(())
-    }
     fn make_call(&mut self, acc: AccId, uri: &str) -> Result<CallId, i32> {
         self.log(format!("make_call {acc} {uri}"));
         self.next_call += 1;

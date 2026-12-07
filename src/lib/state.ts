@@ -12,8 +12,8 @@ export const who = (c: { name: string; remote: string }) => c.name || c.remote |
 export const view = getCurrentWindow().label;
 
 class Store {
-  app: AppState = { accounts: [], calls: [], blf: [], waiting: null, failedDials: 0 };
-  config: Config = { accounts: [], settings: { autostart: false, capture: null, playback: null, sipPort: 0 } };
+  app: AppState = { accounts: [], calls: [], blf: [], waiting: null, failedDials: 0, ringError: null };
+  config: Config = { accounts: [], settings: { autostart: false, capture: null, playback: null, sipPort: 0, ringtone: null, ringDevice: null, ringOnHeadset: false } };
   history: HistoryEntry[] = [];
   /** Last failed command, shown under the account bar until the next action. */
   error: string | null = null;

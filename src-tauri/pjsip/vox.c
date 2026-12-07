@@ -9,9 +9,6 @@
 
 static vox_event_cb g_cb;
 static pj_pool_t *g_pool;
-static pjmedia_port *g_ring_port;
-static pjsua_conf_port_id g_ring_slot = PJSUA_INVALID_ID;
-static int g_ring_on;
 static pjmedia_port *g_beep_port;
 static pjsua_conf_port_id g_beep_slot = PJSUA_INVALID_ID;
 /* Per call: capture stays disconnected from the call, including across the re-INVITEs of hold/resume. */
@@ -144,46 +141,26 @@ static pj_status_t create_tonegen(const char *label, unsigned clock_rate, unsign
     return pjsua_conf_add_port(g_pool, *port, slot);
 }
 
-/* Ring (looped 425 Hz, 1 s on / 4 s off) and waiting beep tone generators, connected to the playback slot on demand. */
+/* Waiting beep tone generator, connected to the playback slot on demand (the ringtone plays in Rust, ring.rs). */
 static pj_status_t create_tones(unsigned clock_rate, unsigned ptime)
 {
-    pjmedia_tone_desc tone;
-    pj_status_t st;
-
     g_pool = pjsua_pool_create("vox", 1000, 1000);
     if (!g_pool)
         return PJ_ENOMEM;
-    st = create_tonegen("beep", clock_rate, ptime, 0, &g_beep_port, &g_beep_slot);
-    if (st != PJ_SUCCESS)
-        return st;
-    st = create_tonegen("ring", clock_rate, ptime, PJMEDIA_TONEGEN_LOOP, &g_ring_port, &g_ring_slot);
-    if (st != PJ_SUCCESS)
-        return st;
-    pj_bzero(&tone, sizeof(tone));
-    tone.freq1 = 425;
-    tone.on_msec = 1000;
-    tone.off_msec = 4000;
-    return pjmedia_tonegen_play(g_ring_port, 1, &tone, PJMEDIA_TONEGEN_LOOP);
+    return create_tonegen("beep", clock_rate, ptime, 0, &g_beep_port, &g_beep_slot);
 }
 
 static void release_tones(void)
 {
-    if (g_ring_slot != PJSUA_INVALID_ID)
-        pjsua_conf_remove_port(g_ring_slot);
-    if (g_ring_port)
-        pjmedia_port_destroy(g_ring_port);
     if (g_beep_slot != PJSUA_INVALID_ID)
         pjsua_conf_remove_port(g_beep_slot);
     if (g_beep_port)
         pjmedia_port_destroy(g_beep_port);
     if (g_pool)
         pj_pool_release(g_pool);
-    g_ring_slot = PJSUA_INVALID_ID;
-    g_ring_port = NULL;
     g_beep_slot = PJSUA_INVALID_ID;
     g_beep_port = NULL;
     g_pool = NULL;
-    g_ring_on = 0;
 }
 
 /* VOX_NULL_AUDIO=1. Win32 lookup, not getenv: the CRT keeps its own copy and misses variables set later by Rust's std::env::set_var. */
@@ -346,24 +323,6 @@ int vox_set_audio_devs(int capture_idx, int playback_idx)
     if (null_audio_requested())
         return PJ_SUCCESS; /* tests stay on the null device */
     return pjsua_set_snd_dev(capture_idx < 0 ? PJMEDIA_AUD_DEFAULT_CAPTURE_DEV : capture_idx, playback_idx < 0 ? PJMEDIA_AUD_DEFAULT_PLAYBACK_DEV : playback_idx);
-}
-
-int vox_ring(int on)
-{
-    pj_status_t st;
-    if (g_ring_slot == PJSUA_INVALID_ID)
-        return PJ_EINVALIDOP;
-    if (!!on == g_ring_on)
-        return PJ_SUCCESS;
-    if (on) {
-        pjmedia_tonegen_rewind(g_ring_port);
-        st = pjsua_conf_connect(g_ring_slot, 0);
-    } else {
-        st = pjsua_conf_disconnect(g_ring_slot, 0);
-    }
-    if (st == PJ_SUCCESS)
-        g_ring_on = !!on;
-    return st;
 }
 
 int vox_make_call(int acc, const char *uri, int *out_call)

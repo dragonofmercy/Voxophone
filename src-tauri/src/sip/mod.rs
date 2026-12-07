@@ -42,8 +42,6 @@ pub enum SipCommand {
         capture: Option<String>,
         playback: Option<String>,
     },
-    /// Looped ringtone on the playback device.
-    Ring(bool),
     NetworkChanged,
     Shutdown,
 }

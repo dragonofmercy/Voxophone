@@ -2,6 +2,7 @@ mod app;
 mod autostart;
 mod commands;
 pub mod model;
+mod ring;
 pub mod sip;
 pub mod store;
 mod tray;
@@ -21,6 +22,7 @@ pub fn run() {
             std::thread::spawn(move || tray::show_window(&app));
         }))
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         // Fixed-size windows: only the main window position is remembered (tray.rs places the settings window over it).
         .plugin(tauri_plugin_window_state::Builder::new().with_state_flags(tauri_plugin_window_state::StateFlags::POSITION).with_denylist(&["settings"]).build())
@@ -40,6 +42,8 @@ pub fn run() {
             commands::set_default_account,
             commands::save_settings,
             commands::list_audio_devices,
+            commands::list_ring_devices,
+            commands::test_ring,
             commands::dial,
             commands::answer,
             commands::hangup,

@@ -48,7 +48,6 @@ int vox_audio_dev_count(void);
 int vox_audio_dev_info(int idx, char *name, int len, int *in_ch, int *out_ch);
 int vox_set_audio_devs(int capture_idx, int playback_idx);
 int vox_play_waiting_beep(void);
-int vox_ring(int on);
 /* Number of calls still alive (used to bound the shutdown wait). */
 int vox_call_count(void);
 /* 1 while a real sound device is open (always 0 with the null device of VOX_NULL_AUDIO=1). */

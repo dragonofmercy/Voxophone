@@ -1,5 +1,6 @@
 //! Glue between the SIP engine, the UI state and the store, kept by Tauri as managed state.
 use crate::model::state::{AppState, Effect, RegView};
+use crate::ring::Ringer;
 use crate::sip::{AccountCfg, SipCommand, SipEngine, SipEvent};
 use crate::store::{self, Account, Config, KeyringSecrets, Secrets, Settings};
 use crate::tray;
@@ -22,6 +23,7 @@ pub struct App {
     pub cfg: Mutex<Config>,
     pub dir: PathBuf,
     secrets: Box<dyn Secrets>,
+    pub ringer: Ringer,
 }
 
 /// Loads the config, starts the engine and the event and watchdog threads, registers every account.
@@ -30,12 +32,15 @@ pub fn start(handle: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let cfg = store::load(&dir);
     let (tx, rx) = channel();
     let engine = SipEngine::start(cfg.settings.sip_port, tx).map_err(|e| eprintln!("sip: {e}")).ok();
+    let h = handle.clone();
+    let ringer = Ringer::start(move |error| h.state::<App>().set_ring_error(&h, error));
     handle.manage(App {
         engine: Mutex::new(engine),
         state: Mutex::default(),
         cfg: Mutex::new(cfg),
         dir,
         secrets: Box::new(KeyringSecrets),
+        ringer,
     });
     let h = handle.clone();
     std::thread::Builder::new().name("events".into()).spawn(move || run_events(h, rx))?;
@@ -54,6 +59,7 @@ impl App {
 
     /// Hangs up, unregisters and stops PJSIP (bounded, see `SipEngine::shutdown`); later calls do nothing.
     pub fn shutdown(&self) {
+        self.ringer.stop();
         let engine = self.engine.lock().unwrap().take();
         if let Some(engine) = engine {
             engine.shutdown();
@@ -66,6 +72,17 @@ impl App {
         let state = self.state.lock().unwrap();
         if let Err(e) = handle.emit("state", &*state) {
             eprintln!("app: emit state failed: {e}");
+        }
+    }
+
+    /// Emits only on a change: every ring reports.
+    fn set_ring_error(&self, handle: &AppHandle, error: Option<String>) {
+        let changed = {
+            let mut state = self.state.lock().unwrap();
+            std::mem::replace(&mut state.ring_error, error.clone()) != error
+        };
+        if changed {
+            self.emit_state(handle);
         }
     }
 
@@ -176,9 +193,15 @@ impl App {
         Ok(())
     }
 
-    /// `sip_port` applies at the next start. The saved `autostart` is always the one actually applied to the Run entry.
+    /// `sip_port` applies at the next start, ring settings at the next ring. The saved `autostart` is always the one actually
+    /// applied to the Run entry. A new custom ringtone is refused when it cannot be decoded.
     pub fn save_settings(&self, mut settings: Settings) -> Result<(), String> {
         let old = self.cfg.lock().unwrap().settings.clone();
+        if settings.ringtone != old.ringtone {
+            if let Some(path) = &settings.ringtone {
+                crate::ring::read_tone(path).map_err(|e| format!("Sonnerie refusée : {e}."))?;
+            }
+        }
         let mut autostart = Ok(());
         if settings.autostart != old.autostart {
             autostart = crate::autostart::set_autostart(settings.autostart);
@@ -195,6 +218,10 @@ impl App {
             let _ = crate::autostart::set_autostart(old.autostart);
         }
         saved?;
+        if settings.ringtone != old.ringtone {
+            // The previous file's error no longer applies; the next ring reports on the new one.
+            self.state.lock().unwrap().ring_error = None;
+        }
         if (&settings.capture, &settings.playback) != (&old.capture, &old.playback) {
             self.send(SipCommand::SetAudioDevices {
                 capture: settings.capture,
@@ -280,13 +307,13 @@ fn run_events(handle: AppHandle, rx: Receiver<SipEvent>) {
         for effect in effects {
             match effect {
                 Effect::Ring => {
-                    app.send(SipCommand::Ring(true));
+                    app.ringer.ring(&app.cfg.lock().unwrap().settings);
                     if let Err(e) = handle.notification().builder().title("Voxophone").body(if ringing.is_empty() { "Appel entrant".into() } else { format!("Appel de {ringing}") }).show() {
                         eprintln!("app: notification failed: {e}");
                     }
                     tray::show_window(&handle);
                 }
-                Effect::StopRing => app.send(SipCommand::Ring(false)),
+                Effect::StopRing => app.ringer.stop(),
                 // The engine already plays the beep.
                 Effect::WaitingBeep => {}
                 Effect::History(entry) => {
@@ -361,6 +388,7 @@ mod tests {
             cfg: Mutex::new(c),
             dir: dir.path().into(),
             secrets: Box::new(secrets),
+            ringer: Ringer::start(|_| {}),
         };
         (app, dir)
     }

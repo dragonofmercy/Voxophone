@@ -27,7 +27,6 @@ pub trait Shim: Send {
     fn call_count(&self) -> usize;
     fn audio_devices(&self) -> Vec<AudioDevice>;
     fn set_audio_devs(&mut self, capture: i32, playback: i32) -> Result<(), i32>;
-    fn ring(&mut self, on: bool) -> Result<(), i32>;
     fn make_call(&mut self, acc: AccId, uri: &str) -> Result<CallId, i32>;
     fn answer(&mut self, call: CallId, code: u16) -> Result<(), i32>;
     fn hangup(&mut self, call: CallId) -> Result<(), i32>;
@@ -193,11 +192,6 @@ impl Engine {
                 let (capture, playback) = (index(capture, |d| d.input), index(playback, |d| d.output));
                 if let Err(st) = self.shim.set_audio_devs(capture, playback) {
                     eprintln!("sip: set audio devices failed (status {st})");
-                }
-            }
-            SipCommand::Ring(on) => {
-                if let Err(st) = self.shim.ring(on) {
-                    eprintln!("sip: ring failed (status {st})");
                 }
             }
             SipCommand::NetworkChanged => {
@@ -456,13 +450,10 @@ mod tests {
         let _guard = PJSUA.lock().unwrap_or_else(|e| e.into_inner());
         let (tx, _rx) = channel();
         let engine = real_engine(tx);
-        // Ringing connects a tone to the playback slot, which would open a real device.
-        engine.send(SipCommand::Ring(true));
         let (reply, devices) = channel();
         engine.send(SipCommand::ListAudioDevices(reply));
-        devices.recv().unwrap(); // the engine has processed Ring(true)
+        devices.recv().unwrap(); // the engine is initialized and idle
         let open = crate::sip::ffi::snd_is_active();
-        engine.send(SipCommand::Ring(false));
         engine.shutdown();
         assert!(!open, "a real sound device was opened");
     }
