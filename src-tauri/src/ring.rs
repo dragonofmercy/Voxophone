@@ -1,9 +1,9 @@
 //! Incoming-call ringtone, played with rodio on its own thread (WASAPI output devices through cpal).
 //! The waiting beep stays a PJSIP tone in the call device (vox.c).
 use crate::store::Settings;
+use rodio::buffer::SamplesBuffer;
 use rodio::cpal::traits::{DeviceTrait, HostTrait};
-use rodio::decoder::{DecoderError, LoopedDecoder};
-use rodio::{Decoder, DeviceSinkBuilder, MixerDeviceSink};
+use rodio::{Decoder, DeviceSinkBuilder, MixerDeviceSink, Source};
 use std::io::Cursor;
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::Arc;
@@ -14,6 +14,8 @@ const DEFAULT_TONE: &[u8] = include_bytes!("../sounds/ring.mp3");
 /// Ringtones are read whole into memory.
 const MAX_FILE: u64 = 20 * 1024 * 1024;
 const TEST_LENGTH: Duration = Duration::from_secs(5);
+/// Longer files are cut: a ringtone loops anyway, and this bounds the decoded memory (~20 MB at 48 kHz stereo).
+const MAX_SECONDS: usize = 60;
 pub const UNREADABLE: &str = "Sonnerie personnalisée illisible, sonnerie par défaut utilisée.";
 
 /// What to play and where, resolved on the ring thread (file read and device lookup can take time).
@@ -124,6 +126,7 @@ pub fn output_names() -> Vec<String> {
 }
 
 fn open_sinks(ring: &Ring, tone: &Arc<[u8]>) -> Vec<MixerDeviceSink> {
+    let Some(samples) = decode(tone) else { return Vec::new() };
     let (devices, default) = outputs();
     let names: Vec<String> = devices.iter().map(|(n, _)| n.clone()).collect();
     let headset = ring.headset.as_ref().map(|h| h.as_deref());
@@ -133,7 +136,7 @@ fn open_sinks(ring: &Ring, tone: &Arc<[u8]>) -> Vec<MixerDeviceSink> {
             let device = devices.iter().find(|(n, _)| *n == name)?.1.clone();
             let mut sink = DeviceSinkBuilder::from_device(device).and_then(|b| b.open_sink_or_fallback()).map_err(|e| eprintln!("ring: cannot open {name}: {e}")).ok()?;
             sink.log_on_drop(false);
-            sink.mixer().add(looped(tone.clone()).ok()?);
+            sink.mixer().add(samples.clone().repeat_infinite());
             Some(sink)
         })
         .collect()
@@ -160,9 +163,14 @@ fn pjsip_match<'a>(outputs: &'a [String], pjsip: &str) -> Option<&'a str> {
     outputs.iter().find(|o| *o == pjsip).or_else(|| outputs.iter().find(|o| o.starts_with(pjsip))).map(String::as_str)
 }
 
-fn looped(tone: Arc<[u8]>) -> Result<LoopedDecoder<Cursor<Arc<[u8]>>>, DecoderError> {
+/// Decoded up front: rodio 0.23 resamples a streamed Vorbis decoder to nothing (a 44.1 kHz ogg on a 48 kHz device
+/// played silence), while a decoded buffer resamples fine. None when the data does not decode to any sample.
+fn decode(tone: &Arc<[u8]>) -> Option<SamplesBuffer> {
     let len = tone.len() as u64;
-    Decoder::builder().with_data(Cursor::new(tone)).with_byte_len(len).with_seekable(true).build_looped()
+    let d = Decoder::builder().with_data(Cursor::new(tone.clone())).with_byte_len(len).with_seekable(true).build().ok()?;
+    let (channels, rate) = (d.channels(), d.sample_rate());
+    let samples: Vec<f32> = d.take(MAX_SECONDS * rate.get() as usize * channels.get() as usize).collect();
+    (!samples.is_empty()).then(|| SamplesBuffer::new(channels, rate, samples))
 }
 
 /// True when the data decodes to at least one sample.
@@ -239,6 +247,20 @@ mod tests {
         assert_eq!(targets(&n, Some(spk), Some(jabra), Some(Some("Absent"))), [jabra]);
         // No device at all.
         assert!(targets(&[], None, None, Some(None)).is_empty());
+    }
+
+    /// Pulls a few seconds of the ringtone through a 48 kHz stereo mixer, like a device sink, and counts audible samples.
+    fn audible_through_mixer(tone: &Arc<[u8]>) -> usize {
+        let (mixer, out) = rodio::mixer::mixer(std::num::NonZero::new(2).unwrap(), std::num::NonZero::new(48000).unwrap());
+        mixer.add(decode(tone).unwrap().repeat_infinite());
+        out.take(48000 * 2 * 3).filter(|x| x.abs() > 0.001).count()
+    }
+
+    #[test]
+    fn tones_play_through_a_48k_mixer() {
+        assert!(audible_through_mixer(&DEFAULT_TONE.into()) > 0);
+        let ogg = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/tone-44100.ogg");
+        assert!(audible_through_mixer(&std::fs::read(ogg).unwrap().into()) > 0);
     }
 
     #[test]
