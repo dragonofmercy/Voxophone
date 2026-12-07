@@ -68,6 +68,11 @@ export interface Settings {
   /** Ring output (WASAPI name, not a PJSIP device), null = Windows default. */
   ringDevice: string | null;
   ringOnHeadset: boolean;
+  /** Percent: call volumes 0-200 (100 = unchanged), ring volumes 0-100 (100 = file as is). */
+  micVolume: number;
+  speakerVolume: number;
+  ringVolume: number;
+  headsetRingVolume: number;
 }
 
 export interface Config {

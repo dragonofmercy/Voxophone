@@ -89,7 +89,10 @@ impl App {
     fn start_accounts(&self) {
         let cfg = self.cfg.lock().unwrap().clone();
         self.sync_accounts(&cfg);
-        let Settings { capture, playback, .. } = cfg.settings;
+        let Settings {
+            capture, playback, mic_volume, speaker_volume, ..
+        } = cfg.settings;
+        self.send(SipCommand::SetVolumes { mic: mic_volume, speaker: speaker_volume });
         // Selecting a device opens it: only when the user picked one, the Windows default needs nothing.
         if capture.is_some() || playback.is_some() {
             self.send(SipCommand::SetAudioDevices { capture, playback });
@@ -197,6 +200,7 @@ impl App {
     /// applied to the Run entry. A new custom ringtone is refused when it cannot be decoded.
     pub fn save_settings(&self, mut settings: Settings) -> Result<(), String> {
         let old = self.cfg.lock().unwrap().settings.clone();
+        settings.clamp_volumes();
         if settings.ringtone != old.ringtone {
             if let Some(path) = &settings.ringtone {
                 crate::ring::read_tone(path).map_err(|e| format!("Sonnerie refusée : {e}."))?;
@@ -221,6 +225,12 @@ impl App {
         if settings.ringtone != old.ringtone {
             // The previous file's error no longer applies; the next ring reports on the new one.
             self.state.lock().unwrap().ring_error = None;
+        }
+        if (settings.mic_volume, settings.speaker_volume) != (old.mic_volume, old.speaker_volume) {
+            self.send(SipCommand::SetVolumes {
+                mic: settings.mic_volume,
+                speaker: settings.speaker_volume,
+            });
         }
         if (&settings.capture, &settings.playback) != (&old.capture, &old.playback) {
             self.send(SipCommand::SetAudioDevices {
@@ -430,6 +440,26 @@ mod tests {
         app.save_account(n, Some("pw".into())).unwrap();
         let reg = app.state.lock().unwrap().accounts.iter().find(|a| a.key == "c").map(|a| a.reg.clone());
         assert_eq!(reg, Some(RegView::Registering));
+    }
+
+    #[test]
+    fn volumes_sent_at_start_and_on_change() {
+        let fake = crate::sip::fake::FakeShim::default();
+        let log = fake.calls.clone();
+        let (tx, _rx) = channel();
+        let (app, _dir) = app(Config { accounts: vec![], ..cfg() });
+        *app.engine.lock().unwrap() = Some(SipEngine::start_with(Box::new(fake), 0, tx).unwrap());
+        app.start_accounts();
+        let mut s = app.cfg.lock().unwrap().settings.clone();
+        s.ring_volume = 50;
+        app.save_settings(s.clone()).unwrap(); // ring only: nothing for the engine
+        s.mic_volume = 150;
+        s.speaker_volume = 999;
+        app.save_settings(s).unwrap();
+        assert_eq!(app.cfg.lock().unwrap().settings.speaker_volume, 200);
+        app.engine.lock().unwrap().take().unwrap().shutdown();
+        let levels: Vec<String> = log.lock().unwrap().iter().filter(|c| c.starts_with("levels")).cloned().collect();
+        assert_eq!(levels, ["levels 1 1", "levels 1.5 2"]);
     }
 
     #[test]

@@ -325,6 +325,14 @@ int vox_set_audio_devs(int capture_idx, int playback_idx)
     return pjsua_set_snd_dev(capture_idx < 0 ? PJMEDIA_AUD_DEFAULT_CAPTURE_DEV : capture_idx, playback_idx < 0 ? PJMEDIA_AUD_DEFAULT_PLAYBACK_DEV : playback_idx);
 }
 
+int vox_set_levels(float capture, float playback)
+{
+    /* rx = from the port into the bridge (sound device capture), tx = from the bridge to the port (playback).
+       Kept by the bridge across sound device changes. */
+    pj_status_t st = pjsua_conf_adjust_rx_level(0, capture);
+    return st == PJ_SUCCESS ? pjsua_conf_adjust_tx_level(0, playback) : st;
+}
+
 int vox_make_call(int acc, const char *uri, int *out_call)
 {
     pj_str_t target = pj_str((char *)uri);

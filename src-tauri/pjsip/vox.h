@@ -48,6 +48,9 @@ int vox_audio_dev_count(void);
 int vox_audio_dev_info(int idx, char *name, int len, int *in_ch, int *out_ch);
 int vox_set_audio_devs(int capture_idx, int playback_idx);
 int vox_play_waiting_beep(void);
+/* Call audio levels on the sound device slot 0 of the bridge, 1.0 = unchanged, 0 = silent, above 1 boosts (clipped):
+   capture = what the microphone sends into calls, playback = everything the bridge plays (calls and the waiting beep). */
+int vox_set_levels(float capture, float playback);
 /* Number of calls still alive (used to bound the shutdown wait). */
 int vox_call_count(void);
 /* 1 while a real sound device is open (always 0 with the null device of VOX_NULL_AUDIO=1). */

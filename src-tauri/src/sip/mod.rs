@@ -42,6 +42,11 @@ pub enum SipCommand {
         capture: Option<String>,
         playback: Option<String>,
     },
+    /// Call volumes in percent (100 = unchanged, up to `store::MAX_CALL_VOLUME`).
+    SetVolumes {
+        mic: u16,
+        speaker: u16,
+    },
     NetworkChanged,
     Shutdown,
 }

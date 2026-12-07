@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { BellRing, Headphones, Info, Mic, Music, Network, Play, Plus, Square, Power, Scale, SlidersHorizontal, Speaker, UserRound, Volume2, Wrench } from "@lucide/vue";
+import { AudioLines, BellRing, Headphones, Info, Mic, Music, Network, Play, Plus, Square, Power, Scale, SlidersHorizontal, Speaker, UserRound, Volume, Volume1, Volume2, Wrench } from "@lucide/vue";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -13,6 +13,7 @@ import NavItem from "../components/ui/NavItem.vue";
 import Select from "../components/ui/Select.vue";
 import SettingsGroup from "../components/ui/SettingsGroup.vue";
 import SettingsRow from "../components/ui/SettingsRow.vue";
+import Slider from "../components/ui/Slider.vue";
 import Switch from "../components/ui/Switch.vue";
 import { deleteAccount, listAudioDevices, listRingDevices, saveSettings, setDefaultAccount, stopRingTest, testRing } from "../lib/api";
 import logo from "../assets/logo.svg";
@@ -172,8 +173,15 @@ function remove() {
             <SettingsRow :icon="Mic" title="Microphone">
               <Select class="w-64" :model-value="settings.capture ?? ''" :options="options(true, saved.capture)" label="Microphone" @update:model-value="(v: string) => save({ capture: v || null })" />
             </SettingsRow>
+            <!-- Sliders save on release (change): accounts.json is written on each save. -->
+            <SettingsRow :icon="AudioLines" title="Volume du microphone">
+              <Slider v-model="settings.micVolume" :max="200" label="Volume du microphone" @change="save({})" />
+            </SettingsRow>
             <SettingsRow :icon="Speaker" title="Haut-parleur">
               <Select class="w-64" :model-value="settings.playback ?? ''" :options="options(false, saved.playback)" label="Haut-parleur" @update:model-value="(v: string) => save({ playback: v || null })" />
+            </SettingsRow>
+            <SettingsRow :icon="Volume2" title="Volume du haut-parleur">
+              <Slider v-model="settings.speakerVolume" :max="200" label="Volume du haut-parleur" @change="save({})" />
             </SettingsRow>
           </SettingsGroup>
 
@@ -190,8 +198,14 @@ function remove() {
             <SettingsRow :icon="BellRing" title="Sortie de la sonnerie">
               <Select class="w-64" :model-value="settings.ringDevice ?? ''" :options="choices(ringDevices, saved.ringDevice, ringDevicesLoaded)" label="Sortie de la sonnerie" @update:model-value="(v: string) => save({ ringDevice: v || null })" />
             </SettingsRow>
+            <SettingsRow :icon="Volume1" title="Volume de la sonnerie">
+              <Slider v-model="settings.ringVolume" label="Volume de la sonnerie" @change="save({})" />
+            </SettingsRow>
             <SettingsRow as="label" :icon="Headphones" title="Sonner aussi dans le casque" description="Le périphérique d'appel sonne en plus de la sortie choisie">
               <Switch :model-value="settings.ringOnHeadset" aria-label="Sonner aussi dans le casque" @update:model-value="(v: boolean) => save({ ringOnHeadset: v })" />
+            </SettingsRow>
+            <SettingsRow :icon="Volume" title="Volume dans le casque" description="Volume de la sonnerie quand le casque n'est pas la sortie de la sonnerie" :class="{ 'opacity-50': !settings.ringOnHeadset }">
+              <Slider v-model="settings.headsetRingVolume" :disabled="!settings.ringOnHeadset" label="Volume dans le casque" @change="save({})" />
             </SettingsRow>
           </SettingsGroup>
           <ErrorMessage v-if="store.app.ringError" class="selectable -mt-3 mb-5">{{ store.app.ringError }}</ErrorMessage>

@@ -27,6 +27,8 @@ pub trait Shim: Send {
     fn call_count(&self) -> usize;
     fn audio_devices(&self) -> Vec<AudioDevice>;
     fn set_audio_devs(&mut self, capture: i32, playback: i32) -> Result<(), i32>;
+    /// Call capture and playback levels, 1.0 = unchanged.
+    fn set_levels(&mut self, capture: f32, playback: f32) -> Result<(), i32>;
     fn make_call(&mut self, acc: AccId, uri: &str) -> Result<CallId, i32>;
     fn answer(&mut self, call: CallId, code: u16) -> Result<(), i32>;
     fn hangup(&mut self, call: CallId) -> Result<(), i32>;
@@ -192,6 +194,12 @@ impl Engine {
                 let (capture, playback) = (index(capture, |d| d.input), index(playback, |d| d.output));
                 if let Err(st) = self.shim.set_audio_devs(capture, playback) {
                     eprintln!("sip: set audio devices failed (status {st})");
+                }
+            }
+            SipCommand::SetVolumes { mic, speaker } => {
+                let level = |p| crate::store::volume_level(p, crate::store::MAX_CALL_VOLUME);
+                if let Err(st) = self.shim.set_levels(level(mic), level(speaker)) {
+                    eprintln!("sip: set volumes failed (status {st})");
                 }
             }
             SipCommand::NetworkChanged => {
