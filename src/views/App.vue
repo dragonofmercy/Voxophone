@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Settings, UserRound } from "@lucide/vue";
+import { Settings } from "@lucide/vue";
 import { onMounted, onUnmounted } from "vue";
 import AccountBar from "../components/AccountBar.vue";
 import BlfGrid from "../components/BlfGrid.vue";
@@ -31,7 +31,6 @@ onUnmounted(() =>
   <main class="flex h-full flex-col gap-3 overflow-y-auto p-3">
     <div class="flex items-start gap-1.5">
       <div class="min-w-0 flex-1"><AccountBar /></div>
-      <Button variant="ghost" size="icon" aria-label="Comptes" title="Comptes" @click="store.run(openWindow('accounts'))"><UserRound :size="16" aria-hidden="true" /></Button>
       <Button variant="ghost" size="icon" aria-label="Paramètres" title="Paramètres" @click="store.run(openWindow('general'))"><Settings :size="16" aria-hidden="true" /></Button>
     </div>
     <UpdateBanner v-if="store.update" :update="store.update" />

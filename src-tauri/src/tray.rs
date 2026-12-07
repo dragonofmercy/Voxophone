@@ -11,7 +11,6 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         app,
         &[
             &MenuItem::with_id(app, "open", "Ouvrir", true, None::<&str>)?,
-            &MenuItem::with_id(app, "accounts", "Comptes", true, None::<&str>)?,
             &MenuItem::with_id(app, "settings", "Paramètres", true, None::<&str>)?,
             &MenuItem::with_id(app, "quit", "Quitter", true, None::<&str>)?,
         ],
@@ -23,7 +22,6 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "open" => show_window(app),
-            "accounts" => open_window(app, "accounts"),
             "settings" => open_window(app, "general"),
             // A second click while shutting down does nothing.
             "quit" if !QUITTING.swap(true, Ordering::SeqCst) => {
