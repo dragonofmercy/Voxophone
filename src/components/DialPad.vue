@@ -31,7 +31,7 @@ function submit() {
         <Input v-model="number" :placeholder="t('dial.placeholder')" :aria-label="t('dial.label')" autocomplete="off" />
         <!-- Same layout as the in-call action row. -->
         <div class="flex gap-1.5">
-          <Button type="submit" variant="ok" size="compact" :disabled="!number.trim()"><Phone :size="16" aria-hidden="true" />{{ t("dial.call") }}</Button>
+          <Button type="submit" size="compact" :disabled="!number.trim()"><Phone :size="16" aria-hidden="true" />{{ t("dial.call") }}</Button>
           <Button variant="ghost" size="icon" class="relative" :disabled="store.app.calls.length > 0" :aria-label="voicemailLabel" :title="voicemailLabel" @click="store.run(voicemail())">
             <Mail :size="16" aria-hidden="true" />
             <Badge :count="newMessages" />
