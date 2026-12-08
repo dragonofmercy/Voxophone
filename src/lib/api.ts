@@ -20,5 +20,6 @@ export const deleteAccount = (key: string) => invoke<void>("delete_account", { k
 export const saveSettings = (settings: Settings) => invoke<void>("save_settings", { settings });
 export const listAudioDevices = () => invoke<AudioDevice[]>("list_audio_devices");
 export const testRing = () => invoke<void>("test_ring");
+export const previewVolumes = (mic: number, speaker: number, ring: number) => invoke<void>("preview_volumes", { mic, speaker, ring });
 export const stopRingTest = () => invoke<void>("stop_ring_test");
 export const openWindow = (section: "general" | "accounts") => invoke<void>("open_window", { section });

@@ -61,6 +61,12 @@ pub fn test_ring(app: State<'_, App>) {
     app.ringer.test(&app.cfg.lock().unwrap().settings);
 }
 
+/// Applies volumes (percent) live while a slider is dragged, without saving: `save_settings` on release persists them.
+#[tauri::command]
+pub fn preview_volumes(app: State<'_, App>, mic: u16, speaker: u16, ring: u16) {
+    app.preview_volumes(mic, speaker, ring);
+}
+
 #[tauri::command]
 pub fn stop_ring_test(app: State<'_, App>) {
     app.ringer.stop_test();

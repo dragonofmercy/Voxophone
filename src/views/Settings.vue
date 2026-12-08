@@ -3,7 +3,7 @@ import { AudioLines, PanelBottom, Info, Mic, Music, Network, Play, Plus, Square,
 import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
-import { onMounted, onUnmounted, ref, watchEffect } from "vue";
+import { nextTick, onMounted, onUnmounted, ref, watchEffect } from "vue";
 import AccountForm from "../components/AccountForm.vue";
 import Button from "../components/ui/Button.vue";
 import ConfirmDialog from "../components/ui/ConfirmDialog.vue";
@@ -15,7 +15,7 @@ import SettingsGroup from "../components/ui/SettingsGroup.vue";
 import SettingsRow from "../components/ui/SettingsRow.vue";
 import Slider from "../components/ui/Slider.vue";
 import Switch from "../components/ui/Switch.vue";
-import { deleteAccount, listAudioDevices, saveSettings, setDefaultAccount, stopRingTest, testRing } from "../lib/api";
+import { deleteAccount, listAudioDevices, previewVolumes, saveSettings, setDefaultAccount, stopRingTest, testRing } from "../lib/api";
 import logo from "../assets/logo.svg";
 import { t } from "../lib/i18n";
 import { store } from "../lib/state";
@@ -112,6 +112,13 @@ function pickRingtone() {
   }, store.fail);
 }
 
+// After the tick: the input listener can run before v-model updated the value.
+const preview = () =>
+  nextTick(() => {
+    const s = settings.value;
+    if (s) previewVolumes(s.micVolume, s.speakerVolume, s.ringVolume).catch(store.fail);
+  });
+
 function save(change: Partial<Settings>) {
   const next = { ...settings.value!, ...change };
   settings.value = next;
@@ -174,15 +181,15 @@ function remove() {
             <SettingsRow :icon="Mic" :title="t('settings.audio.microphone')">
               <Select class="w-64" :model-value="settings.capture ?? ''" :options="options(true, saved.capture)" :label="t('settings.audio.microphone')" @update:model-value="(v: string) => save({ capture: v || null })" />
             </SettingsRow>
-            <!-- Sliders save on release (change): accounts.json is written on each save. -->
+            <!-- Sliders are heard while dragged (preview, not saved) and save on release: accounts.json is written on each save. -->
             <SettingsRow :icon="AudioLines" :title="t('settings.audio.micVolume')">
-              <Slider v-model="settings.micVolume" :max="200" :label="t('settings.audio.micVolume')" @change="save({})" />
+              <Slider v-model="settings.micVolume" :max="200" :label="t('settings.audio.micVolume')" @input="preview" @change="save({})" />
             </SettingsRow>
             <SettingsRow :icon="Speaker" :title="t('settings.audio.speaker')">
               <Select class="w-64" :model-value="settings.playback ?? ''" :options="options(false, saved.playback)" :label="t('settings.audio.speaker')" @update:model-value="(v: string) => save({ playback: v || null })" />
             </SettingsRow>
             <SettingsRow :icon="Volume2" :title="t('settings.audio.speakerVolume')">
-              <Slider v-model="settings.speakerVolume" :max="200" :label="t('settings.audio.speakerVolume')" @change="save({})" />
+              <Slider v-model="settings.speakerVolume" :max="200" :label="t('settings.audio.speakerVolume')" @input="preview" @change="save({})" />
             </SettingsRow>
           </SettingsGroup>
 
@@ -197,7 +204,7 @@ function remove() {
               </div>
             </SettingsRow>
             <SettingsRow :icon="Volume1" :title="t('settings.audio.ringVolume')">
-              <Slider v-model="settings.ringVolume" :label="t('settings.audio.ringVolume')" @change="save({})" />
+              <Slider v-model="settings.ringVolume" :label="t('settings.audio.ringVolume')" @input="preview" @change="save({})" />
             </SettingsRow>
           </SettingsGroup>
           <ErrorMessage v-if="store.app.ringError" class="selectable -mt-3 mb-5">{{ store.app.ringError }}</ErrorMessage>

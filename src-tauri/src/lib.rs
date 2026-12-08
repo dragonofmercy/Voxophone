@@ -49,6 +49,7 @@ pub fn run() {
             commands::list_audio_devices,
             commands::test_ring,
             commands::stop_ring_test,
+            commands::preview_volumes,
             commands::dial,
             commands::answer,
             commands::hangup,

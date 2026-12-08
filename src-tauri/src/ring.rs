@@ -6,6 +6,7 @@ use rodio::buffer::SamplesBuffer;
 use rodio::cpal::traits::{DeviceTrait, HostTrait};
 use rodio::{Decoder, DeviceSinkBuilder, MixerDeviceSink, Source};
 use std::io::Cursor;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -35,16 +36,22 @@ enum Cmd {
     StopTest,
 }
 
-pub struct Ringer(Sender<Cmd>);
+pub struct Ringer {
+    tx: Sender<Cmd>,
+    /// Current gain (f32 bits), read by the playing tone every few ms so a volume drag is heard at once.
+    gain: Arc<AtomicU32>,
+}
 
 impl Ringer {
     /// `report` gets the error to show after each play (None when the chosen ringtone played).
     pub fn start(report: impl Fn(Option<String>) + Send + 'static) -> Ringer {
         let (tx, rx) = channel();
-        if let Err(e) = std::thread::Builder::new().name("ring".into()).spawn(move || run(rx, report)) {
+        let gain = Arc::new(AtomicU32::new(1.0f32.to_bits()));
+        let shared = gain.clone();
+        if let Err(e) = std::thread::Builder::new().name("ring".into()).spawn(move || run(rx, shared, report)) {
             eprintln!("ring: thread failed to start: {e}");
         }
-        Ringer(tx)
+        Ringer { tx, gain }
     }
 
     pub fn ring(&self, s: &Settings) {
@@ -64,8 +71,13 @@ impl Ringer {
         self.send(Cmd::StopTest);
     }
 
+    /// Live ring volume (percent) while dragging the slider, without saving; the next play uses the saved one.
+    pub fn set_volume(&self, percent: u16) {
+        self.gain.store(volume_level(percent, MAX_RING_VOLUME).to_bits(), Ordering::Relaxed);
+    }
+
     fn send(&self, cmd: Cmd) {
-        let _ = self.0.send(cmd);
+        let _ = self.tx.send(cmd);
     }
 }
 
@@ -77,7 +89,7 @@ fn ring(s: &Settings) -> Ring {
     }
 }
 
-fn run(rx: Receiver<Cmd>, report: impl Fn(Option<String>)) {
+fn run(rx: Receiver<Cmd>, gain: Arc<AtomicU32>, report: impl Fn(Option<String>)) {
     // Dropping the sink closes its stream: stopping is immediate.
     let mut sink: Option<MixerDeviceSink> = None;
     let mut until: Option<Instant> = None;
@@ -106,7 +118,8 @@ fn run(rx: Receiver<Cmd>, report: impl Fn(Option<String>)) {
                 drop(sink.take());
                 let (tone, error) = load_tone(ring.ringtone.as_deref());
                 report(error);
-                sink = open_sink(&ring, &tone);
+                gain.store(ring.volume.to_bits(), Ordering::Relaxed);
+                sink = open_sink(&ring, &tone, gain.clone());
                 until = limit.map(|d| Instant::now() + d);
             }
         }
@@ -121,7 +134,7 @@ fn outputs() -> (Vec<(String, rodio::Device)>, Option<String>) {
     (devices, host.default_output_device().as_ref().and_then(name))
 }
 
-fn open_sink(ring: &Ring, tone: &Arc<[u8]>) -> Option<MixerDeviceSink> {
+fn open_sink(ring: &Ring, tone: &Arc<[u8]>, gain: Arc<AtomicU32>) -> Option<MixerDeviceSink> {
     let samples = decode(tone)?;
     let (devices, default) = outputs();
     let names: Vec<String> = devices.iter().map(|(n, _)| n.clone()).collect();
@@ -129,7 +142,11 @@ fn open_sink(ring: &Ring, tone: &Arc<[u8]>) -> Option<MixerDeviceSink> {
     let device = devices.iter().find(|(n, _)| *n == name)?.1.clone();
     let mut sink = DeviceSinkBuilder::from_device(device).and_then(|b| b.open_sink_or_fallback()).map_err(|e| eprintln!("ring: cannot open {name}: {e}")).ok()?;
     sink.log_on_drop(false);
-    sink.mixer().add(samples.repeat_infinite().amplify(ring.volume));
+    let live = samples
+        .repeat_infinite()
+        .amplify(ring.volume)
+        .periodic_access(Duration::from_millis(20), move |a| a.set_factor(f32::from_bits(gain.load(Ordering::Relaxed)) as _));
+    sink.mixer().add(live);
     Some(sink)
 }
 

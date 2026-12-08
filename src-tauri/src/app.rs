@@ -198,6 +198,12 @@ impl App {
 
     /// `sip_port` applies at the next start, ring settings at the next ring. The saved `autostart` is always the one actually
     /// applied to the Run entry. A new custom ringtone is refused when it cannot be decoded.
+    /// Volumes heard at once while a slider moves; levels are clamped by the engine and `Ringer`, nothing is saved.
+    pub fn preview_volumes(&self, mic: u16, speaker: u16, ring: u16) {
+        self.send(SipCommand::SetVolumes { mic, speaker });
+        self.ringer.set_volume(ring);
+    }
+
     pub fn save_settings(&self, mut settings: Settings) -> Result<(), String> {
         let old = self.cfg.lock().unwrap().settings.clone();
         settings.clamp_volumes();
