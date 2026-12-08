@@ -103,7 +103,6 @@
     "placeholder": "Numéro",
     "label": "Numéro à appeler",
     "call": "Appeler",
-    "voicemail": "Messagerie vocale",
     "voicemailLabel": "Messagerie vocale | Messagerie vocale, {count} nouveau message | Messagerie vocale, {count} nouveaux messages"
   },
   "recents": {

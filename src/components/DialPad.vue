@@ -34,8 +34,9 @@ function submit() {
           <Input v-model="number" class="min-w-0 flex-1" :placeholder="t('dial.placeholder')" :aria-label="t('dial.label')" autocomplete="off" />
           <KeypadToggle />
         </div>
-        <Button variant="ghost" size="sm" class="relative self-start" :disabled="store.app.calls.length > 0" :aria-label="voicemailLabel" :title="voicemailLabel" @click="store.run(voicemail())">
-          <Mail :size="14" aria-hidden="true" />{{ t("dial.voicemail") }}
+        <!-- Icon-only, same size as the in-call action buttons. -->
+        <Button variant="ghost" size="icon" class="relative self-start" :disabled="store.app.calls.length > 0" :aria-label="voicemailLabel" :title="voicemailLabel" @click="store.run(voicemail())">
+          <Mail :size="16" aria-hidden="true" />
           <Badge :count="newMessages" />
         </Button>
       </div>
