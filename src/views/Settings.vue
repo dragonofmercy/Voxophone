@@ -162,9 +162,12 @@ function remove() {
       <NavItem :icon="ABOUT.icon" :label="sectionLabel(ABOUT.id)" :active="store.section === ABOUT.id" @click="store.section = ABOUT.id" />
     </nav>
 
-    <main class="min-w-0 flex-1 overflow-y-auto p-7.5">
+    <main v-if="store.form && store.section === 'accounts'" class="min-w-0 flex-1">
+      <AccountForm />
+    </main>
+    <main v-else class="min-w-0 flex-1 overflow-y-auto p-7.5">
       <h1 class="m-0 mb-5 text-[22px] font-semibold">{{ title() }}</h1>
-      <ErrorMessage v-if="store.error && !store.form" class="selectable mb-4">{{ store.error }}</ErrorMessage>
+      <ErrorMessage v-if="store.error" class="selectable mb-4">{{ store.error }}</ErrorMessage>
 
       <template v-if="settings && saved">
         <SettingsGroup v-if="store.section === 'general'" :heading="t('settings.general.startup')">
@@ -240,6 +243,5 @@ function remove() {
     </main>
   </div>
 
-  <AccountForm v-if="store.form" />
   <ConfirmDialog v-if="removing" :title="t('settings.accounts.removeTitle')" :message="t('settings.accounts.removeMessage', { name: label(removing) })" :confirm-label="t('common.remove')" @confirm="remove" @cancel="removing = null" />
 </template>

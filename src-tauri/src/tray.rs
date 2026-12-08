@@ -129,8 +129,7 @@ pub fn open_window(app: &AppHandle, section: &str) {
             let built = builder
                 .title(t("tray.settingsWindow"))
                 .inner_size(SETTINGS_SIZE.0, SETTINGS_SIZE.1)
-                .resizable(false)
-                .maximizable(false)
+                .min_inner_size(SETTINGS_SIZE.0, SETTINGS_SIZE.1)
                 .theme(Some(Theme::Dark))
                 .background_color(tauri::window::Color(0x0a, 0x16, 0x28, 0xff))
                 .build();

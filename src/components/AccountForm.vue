@@ -1,11 +1,11 @@
 <script setup lang="ts">
+import { ArrowLeft } from "@lucide/vue";
 import { ref, toRaw } from "vue";
 import { saveAccount } from "../lib/api";
 import { t } from "../lib/i18n";
 import { store } from "../lib/state";
 import BlfEditor from "./BlfEditor.vue";
 import Button from "./ui/Button.vue";
-import Dialog from "./ui/Dialog.vue";
 import ErrorMessage from "./ui/ErrorMessage.vue";
 import FieldLabel from "./ui/FieldLabel.vue";
 import Input from "./ui/Input.vue";
@@ -61,9 +61,13 @@ function submit() {
 </script>
 
 <template>
-  <Dialog @cancel="close">
-    <form class="flex flex-col gap-2.5" novalidate @submit.prevent="submit">
-      <SectionTitle>{{ isNew ? t("accountForm.titleNew") : t("accountForm.titleEdit") }}</SectionTitle>
+  <!-- Replaces the Comptes pane content: form fields scroll, the header and the action bar stay put. -->
+  <form class="flex h-full flex-col" novalidate @submit.prevent="submit" @keydown.esc="close">
+    <div class="flex items-center gap-2 px-7.5 pt-7.5 pb-5">
+      <Button variant="ghost" size="icon" class="border-transparent" :title="t('common.back')" :aria-label="t('common.back')" @click="close"><ArrowLeft :size="18" aria-hidden="true" /></Button>
+      <h1 class="m-0 text-[22px] font-semibold">{{ isNew ? t("accountForm.titleNew") : t("accountForm.titleEdit") }}</h1>
+    </div>
+    <div class="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-7.5 pb-5">
       <label>
         <FieldLabel>{{ t("accountForm.displayName") }}</FieldLabel>
         <Input v-model="a.displayName" class="w-full" autocomplete="off" />
@@ -99,11 +103,13 @@ function submit() {
         <SectionTitle>{{ t("accountForm.blf") }}</SectionTitle>
         <BlfEditor v-model:blf="a.blf" />
       </section>
-      <ErrorMessage v-if="store.error" class="selectable mt-2.5">{{ store.error }}</ErrorMessage>
-      <div class="mt-3.5 flex justify-end gap-2">
-        <Button variant="ghost" @click="close">{{ t("common.cancel") }}</Button>
+    </div>
+    <div class="flex flex-none items-center gap-2 border-t border-line px-7.5 py-3">
+      <ErrorMessage v-if="store.error" class="selectable min-w-0 flex-1">{{ store.error }}</ErrorMessage>
+      <div class="ml-auto flex gap-2">
+        <Button variant="ghost" @click="close">{{ t("common.back") }}</Button>
         <Button type="submit" variant="primary">{{ t("common.save") }}</Button>
       </div>
-    </form>
-  </Dialog>
+    </div>
+  </form>
 </template>
