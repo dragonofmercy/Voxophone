@@ -37,14 +37,12 @@ onUnmounted(() =>
     <UpdateBanner v-if="store.update" :update="store.update" />
     <ErrorMessage v-if="store.error" class="selectable">{{ store.error }}</ErrorMessage>
 
-    <template v-if="store.call">
-      <p v-if="store.held" class="selectable m-0 text-sm text-muted">{{ t("main.held", { name: who(store.held) }) }}</p>
-      <CallPanel :key="store.call.call" :call="store.call" />
-      <!-- The panel transfers the first call, also while the call panel controls the consult call. -->
-      <TransferDialog v-if="store.transfer" :call="store.app.calls[0]" />
-    </template>
+    <CallPanel v-if="store.call" :key="store.call.call" :call="store.call" />
     <DialPad v-else-if="store.app.accounts.length" />
+    <p v-if="store.held" class="selectable m-0 text-sm text-muted">{{ t("main.held", { name: who(store.held) }) }}</p>
     <p v-if="store.app.waiting" class="m-0 text-sm text-warn">{{ t("main.waiting", { name: who(store.app.waiting) }) }}</p>
+    <!-- The panel transfers the first call, also while the call panel controls the consult call. -->
+    <TransferDialog v-if="store.call && store.transfer" :call="store.app.calls[0]" />
 
     <BlfGrid v-if="store.app.blf.length" />
     <Recents />

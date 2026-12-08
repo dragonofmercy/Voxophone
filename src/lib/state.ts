@@ -9,6 +9,14 @@ import type { Account, AppState, Config, HistoryEntry } from "./types";
 /** Label of a call or history entry: name, else number, never a host. */
 export const who = (c: { name: string; remote: string }) => c.name || c.remote || t("common.unknown");
 
+/** `s` seconds as mm:ss, h:mm:ss from an hour. */
+export function duration(s: number) {
+  s = Math.max(0, Math.floor(s));
+  const p = (n: number) => String(n).padStart(2, "0");
+  const h = Math.floor(s / 3600);
+  return (h ? `${h}:` : "") + `${p(Math.floor(s / 60) % 60)}:${p(s % 60)}`;
+}
+
 /** Window label: "main" or "settings" (tray.rs open_window). Each window has its own store. */
 export const view = getCurrentWindow().label;
 
@@ -24,6 +32,8 @@ class Store {
   loaded = false;
   /** Settings window section, from the URL hash then from `section` events (tray.rs open_window). */
   section = location.hash.slice(1) || "general";
+  /** Keypad shown in the call strip: a UI preference kept across calls and restarts. */
+  keypad = localStorage.getItem("keypad") !== "hidden";
   /** Account being edited (blank key = new account) in AccountForm. */
   form: Account | null = null;
 
@@ -92,6 +102,11 @@ class Store {
   editAccount(a?: Account) {
     this.error = null;
     this.form = a ? { ...a, blf: [...a.blf] } : { key: "", displayName: "", extension: "", authUser: null, server: "198.51.100.250", pickupPrefix: "**", blf: [], isDefault: false };
+  }
+
+  toggleKeypad() {
+    this.keypad = !this.keypad;
+    localStorage.setItem("keypad", this.keypad ? "shown" : "hidden");
   }
 
   /** Signed update found on GitHub at startup, shown as a banner until "Plus tard". */

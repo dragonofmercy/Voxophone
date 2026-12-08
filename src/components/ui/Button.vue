@@ -28,8 +28,8 @@ const SIZES = {
   compact: "h-8.5 px-3 text-base",
   /** Transfer buttons, BLF add button. */
   tight: "h-8.5 px-2 text-base",
-  /** Keypad digits. */
-  key: "h-8.5 px-3.5 text-md",
+  /** Compact keypad digits of the call strip (30x24 with the border). */
+  key: "h-5.5 w-7 px-0 text-sm",
 };
 </script>
 

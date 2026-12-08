@@ -1,18 +1,20 @@
 <script setup lang="ts">
+import { ArrowRightLeft, MicOff, Pause, Phone, PhoneOff } from "@lucide/vue";
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { answer, dtmf, hangup, hold, mute } from "../lib/api";
 import { t } from "../lib/i18n";
-import { store, who } from "../lib/state";
+import { duration, store, who } from "../lib/state";
 import type { CallView } from "../lib/types";
 import Keypad from "./Keypad.vue";
+import KeypadToggle from "./KeypadToggle.vue";
 import Button from "./ui/Button.vue";
 import Card from "./ui/Card.vue";
 import ErrorMessage from "./ui/ErrorMessage.vue";
+import RoundButton from "./ui/RoundButton.vue";
 
 const { call } = defineProps<{ call: CallView }>();
 
 const now = ref(Date.now());
-const pad = ref(false);
 
 let timer: ReturnType<typeof setInterval>;
 onMounted(() => (timer = setInterval(() => (now.value = Date.now()), 1000)));
@@ -22,45 +24,56 @@ const ringingIn = computed(() => store.ringing?.call === call.call);
 const up = computed(() => call.phase === "confirmed");
 // The receiving account only matters when there are several.
 const account = computed(() => (store.app.accounts.length > 1 ? store.app.accounts.find((a) => a.key === call.key)?.label : undefined));
-
-function duration(ms: number) {
-  const s = Math.max(0, Math.floor(ms / 1000));
-  const p = (n: number) => String(n).padStart(2, "0");
-  const h = Math.floor(s / 3600);
-  return (h ? `${h}:` : "") + `${p(Math.floor(s / 60) % 60)}:${p(s % 60)}`;
-}
+const time = computed(() => (call.sinceMs === null ? "" : duration((now.value - call.sinceMs) / 1000)));
 
 const status = computed(() => {
   if (ringingIn.value) return t("call.incoming");
   if (call.phase === "calling") return t("call.calling");
   if (call.phase === "ringing" || call.phase === "early") return t("call.ringing");
   if (call.phase === "connecting") return t("call.connecting");
-  const time = call.sinceMs === null ? "" : duration(now.value - call.sinceMs);
-  return call.held ? t("call.held", { time }) : time;
+  return call.held ? t("call.held") : t("call.connected");
 });
+const dot = computed(() => (!up.value ? "bg-grey" : call.held ? "bg-warn" : "bg-ok"));
 </script>
 
 <template>
   <Card as="section" :aria-label="t('call.panel')">
-    <div class="selectable truncate text-lg font-semibold">{{ who(call) }}</div>
-    <div v-if="call.name && call.remote && call.name !== call.remote" class="selectable mt-0.5 min-h-3.75 text-sm text-muted">{{ call.remote }}</div>
-    <div class="mt-0.5 min-h-3.75 text-sm text-muted">{{ status }}{{ account ? ` - ${account}` : "" }}</div>
+    <div class="flex items-center gap-3.5">
+      <RoundButton v-if="ringingIn" variant="ok" :aria-label="t('call.answer')" :title="t('call.answer')" @click="store.run(answer(call.call))"><Phone :size="24" aria-hidden="true" /></RoundButton>
+      <RoundButton v-else variant="danger" :aria-label="t('call.hangup')" :title="t('call.hangup')" @click="store.run(hangup(call.call))"><PhoneOff :size="24" aria-hidden="true" /></RoundButton>
 
-    <div v-if="ringingIn" class="mt-3 grid grid-cols-2 gap-1.5">
-      <Button variant="ok" class="justify-center" @click="store.run(answer(call.call))">{{ t("call.answer") }}</Button>
-      <Button variant="danger" class="justify-center" @click="store.run(hangup(call.call))">{{ t("call.decline") }}</Button>
-    </div>
-    <template v-else>
-      <div class="mt-3 grid grid-cols-2 gap-1.5">
-        <!-- Hold and mute reflect the backend state only, never toggled locally. -->
-        <Button :variant="call.held ? 'on' : 'ghost'" class="justify-center" :aria-pressed="call.held" :disabled="!up" @click="store.run(hold(call.call, !call.held))">{{ t("call.hold") }}</Button>
-        <Button :variant="call.muted ? 'on' : 'ghost'" class="justify-center" :aria-pressed="call.muted" :disabled="!up" @click="store.run(mute(call.call, !call.muted))">{{ t("call.mute") }}</Button>
-        <Button :variant="pad ? 'on' : 'ghost'" class="justify-center" :aria-pressed="pad" :disabled="!up" @click="pad = !pad">{{ t("common.keypad") }}</Button>
-        <Button :variant="store.transfer ? 'on' : 'ghost'" class="justify-center" :aria-pressed="!!store.transfer" :disabled="!up" @click="store.transfer || store.transferTo('')">{{ t("call.transfer") }}</Button>
+      <div class="flex min-w-0 flex-1 flex-col gap-1.5">
+        <div class="flex items-baseline gap-2">
+          <span class="selectable min-w-0 truncate text-lg font-semibold">{{ who(call) }}</span>
+          <span v-if="call.name && call.remote && call.name !== call.remote" class="selectable text-muted">{{ call.remote }}</span>
+          <span v-if="time" class="ml-auto font-medium tabular-nums">{{ time }}</span>
+        </div>
+        <div class="flex items-center gap-1.5 text-sm text-muted">
+          <span class="size-1.5 flex-none rounded-full" :class="dot" aria-hidden="true"></span>
+          <span>{{ status }}</span>
+          <span v-if="account" class="text-dim">- {{ t("call.via", { account }) }}</span>
+        </div>
+        <div class="mt-0.5 flex gap-1.5">
+          <Button v-if="ringingIn" variant="danger" size="icon" :aria-label="t('call.decline')" :title="t('call.decline')" @click="store.run(hangup(call.call))"><PhoneOff :size="16" aria-hidden="true" /></Button>
+          <template v-else>
+            <!-- Hold and mute reflect the backend state only, never toggled locally. -->
+            <Button :variant="call.held ? 'on' : 'ghost'" size="icon" :aria-pressed="call.held" :aria-label="t('call.hold')" :title="t('call.hold')" :disabled="!up" @click="store.run(hold(call.call, !call.held))"
+              ><Pause :size="16" aria-hidden="true"
+            /></Button>
+            <Button :variant="call.muted ? 'on' : 'ghost'" size="icon" :aria-pressed="call.muted" :aria-label="t('call.mute')" :title="t('call.mute')" :disabled="!up" @click="store.run(mute(call.call, !call.muted))"
+              ><MicOff :size="16" aria-hidden="true"
+            /></Button>
+            <Button :variant="store.transfer ? 'on' : 'ghost'" size="icon" :aria-pressed="!!store.transfer" :aria-label="t('call.transfer')" :title="t('call.transfer')" :disabled="!up" @click="store.transfer || store.transferTo('')"
+              ><ArrowRightLeft :size="16" aria-hidden="true"
+            /></Button>
+            <span class="mx-0.5 my-1 w-px self-stretch bg-line2" aria-hidden="true"></span>
+            <KeypadToggle :disabled="!up" />
+          </template>
+        </div>
       </div>
-      <Keypad v-if="pad && up" @key="(k) => store.run(dtmf(call.call, k))" />
-      <Button variant="danger" class="mt-2 w-full justify-center" @click="store.run(hangup(call.call))">{{ t("call.hangup") }}</Button>
-    </template>
+
+      <Keypad v-if="store.keypad && up" class="border-l border-line pl-3.5" @key="(k) => store.run(dtmf(call.call, k))" />
+    </div>
 
     <ErrorMessage v-if="call.error" class="selectable mt-2">{{ call.error }}</ErrorMessage>
   </Card>

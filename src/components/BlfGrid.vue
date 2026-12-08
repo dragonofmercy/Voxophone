@@ -27,7 +27,7 @@ function act(b: BlfView) {
 <template>
   <section>
     <SectionTitle>{{ t("blf.title") }}</SectionTitle>
-    <div class="grid grid-cols-2 gap-1.5">
+    <div class="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-1.5">
       <button
         v-for="(b, i) in store.app.blf"
         :key="i"

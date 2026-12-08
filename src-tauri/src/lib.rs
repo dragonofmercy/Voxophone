@@ -29,8 +29,13 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        // Fixed-size windows: only the main window position is remembered (tray.rs places the settings window over it).
-        .plugin(tauri_plugin_window_state::Builder::new().with_state_flags(tauri_plugin_window_state::StateFlags::POSITION).with_denylist(&["settings"]).build())
+        // The main window remembers its position, size and maximized state; the settings window is placed beside it by tray.rs.
+        .plugin(
+            tauri_plugin_window_state::Builder::new()
+                .with_state_flags(tauri_plugin_window_state::StateFlags::POSITION | tauri_plugin_window_state::StateFlags::SIZE | tauri_plugin_window_state::StateFlags::MAXIMIZED)
+                .with_denylist(&["settings"])
+                .build(),
+        )
         .setup(move |app| {
             tray::create(app.handle())?;
             app::start(app.handle())?;

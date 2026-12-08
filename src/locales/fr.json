@@ -14,7 +14,9 @@
   },
   "main": {
     "held": "{name} - en attente",
-    "waiting": "Appel en attente : {name}"
+    "waiting": "Appel en attente : {name}",
+    "showKeypad": "Afficher le clavier",
+    "hideKeypad": "Masquer le clavier"
   },
   "accounts": {
     "picker": "Compte par défaut",
@@ -78,7 +80,9 @@
     "calling": "Appel...",
     "ringing": "Sonnerie...",
     "connecting": "Connexion...",
-    "held": "{time} - En attente",
+    "connected": "En communication",
+    "held": "En attente",
+    "via": "via {account}",
     "answer": "Décrocher",
     "decline": "Refuser",
     "hold": "Attente",
@@ -99,7 +103,13 @@
     "call": "Appeler"
   },
   "recents": {
-    "title": "Récents",
+    "title": "Journal",
+    "direction": "Sens",
+    "date": "Date",
+    "name": "Nom",
+    "number": "Numéro",
+    "account": "Compte",
+    "duration": "Durée",
     "outgoing": "Appel sortant",
     "incoming": "Appel entrant",
     "missed": "Appel manqué",
