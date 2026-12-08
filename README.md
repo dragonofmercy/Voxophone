@@ -102,3 +102,5 @@ Cette application est développée avec l'aide de [Claude Code](https://claude.c
 Voxophone est distribué sous licence GNU General Public License version 3 uniquement (GPL-3.0-only). Le texte complet est dans `LICENSE`.
 
 Voxophone utilise [PJSIP](https://www.pjsip.org) (pjproject 2.18), de Teluu, pour toute la partie SIP et audio. PJSIP est sous double licence, GNU GPL version 2 ou ultérieure, ou licence commerciale de Teluu. Voxophone l'utilise sous la GPL : les bibliothèques PJSIP sont compilées depuis les sources officielles et liées statiquement dans l'exécutable, qui est donc lui-même couvert par la GPL v3. Le code source de PJSIP est disponible sur [github.com/pjsip/pjproject](https://github.com/pjsip/pjproject).
+
+La sonnerie par défaut est "Téléphone fixe sonnerie" (ID 0063) de [La Sonothèque](https://lasonotheque.org), son libre de droits.
