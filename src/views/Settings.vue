@@ -165,7 +165,7 @@ function remove() {
     <main v-if="store.form && store.section === 'accounts'" class="min-w-0 flex-1">
       <AccountForm />
     </main>
-    <main v-else class="min-w-0 flex-1 overflow-y-auto p-7.5">
+    <main v-else class="min-w-0 flex-1 overflow-y-auto p-4">
       <h1 class="m-0 mb-5 text-[22px] font-semibold">{{ title() }}</h1>
       <ErrorMessage v-if="store.error" class="selectable mb-4">{{ store.error }}</ErrorMessage>
 
