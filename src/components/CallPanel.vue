@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ArrowRightLeft, MicOff, Pause, Phone, PhoneOff } from "@lucide/vue";
 import { computed, onMounted, onUnmounted, ref } from "vue";
-import { answer, dtmf, hangup, hold, mute } from "../lib/api";
+import { answer, dtmf, hangup, hold, keyTone, mute } from "../lib/api";
 import { t } from "../lib/i18n";
 import { duration, store, who } from "../lib/state";
 import type { CallView } from "../lib/types";
@@ -10,7 +10,6 @@ import KeypadToggle from "./KeypadToggle.vue";
 import Button from "./ui/Button.vue";
 import Card from "./ui/Card.vue";
 import ErrorMessage from "./ui/ErrorMessage.vue";
-import RoundButton from "./ui/RoundButton.vue";
 
 const { call } = defineProps<{ call: CallView }>();
 
@@ -40,9 +39,6 @@ const dot = computed(() => (!up.value ? "bg-grey" : call.held ? "bg-warn" : "bg-
   <Card as="section" :aria-label="t('call.panel')">
     <!-- Same fixed height as DialPad: the strip does not move between call states or with the keypad hidden. -->
     <div class="flex h-25 items-center gap-3.5">
-      <RoundButton v-if="ringingIn" variant="ok" :aria-label="t('call.answer')" :title="t('call.answer')" @click="store.run(answer(call.call))"><Phone :size="24" aria-hidden="true" /></RoundButton>
-      <RoundButton v-else variant="danger" :aria-label="t('call.hangup')" :title="t('call.hangup')" @click="store.run(hangup(call.call))"><PhoneOff :size="24" aria-hidden="true" /></RoundButton>
-
       <div class="flex min-w-0 flex-1 flex-col gap-1.5">
         <div class="flex items-baseline gap-2">
           <span class="selectable min-w-0 truncate text-lg font-semibold">{{ who(call) }}</span>
@@ -55,8 +51,13 @@ const dot = computed(() => (!up.value ? "bg-grey" : call.held ? "bg-warn" : "bg-
           <span v-if="account" class="text-dim">- {{ t("call.via", { account }) }}</span>
         </div>
         <div class="mt-0.5 flex gap-1.5">
-          <Button v-if="ringingIn" variant="danger" size="icon" :aria-label="t('call.decline')" :title="t('call.decline')" @click="store.run(hangup(call.call))"><PhoneOff :size="16" aria-hidden="true" /></Button>
+          <!-- Text buttons: an icon-only answer and decline pair was too easy to mix up. -->
+          <template v-if="ringingIn">
+            <Button variant="ok" size="compact" @click="store.run(answer(call.call))"><Phone :size="16" aria-hidden="true" />{{ t("call.answer") }}</Button>
+            <Button variant="danger" size="compact" @click="store.run(hangup(call.call))"><PhoneOff :size="16" aria-hidden="true" />{{ t("call.decline") }}</Button>
+          </template>
           <template v-else>
+            <Button variant="danger" size="compact" @click="store.run(hangup(call.call))"><PhoneOff :size="16" aria-hidden="true" />{{ t("call.hangup") }}</Button>
             <!-- Hold and mute reflect the backend state only, never toggled locally. -->
             <Button :variant="call.held ? 'on' : 'ghost'" size="icon" :aria-pressed="call.held" :aria-label="t('call.hold')" :title="t('call.hold')" :disabled="!up" @click="store.run(hold(call.call, !call.held))"
               ><Pause :size="16" aria-hidden="true"
@@ -73,7 +74,7 @@ const dot = computed(() => (!up.value ? "bg-grey" : call.held ? "bg-warn" : "bg-
         </div>
       </div>
 
-      <Keypad v-if="store.keypad && up" class="border-l border-line pl-3.5" @key="(k) => store.run(dtmf(call.call, k))" />
+      <Keypad v-if="store.keypad && up" class="border-l border-line pl-3.5" @key="(k) => (store.run(dtmf(call.call, k)), store.run(keyTone(k)))" />
     </div>
 
     <ErrorMessage v-if="call.error" class="selectable mt-2">{{ call.error }}</ErrorMessage>

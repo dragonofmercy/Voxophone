@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Mail, Phone } from "@lucide/vue";
 import { computed, ref } from "vue";
-import { dial, voicemail } from "../lib/api";
+import { dial, keyTone, voicemail } from "../lib/api";
 import { t } from "../lib/i18n";
 import { store } from "../lib/state";
 import Keypad from "./Keypad.vue";
@@ -10,7 +10,6 @@ import Badge from "./ui/Badge.vue";
 import Button from "./ui/Button.vue";
 import Card from "./ui/Card.vue";
 import Input from "./ui/Input.vue";
-import RoundButton from "./ui/RoundButton.vue";
 
 const number = ref("");
 const newMessages = computed(() => store.app.accounts.find((a) => a.isDefault)?.voicemailNew ?? 0);
@@ -28,19 +27,20 @@ function submit() {
   <Card>
     <!-- h-25 = the keypad's height (4 keys of 22px + gaps): the strip keeps one height whatever is shown (CallPanel too). -->
     <form class="flex h-25 items-center gap-3.5" @submit.prevent="submit">
-      <RoundButton type="submit" variant="ok" :disabled="!number.trim()" :aria-label="t('dial.call')" :title="t('dial.call')"><Phone :size="24" aria-hidden="true" /></RoundButton>
       <div class="flex min-w-0 flex-1 flex-col gap-1.5">
+        <Input v-model="number" :placeholder="t('dial.placeholder')" :aria-label="t('dial.label')" autocomplete="off" />
+        <!-- Same layout as the in-call action row. -->
         <div class="flex gap-1.5">
-          <Input v-model="number" class="min-w-0 flex-1" :placeholder="t('dial.placeholder')" :aria-label="t('dial.label')" autocomplete="off" />
+          <Button type="submit" variant="ok" size="compact" :disabled="!number.trim()"><Phone :size="16" aria-hidden="true" />{{ t("dial.call") }}</Button>
+          <Button variant="ghost" size="icon" class="relative" :disabled="store.app.calls.length > 0" :aria-label="voicemailLabel" :title="voicemailLabel" @click="store.run(voicemail())">
+            <Mail :size="16" aria-hidden="true" />
+            <Badge :count="newMessages" />
+          </Button>
+          <span class="mx-0.5 my-1 w-px self-stretch bg-line2" aria-hidden="true"></span>
           <KeypadToggle />
         </div>
-        <!-- Icon-only, same size as the in-call action buttons. -->
-        <Button variant="ghost" size="icon" class="relative self-start" :disabled="store.app.calls.length > 0" :aria-label="voicemailLabel" :title="voicemailLabel" @click="store.run(voicemail())">
-          <Mail :size="16" aria-hidden="true" />
-          <Badge :count="newMessages" />
-        </Button>
       </div>
-      <Keypad v-if="store.keypad" class="border-l border-line pl-3.5" @key="(k) => (number += k)" />
+      <Keypad v-if="store.keypad" class="border-l border-line pl-3.5" @key="(k) => ((number += k), store.run(keyTone(k)))" />
     </form>
   </Card>
 </template>

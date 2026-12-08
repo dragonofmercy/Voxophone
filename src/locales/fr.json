@@ -85,8 +85,8 @@
     "connected": "En communication",
     "held": "En attente",
     "via": "via {account}",
-    "answer": "Décrocher",
-    "decline": "Refuser",
+    "answer": "Répondre",
+    "decline": "Rejeter",
     "hold": "Attente",
     "mute": "Muet",
     "transfer": "Transférer",
@@ -102,7 +102,7 @@
   "dial": {
     "placeholder": "Numéro",
     "label": "Numéro à appeler",
-    "call": "Appeler",
+    "call": "Composer",
     "voicemailLabel": "Messagerie vocale | Messagerie vocale, {count} nouveau message | Messagerie vocale, {count} nouveaux messages"
   },
   "recents": {
