@@ -54,7 +54,7 @@ const dot = computed(() => (!up.value ? "bg-grey" : call.held ? "bg-warn" : "bg-
         <div class="flex gap-1.5">
           <!-- Text buttons: an icon-only answer and decline pair was too easy to mix up. -->
           <template v-if="ringingIn">
-            <Button variant="ok" size="compact" @click="store.run(answer(call.call))"><Phone :size="16" aria-hidden="true" />{{ t("call.answer") }}</Button>
+            <Button size="compact" @click="store.run(answer(call.call))"><Phone :size="16" aria-hidden="true" />{{ t("call.answer") }}</Button>
             <Button variant="danger" size="compact" @click="store.run(hangup(call.call))"><PhoneOff :size="16" aria-hidden="true" />{{ t("call.decline") }}</Button>
           </template>
           <template v-else>
