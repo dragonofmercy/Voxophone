@@ -39,7 +39,8 @@ const dot = computed(() => (!up.value ? "bg-grey" : call.held ? "bg-warn" : "bg-
   <Card as="section" :aria-label="t('call.panel')">
     <!-- Same fixed height as DialPad: the strip does not move between call states or with the keypad hidden. -->
     <div class="flex h-25 items-center gap-3.5">
-      <div class="flex min-w-0 flex-1 flex-col gap-1.5">
+      <!-- Full height, action row at the bottom: the buttons sit at the same place as DialPad's in every state. -->
+      <div class="flex min-w-0 flex-1 flex-col justify-between gap-1.5 self-stretch">
         <div class="flex items-baseline gap-2">
           <span class="selectable min-w-0 truncate text-lg font-semibold">{{ who(call) }}</span>
           <span v-if="call.name && call.remote && call.name !== call.remote" class="selectable text-muted">{{ call.remote }}</span>
@@ -50,7 +51,7 @@ const dot = computed(() => (!up.value ? "bg-grey" : call.held ? "bg-warn" : "bg-
           <span>{{ status }}</span>
           <span v-if="account" class="text-dim">- {{ t("call.via", { account }) }}</span>
         </div>
-        <div class="mt-0.5 flex gap-1.5">
+        <div class="flex gap-1.5">
           <!-- Text buttons: an icon-only answer and decline pair was too easy to mix up. -->
           <template v-if="ringingIn">
             <Button variant="ok" size="compact" @click="store.run(answer(call.call))"><Phone :size="16" aria-hidden="true" />{{ t("call.answer") }}</Button>

@@ -27,7 +27,8 @@ function submit() {
   <Card>
     <!-- h-25 = the keypad's height (4 keys of 22px + gaps): the strip keeps one height whatever is shown (CallPanel too). -->
     <form class="flex h-25 items-center gap-3.5" @submit.prevent="submit">
-      <div class="flex min-w-0 flex-1 flex-col gap-1.5">
+      <!-- Full height, action row at the bottom, like CallPanel. -->
+      <div class="flex min-w-0 flex-1 flex-col justify-between gap-1.5 self-stretch">
         <Input v-model="number" :placeholder="t('dial.placeholder')" :aria-label="t('dial.label')" autocomplete="off" />
         <!-- Same layout as the in-call action row. -->
         <div class="flex gap-1.5">
