@@ -64,6 +64,7 @@ pub fn run() {
             commands::hold,
             commands::mute,
             commands::dtmf,
+            commands::key_tone,
             commands::blind_transfer,
             commands::complete_attended,
             commands::pickup,

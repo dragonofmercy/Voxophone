@@ -27,6 +27,8 @@ pub enum SipCommand {
     Hold(CallId, bool),
     Mute(CallId, bool),
     Dtmf(CallId, String),
+    /// Local keypad feedback tone ('0'-'9', '*', '#'; anything else is ignored), never sent to the remote.
+    KeyTone(char),
     BlindTransfer(CallId, String),
     CompleteAttended {
         held: CallId,

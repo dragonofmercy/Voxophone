@@ -139,6 +139,10 @@ impl Shim for FakeShim {
         self.log("beep");
         Ok(())
     }
+    fn play_key_tone(&mut self, digit: char) -> Result<(), i32> {
+        self.log(format!("key_tone {digit}"));
+        Ok(())
+    }
     fn xfer(&mut self, call: CallId, uri: &str) -> Result<(), i32> {
         self.log(format!("xfer {call} {uri}"));
         Ok(())

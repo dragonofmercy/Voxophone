@@ -11,6 +11,8 @@ static vox_event_cb g_cb;
 static pj_pool_t *g_pool;
 static pjmedia_port *g_beep_port;
 static pjsua_conf_port_id g_beep_slot = PJSUA_INVALID_ID;
+static pjmedia_port *g_key_port;
+static pjsua_conf_port_id g_key_slot = PJSUA_INVALID_ID;
 /* Per call: capture stays disconnected from the call, including across the re-INVITEs of hold/resume. */
 static int g_muted[PJSUA_MAX_CALLS];
 
@@ -153,17 +155,25 @@ static pj_status_t create_tonegen(const char *label, unsigned clock_rate, unsign
     return pjsua_conf_add_port(g_pool, *port, slot);
 }
 
-/* Waiting beep tone generator, connected to the playback slot on demand (the ringtone plays in Rust, ring.rs). */
+/* Waiting beep and keypad tone generators, connected to the playback slot on demand (the ringtone plays in Rust, ring.rs). */
 static pj_status_t create_tones(unsigned clock_rate, unsigned ptime)
 {
+    pj_status_t st;
     g_pool = pjsua_pool_create("vox", 1000, 1000);
     if (!g_pool)
         return PJ_ENOMEM;
-    return create_tonegen("beep", clock_rate, ptime, 0, &g_beep_port, &g_beep_slot);
+    st = create_tonegen("beep", clock_rate, ptime, 0, &g_beep_port, &g_beep_slot);
+    return st == PJ_SUCCESS ? create_tonegen("keys", clock_rate, ptime, 0, &g_key_port, &g_key_slot) : st;
 }
 
 static void release_tones(void)
 {
+    if (g_key_slot != PJSUA_INVALID_ID)
+        pjsua_conf_remove_port(g_key_slot);
+    if (g_key_port)
+        pjmedia_port_destroy(g_key_port);
+    g_key_slot = PJSUA_INVALID_ID;
+    g_key_port = NULL;
     if (g_beep_slot != PJSUA_INVALID_ID)
         pjsua_conf_remove_port(g_beep_slot);
     if (g_beep_port)
@@ -415,6 +425,40 @@ int vox_play_waiting_beep(void)
     st = pjmedia_tonegen_play(g_beep_port, 2, tones, 0);
     if (st == PJ_SUCCESS)
         st = pjsua_conf_connect(g_beep_slot, 0);
+    return st;
+}
+
+#define VOX_KEY_TONE_MSEC 120
+
+/* Disconnects the keypad tone once it is over, so the idle sound device can close. Still busy (a newer key, or a sound
+   device slow to open): checks again later. */
+static void key_tone_done(void *data)
+{
+    PJ_UNUSED_ARG(data);
+    if (g_key_slot == PJSUA_INVALID_ID)
+        return;
+    if (pjmedia_tonegen_is_busy(g_key_port))
+        pjsua_schedule_timer2(&key_tone_done, NULL, VOX_KEY_TONE_MSEC);
+    else
+        pjsua_conf_disconnect(g_key_slot, 0);
+}
+
+int vox_play_key_tone(char digit)
+{
+    pjmedia_tone_digit d;
+    pj_status_t st;
+    if (g_key_slot == PJSUA_INVALID_ID)
+        return PJ_EINVALIDOP;
+    pj_bzero(&d, sizeof(d));
+    d.digit = digit;
+    d.on_msec = VOX_KEY_TONE_MSEC;
+    pjmedia_tonegen_stop(g_key_port);
+    /* Default digit map = DTMF; an unknown digit fails with PJMEDIA_RTP_EINDTMF. */
+    st = pjmedia_tonegen_play_digits(g_key_port, 1, &d, 0);
+    if (st == PJ_SUCCESS)
+        st = pjsua_conf_connect(g_key_slot, 0);
+    if (st == PJ_SUCCESS)
+        st = pjsua_schedule_timer2(&key_tone_done, NULL, VOX_KEY_TONE_MSEC + 200);
     return st;
 }
 

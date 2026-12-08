@@ -107,6 +107,11 @@ pub fn dtmf(app: State<'_, App>, call: CallId, digits: String) {
 }
 
 #[tauri::command]
+pub fn key_tone(app: State<'_, App>, digit: char) {
+    app.send(SipCommand::KeyTone(digit));
+}
+
+#[tauri::command]
 pub fn blind_transfer(app: State<'_, App>, handle: AppHandle, call: CallId, target: String) {
     app.state.lock().unwrap().clear_error(call);
     app.emit_state(&handle);

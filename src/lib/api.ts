@@ -14,6 +14,8 @@ export const hangup = (call: number) => invoke<void>("hangup", { call });
 export const hold = (call: number, on: boolean) => invoke<void>("hold", { call, on });
 export const mute = (call: number, on: boolean) => invoke<void>("mute", { call, on });
 export const dtmf = (call: number, digits: string) => invoke<void>("dtmf", { call, digits });
+/** Local DTMF feedback tone of a keypad key, in the call device. */
+export const keyTone = (digit: string) => invoke<void>("key_tone", { digit });
 export const blindTransfer = (call: number, target: string) => invoke<void>("blind_transfer", { call, target });
 export const completeAttended = (held: number, consult: number) => invoke<void>("complete_attended", { held, consult });
 export const saveAccount = (account: Account, password: string | null) => invoke<void>("save_account", { account, password });

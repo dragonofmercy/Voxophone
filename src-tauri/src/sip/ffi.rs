@@ -42,6 +42,7 @@ extern "C" {
     fn vox_mute(call: c_int, on: c_int) -> c_int;
     fn vox_dtmf(call: c_int, digits: *const c_char) -> c_int;
     fn vox_play_waiting_beep() -> c_int;
+    fn vox_play_key_tone(digit: c_char) -> c_int;
     fn vox_set_levels(capture: f32, playback: f32) -> c_int;
     fn vox_xfer(call: c_int, uri: *const c_char) -> c_int;
     fn vox_xfer_replaces(call: c_int, dest_call: c_int) -> c_int;
@@ -222,6 +223,13 @@ impl Shim for PjShim {
     fn play_waiting_beep(&mut self) -> Result<(), i32> {
         // SAFETY: no arguments.
         status(unsafe { vox_play_waiting_beep() })
+    }
+
+    fn play_key_tone(&mut self, digit: char) -> Result<(), i32> {
+        // The engine only passes ASCII keypad keys.
+        let digit = u8::try_from(digit).map_err(|_| 0)?;
+        // SAFETY: plain integer argument.
+        status(unsafe { vox_play_key_tone(digit as c_char) })
     }
 
     fn xfer(&mut self, call: CallId, uri: &str) -> Result<(), i32> {

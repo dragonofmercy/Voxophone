@@ -49,6 +49,8 @@ int vox_audio_dev_count(void);
 int vox_audio_dev_info(int idx, char *name, int len, int *in_ch, int *out_ch);
 int vox_set_audio_devs(int capture_idx, int playback_idx);
 int vox_play_waiting_beep(void);
+/* Short local DTMF tone of a keypad key ('0'-'9', '*', '#') in the playback device; nothing is sent to the remote. */
+int vox_play_key_tone(char digit);
 /* Call audio levels on the sound device slot 0 of the bridge, 1.0 = unchanged, 0 = silent, above 1 boosts (clipped):
    capture = what the microphone sends into calls, playback = everything the bridge plays (calls and the waiting beep). */
 int vox_set_levels(float capture, float playback);

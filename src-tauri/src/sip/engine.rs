@@ -37,6 +37,8 @@ pub trait Shim: Send {
     fn mute(&mut self, call: CallId, on: bool) -> Result<(), i32>;
     fn dtmf(&mut self, call: CallId, digits: &str) -> Result<(), i32>;
     fn play_waiting_beep(&mut self) -> Result<(), i32>;
+    /// Short local DTMF tone of a keypad key in the playback device.
+    fn play_key_tone(&mut self, digit: char) -> Result<(), i32>;
     /// Blind transfer: REFER `call` to `uri`.
     fn xfer(&mut self, call: CallId, uri: &str) -> Result<(), i32>;
     /// Attended transfer: REFER `call` to the remote party of `dest`, replacing `dest`.
@@ -259,6 +261,8 @@ impl Engine {
                 let _ = self.events.send(event);
             }
             SipCommand::Dtmf(call, digits) => log_err("dtmf", self.shim.dtmf(call, &digits)),
+            SipCommand::KeyTone(digit) if matches!(digit, '0'..='9' | '*' | '#') => log_err("key tone", self.shim.play_key_tone(digit)),
+            SipCommand::KeyTone(_) => {}
             SipCommand::BlindTransfer(call, target) => {
                 let result = match self.calls.get(&call) {
                     Some((_, server)) => self.shim.xfer(call, &call_uri(&target, server)),
@@ -657,6 +661,16 @@ mod tests {
             e.send(SipCommand::Dtmf(2, "12#".into()));
         });
         assert_eq!(log, ["init", "hold 2 true", "mute 2 true", "dtmf 2 12#", "hangup_all", "destroy"]);
+    }
+
+    #[test]
+    fn key_tones_reach_the_shim_for_keypad_keys_only() {
+        let log = with_fake(FakeShim::default(), |e, _| {
+            for digit in ['5', '*', '#', 'a', 'é'] {
+                e.send(SipCommand::KeyTone(digit));
+            }
+        });
+        assert_eq!(log, ["init", "key_tone 5", "key_tone *", "key_tone #", "hangup_all", "destroy"]);
     }
 
     fn add_on(engine: &SipEngine, server: &str) {
