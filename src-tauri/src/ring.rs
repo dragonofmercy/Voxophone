@@ -22,11 +22,8 @@ pub const UNREADABLE: &str = "Sonnerie personnalis√©e illisible, sonnerie par d√
 struct Ring {
     ringtone: Option<String>,
     device: Option<String>,
-    /// Some(call playback device, PJSIP name, None = Windows default) when the call device rings too.
-    headset: Option<Option<String>>,
-    /// Gains of the ring output and of the headset (1.0 = file as is).
+    /// Gain (1.0 = file as is).
     volume: f32,
-    headset_volume: f32,
 }
 
 enum Cmd {
@@ -50,13 +47,12 @@ impl Ringer {
     }
 
     pub fn ring(&self, s: &Settings) {
-        let headset = s.ring_on_headset.then(|| s.playback.clone());
-        self.send(Cmd::Play(ring(s, headset), None));
+        self.send(Cmd::Play(ring(s), None));
     }
 
-    /// Plays the ringtone for a few seconds on the ring output only; ignored while a call rings.
+    /// Plays the ringtone for a few seconds; ignored while a call rings.
     pub fn test(&self, s: &Settings) {
-        self.send(Cmd::Play(ring(s, None), Some(TEST_LENGTH)));
+        self.send(Cmd::Play(ring(s), Some(TEST_LENGTH)));
     }
 
     pub fn stop(&self) {
@@ -72,19 +68,17 @@ impl Ringer {
     }
 }
 
-fn ring(s: &Settings, headset: Option<Option<String>>) -> Ring {
+fn ring(s: &Settings) -> Ring {
     Ring {
         ringtone: s.ringtone.clone(),
         device: s.ring_device.clone(),
-        headset,
         volume: volume_level(s.ring_volume, MAX_RING_VOLUME),
-        headset_volume: volume_level(s.headset_ring_volume, MAX_RING_VOLUME),
     }
 }
 
 fn run(rx: Receiver<Cmd>, report: impl Fn(Option<String>)) {
-    // Dropping a sink closes its stream: stopping is immediate.
-    let mut sinks: Vec<MixerDeviceSink> = Vec::new();
+    // Dropping the sink closes its stream: stopping is immediate.
+    let mut sink: Option<MixerDeviceSink> = None;
     let mut until: Option<Instant> = None;
     loop {
         let cmd = match until {
@@ -101,16 +95,17 @@ fn run(rx: Receiver<Cmd>, report: impl Fn(Option<String>)) {
         match cmd {
             Cmd::StopTest if until.is_none() => {}
             Cmd::Stop | Cmd::StopTest => {
-                sinks.clear();
+                sink = None;
                 until = None;
             }
             // A test never cuts a real ring.
-            Cmd::Play(_, Some(_)) if !sinks.is_empty() && until.is_none() => {}
+            Cmd::Play(_, Some(_)) if sink.is_some() && until.is_none() => {}
             Cmd::Play(ring, limit) => {
-                sinks.clear();
+                // Stop the previous tone before decoding the new one.
+                drop(sink.take());
                 let (tone, error) = load_tone(ring.ringtone.as_deref());
                 report(error);
-                sinks = open_sinks(&ring, &tone);
+                sink = open_sink(&ring, &tone);
                 until = limit.map(|d| Instant::now() + d);
             }
         }
@@ -130,46 +125,21 @@ pub fn output_names() -> Vec<String> {
     outputs().0.into_iter().map(|(n, _)| n).collect()
 }
 
-fn open_sinks(ring: &Ring, tone: &Arc<[u8]>) -> Vec<MixerDeviceSink> {
-    let Some(samples) = decode(tone) else { return Vec::new() };
+fn open_sink(ring: &Ring, tone: &Arc<[u8]>) -> Option<MixerDeviceSink> {
+    let samples = decode(tone)?;
     let (devices, default) = outputs();
     let names: Vec<String> = devices.iter().map(|(n, _)| n.clone()).collect();
-    let headset = ring.headset.as_ref().map(|h| h.as_deref());
-    targets(&names, default.as_deref(), (ring.device.as_deref(), ring.volume), headset.map(|h| (h, ring.headset_volume)))
-        .into_iter()
-        .filter_map(|(name, volume)| {
-            let device = devices.iter().find(|(n, _)| *n == name)?.1.clone();
-            let mut sink = DeviceSinkBuilder::from_device(device).and_then(|b| b.open_sink_or_fallback()).map_err(|e| eprintln!("ring: cannot open {name}: {e}")).ok()?;
-            sink.log_on_drop(false);
-            sink.mixer().add(samples.clone().repeat_infinite().amplify(volume));
-            Some(sink)
-        })
-        .collect()
+    let name = target(&names, default.as_deref(), ring.device.as_deref())?;
+    let device = devices.iter().find(|(n, _)| *n == name)?.1.clone();
+    let mut sink = DeviceSinkBuilder::from_device(device).and_then(|b| b.open_sink_or_fallback()).map_err(|e| eprintln!("ring: cannot open {name}: {e}")).ok()?;
+    sink.log_on_drop(false);
+    sink.mixer().add(samples.repeat_infinite().amplify(ring.volume));
+    Some(sink)
 }
 
-/// Devices to ring on with their gain, without duplicates: the ring output (`ring`, the default output when None or
-/// unplugged), then the call playback device when `headset` is Some (PJSIP name, None = default output), skipped when it
-/// cannot be found. A device that is both plays once, at the ring output gain.
-fn targets(outputs: &[String], default: Option<&str>, ring: (Option<&str>, f32), headset: Option<(Option<&str>, f32)>) -> Vec<(String, f32)> {
-    let ring = ring.0.filter(|r| outputs.iter().any(|o| o == r)).or(default).map(|d| (d, ring.1));
-    let headset = headset.and_then(|(h, v)| {
-        match h {
-            None => default,
-            Some(pjsip) => pjsip_match(outputs, pjsip),
-        }
-        .map(|d| (d, v))
-    });
-    let mut out: Vec<(String, f32)> = ring.into_iter().chain(headset).map(|(d, v)| (d.to_string(), v)).collect();
-    out.dedup_by(|b, a| a.0 == b.0);
-    out
-}
-
-/// The WASAPI name of a PJSIP device: WMME truncates names to 31 characters, so a prefix match after the exact one.
-fn pjsip_match<'a>(outputs: &'a [String], pjsip: &str) -> Option<&'a str> {
-    if pjsip.is_empty() {
-        return None;
-    }
-    outputs.iter().find(|o| *o == pjsip).or_else(|| outputs.iter().find(|o| o.starts_with(pjsip))).map(String::as_str)
+/// The chosen ring output, or the default output when None or unplugged.
+fn target(outputs: &[String], default: Option<&str>, ring: Option<&str>) -> Option<String> {
+    ring.filter(|r| outputs.iter().any(|o| o == r)).or(default).map(String::from)
 }
 
 /// Decoded up front: rodio 0.23 resamples a streamed Vorbis decoder to nothing (a 44.1 kHz ogg on a 48 kHz device
@@ -217,60 +187,23 @@ fn load_tone(path: Option<&str>) -> (Arc<[u8]>, Option<String>) {
 mod tests {
     use super::*;
 
-    fn names() -> Vec<String> {
-        ["Haut-parleurs (Realtek(R) Audio)", "Casque (Jabra Evolve2 65 Stereo)", "Casque (Jabra Evolve2 65 Mono)"].map(String::from).to_vec()
-    }
-
     #[test]
-    fn pjsip_name_matches_exact_or_truncated() {
-        let n = names();
-        assert_eq!(pjsip_match(&n, "Haut-parleurs (Realtek(R) Audio)"), Some("Haut-parleurs (Realtek(R) Audio)"));
-        // WMME keeps 31 characters.
-        let truncated: String = "Casque (Jabra Evolve2 65 Stereo)".chars().take(31).collect();
-        assert_eq!(pjsip_match(&n, &truncated), Some("Casque (Jabra Evolve2 65 Stereo)"));
-        assert_eq!(pjsip_match(&n, "Absent"), None);
-        assert_eq!(pjsip_match(&n, ""), None);
-    }
-
-    #[test]
-    fn exact_name_wins_over_prefix() {
-        let n = ["Casque (USB) 2".to_string(), "Casque (USB)".to_string()];
-        assert_eq!(pjsip_match(&n, "Casque (USB)"), Some("Casque (USB)"));
-    }
-
-    #[test]
-    fn ring_targets() {
-        let n = names();
-        let (spk, jabra) = ("Haut-parleurs (Realtek(R) Audio)", "Casque (Jabra Evolve2 65 Stereo)");
-        let t = |default, ring, headset: Option<Option<&str>>| -> Vec<(String, f32)> { targets(&n, default, (ring, 0.8), headset.map(|h| (h, 0.3))) };
-        let out = |v: &[(&str, f32)]| -> Vec<(String, f32)> { v.iter().map(|(d, g)| (d.to_string(), *g)).collect() };
-        // Default output only.
-        assert_eq!(t(Some(spk), None, None), out(&[(spk, 0.8)]));
+    fn ring_target() {
+        let n = ["Haut-parleurs (Realtek(R) Audio)".to_string(), "Casque (Jabra Evolve2 65 Stereo)".into()];
+        let (spk, jabra) = (n[0].as_str(), n[1].as_str());
+        assert_eq!(target(&n, Some(spk), None).as_deref(), Some(spk));
+        assert_eq!(target(&n, Some(spk), Some(jabra)).as_deref(), Some(jabra));
         // Unplugged ring device falls back to the default output.
-        assert_eq!(t(Some(spk), Some("Gone"), None), out(&[(spk, 0.8)]));
-        // Headset too, from its truncated PJSIP name, at its own gain.
-        assert_eq!(t(Some(spk), None, Some(Some("Casque (Jabra Evolve2 65 Stereo"))), out(&[(spk, 0.8), (jabra, 0.3)]));
-        // Same device twice plays once at the ring output gain: default + default playback, or the chosen ring device equal to the headset.
-        assert_eq!(t(Some(spk), None, Some(None)), out(&[(spk, 0.8)]));
-        assert_eq!(t(Some(spk), Some(jabra), Some(Some(jabra))), out(&[(jabra, 0.8)]));
-        assert_eq!(t(Some(jabra), Some(jabra), Some(None)), out(&[(jabra, 0.8)]));
-        // A headset that cannot be found is skipped.
-        assert_eq!(t(Some(spk), Some(jabra), Some(Some("Absent"))), out(&[(jabra, 0.8)]));
-        // No ring output but a headset: the headset keeps its own gain.
-        assert_eq!(targets(&n, None, (None, 0.8), Some((Some(jabra), 0.3))), out(&[(jabra, 0.3)]));
-        // No device at all.
-        assert!(targets(&[], None, (None, 0.8), Some((None, 0.3))).is_empty());
+        assert_eq!(target(&n, Some(spk), Some("Gone")).as_deref(), Some(spk));
+        assert_eq!(target(&[], None, Some("Gone")), None);
     }
 
     #[test]
-    fn ring_volumes_from_settings() {
-        let s = Settings {
-            ring_volume: 40,
-            headset_ring_volume: 250,
-            ..Settings::default()
-        };
-        let r = ring(&s, None);
-        assert_eq!((r.volume, r.headset_volume), (0.4, 1.0));
+    fn ring_volume_from_settings() {
+        let s = Settings { ring_volume: 40, ..Settings::default() };
+        assert_eq!(ring(&s).volume, 0.4);
+        let s = Settings { ring_volume: 250, ..Settings::default() };
+        assert_eq!(ring(&s).volume, 1.0);
     }
 
     /// Pulls a few seconds of the ringtone through a 48 kHz stereo mixer, like a device sink, and counts audible samples.

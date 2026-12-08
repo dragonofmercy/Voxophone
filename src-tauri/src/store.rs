@@ -55,14 +55,11 @@ pub struct Settings {
     pub ringtone: Option<String>,
     /// Ring output, full WASAPI name; None = Windows default output.
     pub ring_device: Option<String>,
-    /// Also ring on the call playback device (`playback`).
-    pub ring_on_headset: bool,
     /// Volumes in percent. Call ones (bridge levels, 100 = unchanged, above boosts) up to `MAX_CALL_VOLUME`, ring ones
-    /// (100 = file as is) up to `MAX_RING_VOLUME`; the headset one when it is not the ring output.
+    /// (100 = file as is) up to `MAX_RING_VOLUME`.
     pub mic_volume: u16,
     pub speaker_volume: u16,
     pub ring_volume: u16,
-    pub headset_ring_volume: u16,
 }
 
 pub const MAX_CALL_VOLUME: u16 = 200;
@@ -77,11 +74,9 @@ impl Default for Settings {
             sip_port: 0,
             ringtone: None,
             ring_device: None,
-            ring_on_headset: false,
             mic_volume: 100,
             speaker_volume: 100,
             ring_volume: 100,
-            headset_ring_volume: 100,
         }
     }
 }
@@ -92,7 +87,6 @@ impl Settings {
         self.mic_volume = self.mic_volume.min(MAX_CALL_VOLUME);
         self.speaker_volume = self.speaker_volume.min(MAX_CALL_VOLUME);
         self.ring_volume = self.ring_volume.min(MAX_RING_VOLUME);
-        self.headset_ring_volume = self.headset_ring_volume.min(MAX_RING_VOLUME);
     }
 }
 
@@ -262,11 +256,9 @@ mod tests {
                 sip_port: 5070,
                 ringtone: Some("C:\ring.wav".into()),
                 ring_device: Some("Haut-parleurs".into()),
-                ring_on_headset: true,
                 mic_volume: 150,
                 speaker_volume: 80,
                 ring_volume: 60,
-                headset_ring_volume: 30,
             },
             ..Config::default()
         };
@@ -309,18 +301,26 @@ mod tests {
         fs::write(d.path().join("accounts.json"), r#"{"accounts":[],"settings":{"autostart":true,"capture":null,"playback":"Casque","sipPort":5070}}"#).unwrap();
         let s = load(d.path()).settings;
         assert_eq!((s.playback.as_deref(), s.sip_port), (Some("Casque"), 5070));
-        assert_eq!((s.ringtone, s.ring_device, s.ring_on_headset), (None, None, false));
-        assert_eq!((s.mic_volume, s.speaker_volume, s.ring_volume, s.headset_ring_volume), (100, 100, 100, 100));
+        assert_eq!((s.ringtone, s.ring_device), (None, None));
+        assert_eq!((s.mic_volume, s.speaker_volume, s.ring_volume), (100, 100, 100));
+        assert!(d.path().join("accounts.json").exists(), "not moved to .bak");
+    }
+
+    #[test]
+    fn settings_with_removed_headset_fields_load() {
+        let d = tempfile::tempdir().unwrap();
+        fs::write(d.path().join("accounts.json"), r#"{"accounts":[],"settings":{"ringOnHeadset":true,"headsetRingVolume":30,"ringVolume":40}}"#).unwrap();
+        assert_eq!(load(d.path()).settings.ring_volume, 40);
         assert!(d.path().join("accounts.json").exists(), "not moved to .bak");
     }
 
     #[test]
     fn volumes_default_and_clamp() {
         let mut s = Settings::default();
-        assert_eq!((s.mic_volume, s.speaker_volume, s.ring_volume, s.headset_ring_volume), (100, 100, 100, 100));
-        (s.mic_volume, s.speaker_volume, s.ring_volume, s.headset_ring_volume) = (500, 150, 101, 40);
+        assert_eq!((s.mic_volume, s.speaker_volume, s.ring_volume), (100, 100, 100));
+        (s.mic_volume, s.speaker_volume, s.ring_volume) = (500, 150, 101);
         s.clamp_volumes();
-        assert_eq!((s.mic_volume, s.speaker_volume, s.ring_volume, s.headset_ring_volume), (200, 150, 100, 40));
+        assert_eq!((s.mic_volume, s.speaker_volume, s.ring_volume), (200, 150, 100));
         assert_eq!(volume_level(100, MAX_CALL_VOLUME), 1.0);
         assert_eq!(volume_level(0, MAX_CALL_VOLUME), 0.0);
         assert_eq!(volume_level(150, MAX_CALL_VOLUME), 1.5);

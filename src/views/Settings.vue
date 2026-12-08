@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AudioLines, BellRing, Headphones, Info, Mic, Music, Network, Play, Plus, Square, Power, Scale, SlidersHorizontal, Speaker, UserRound, Volume, Volume1, Volume2, Wrench } from "@lucide/vue";
+import { AudioLines, BellRing, Info, Mic, Music, Network, Play, Plus, Square, Power, Scale, SlidersHorizontal, Speaker, UserRound, Volume1, Volume2, Wrench } from "@lucide/vue";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -200,12 +200,6 @@ function remove() {
             </SettingsRow>
             <SettingsRow :icon="Volume1" title="Volume de la sonnerie">
               <Slider v-model="settings.ringVolume" label="Volume de la sonnerie" @change="save({})" />
-            </SettingsRow>
-            <SettingsRow as="label" :icon="Headphones" title="Sonner aussi dans le casque" description="Le périphérique d'appel sonne en plus de la sortie choisie">
-              <Switch :model-value="settings.ringOnHeadset" aria-label="Sonner aussi dans le casque" @update:model-value="(v: boolean) => save({ ringOnHeadset: v })" />
-            </SettingsRow>
-            <SettingsRow :icon="Volume" title="Volume dans le casque" description="Volume de la sonnerie quand le casque n'est pas la sortie de la sonnerie" :class="{ 'opacity-50': !settings.ringOnHeadset }">
-              <Slider v-model="settings.headsetRingVolume" :disabled="!settings.ringOnHeadset" label="Volume dans le casque" @change="save({})" />
             </SettingsRow>
           </SettingsGroup>
           <ErrorMessage v-if="store.app.ringError" class="selectable -mt-3 mb-5">{{ store.app.ringError }}</ErrorMessage>
