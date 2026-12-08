@@ -132,6 +132,18 @@ static void on_buddy_evsub_dlg_event_state(pjsua_buddy_id buddy_id, pjsip_evsub 
     emit(VOX_EV_BLF, -1, buddy_id, 0, 0, text, uri, NULL);
 }
 
+/* Message-summary NOTIFY, from the account's MWI subscription or unsolicited (Asterisk sends both kinds): forward the raw body, parsed in Rust. */
+static void on_mwi_info(pjsua_acc_id acc_id, pjsua_mwi_info *mwi_info)
+{
+    pjsip_msg_body *body = mwi_info->rdata->msg_info.msg->body;
+    /* The body is not NUL-terminated in the packet buffer. */
+    char *text = (char *)pj_pool_alloc(mwi_info->rdata->tp_info.pool, body ? body->len + 1 : 1);
+    if (body)
+        pj_memcpy(text, body->data, body->len);
+    text[body ? body->len : 0] = '\0';
+    emit(VOX_EV_MWI, acc_id, -1, 0, 0, text, NULL, NULL);
+}
+
 static pj_status_t create_tonegen(const char *label, unsigned clock_rate, unsigned ptime, unsigned options, pjmedia_port **port, pjsua_conf_port_id *slot)
 {
     pj_str_t name = pj_str((char *)label);
@@ -195,6 +207,7 @@ int vox_init(vox_event_cb cb, unsigned port)
     cfg.cb.on_call_media_state = &on_call_media_state;
     cfg.cb.on_call_transfer_status = &on_call_transfer_status;
     cfg.cb.on_buddy_evsub_dlg_event_state = &on_buddy_evsub_dlg_event_state;
+    cfg.cb.on_mwi_info = &on_mwi_info; /* enable_unsolicited_mwi is on by default */
 
     pjsua_logging_config_default(&log);
     log.console_level = 0;
@@ -261,6 +274,7 @@ int vox_add_account(const char *display, const char *user, const char *auth_user
     ac.cred_info[0].username = pj_str((char *)(auth_user && *auth_user ? auth_user : user));
     ac.cred_info[0].data_type = PJSIP_CRED_DATA_PLAIN_PASSWD;
     ac.cred_info[0].data = pj_str((char *)password);
+    ac.mwi_enabled = PJ_TRUE; /* SUBSCRIBE to message-summary, refreshed by pjsua (mwi_expires keeps its 3600 s default) */
 
     /* pjsua_acc_add copies every string. */
     st = pjsua_acc_add(&ac, PJ_TRUE, &id);

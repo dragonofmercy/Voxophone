@@ -89,6 +89,11 @@ pub enum SipEvent {
         extension: String,
         body: String,
     },
+    /// Raw message-summary body (RFC 3842) of a voicemail NOTIFY for account `key`, parsed by `model::mwi`.
+    Mwi {
+        key: String,
+        body: String,
+    },
     /// Emitted once an outgoing call has been placed.
     Outgoing {
         key: String,

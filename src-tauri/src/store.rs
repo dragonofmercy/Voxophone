@@ -19,6 +19,8 @@ pub struct Account {
     pub auth_user: Option<String>,
     pub server: String,
     pub pickup_prefix: String,
+    /// Dialed by the voicemail button (`*97` = the caller's own box on FreePBX).
+    pub voicemail_number: String,
     pub blf: Vec<String>,
     pub is_default: bool,
 }
@@ -38,6 +40,7 @@ impl Account {
             auth_user: None,
             server: "198.51.100.250".into(),
             pickup_prefix: "**".into(),
+            voicemail_number: "*97".into(),
             blf: Vec::new(),
             is_default: false,
         }
@@ -334,7 +337,7 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         fs::write(d.path().join("accounts.json"), r#"{"accounts":[{"key":"k","displayName":"A","extension":"101","server":"10.0.0.1"}]}"#).unwrap();
         let a = &load(d.path()).accounts[0];
-        assert_eq!((a.key.as_str(), a.server.as_str(), a.pickup_prefix.as_str()), ("k", "10.0.0.1", "**"));
+        assert_eq!((a.key.as_str(), a.server.as_str(), a.pickup_prefix.as_str(), a.voicemail_number.as_str()), ("k", "10.0.0.1", "**", "*97"));
         assert!(a.blf.is_empty() && a.auth_user.is_none());
         assert!(d.path().join("accounts.json").exists(), "not moved to .bak");
     }

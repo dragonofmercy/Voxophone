@@ -1,4 +1,5 @@
 use super::blf::{parse_dialog_info, BlfState};
+use super::mwi::parse_message_summary;
 use super::{dial_number, display_remote};
 use crate::i18n::{t, t_args};
 use crate::sip::{CallId, CallPhase, SipEvent};
@@ -35,6 +36,9 @@ pub struct AccountView {
     pub label: String,
     pub reg: RegView,
     pub is_default: bool,
+    /// Voicemail messages from the last MWI NOTIFY; back to 0 when the account goes off (removed or re-added).
+    pub voicemail_new: u32,
+    pub voicemail_old: u32,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -136,8 +140,15 @@ impl AppState {
         self.accounts = accounts
             .into_iter()
             .map(|(key, label, is_default)| {
-                let reg = old.iter().find(|a| a.key == key).map_or(RegView::Off, |a| a.reg.clone());
-                AccountView { key, label, reg, is_default }
+                let prev = old.iter().find(|a| a.key == key);
+                AccountView {
+                    reg: prev.map_or(RegView::Off, |a| a.reg.clone()),
+                    voicemail_new: prev.map_or(0, |a| a.voicemail_new),
+                    voicemail_old: prev.map_or(0, |a| a.voicemail_old),
+                    key,
+                    label,
+                    is_default,
+                }
             })
             .collect();
         let accounts = &self.accounts;
@@ -192,7 +203,17 @@ impl AppState {
                     _ => RegView::Failed(reg_reason(*code)),
                 };
                 if let Some(a) = self.accounts.iter_mut().find(|a| a.key == *key) {
+                    // Off = removed or about to be re-added (engine::remove): the server sends fresh counts after the new SUBSCRIBE.
+                    if reg == RegView::Off {
+                        (a.voicemail_new, a.voicemail_old) = (0, 0);
+                    }
                     a.reg = reg;
+                }
+                vec![]
+            }
+            SipEvent::Mwi { key, body } => {
+                if let (Some(a), Some((new, old))) = (self.accounts.iter_mut().find(|a| a.key == *key), parse_message_summary(body)) {
+                    (a.voicemail_new, a.voicemail_old) = (new, old);
                 }
                 vec![]
             }
@@ -591,6 +612,26 @@ mod tests {
         s.apply(&reg(200, false), 0);
         assert_eq!(s.accounts[0].reg, RegView::Off);
         assert_eq!(serde_json::to_string(&RegView::Failed("x".into())).unwrap(), r#"{"kind":"failed","reason":"x"}"#);
+    }
+
+    #[test]
+    fn mwi_counts_follow_the_account() {
+        let mut s = st();
+        s.set_accounts(vec![("a".into(), "A".into(), true), ("b".into(), "B".into(), false)]);
+        let mwi = |key: &str, body: &str| SipEvent::Mwi { key: key.into(), body: body.into() };
+        s.apply(&mwi("a", "Messages-Waiting: yes\r\nVoice-Message: 2/3 (0/0)\r\n"), 0);
+        assert_eq!((s.accounts[0].voicemail_new, s.accounts[0].voicemail_old, s.accounts[1].voicemail_new), (2, 3, 0));
+        // Garbage keeps the counts; renaming the account too.
+        s.apply(&mwi("a", "garbage"), 0);
+        s.set_accounts(vec![("a".into(), "A2".into(), true), ("b".into(), "B".into(), false)]);
+        assert_eq!((s.accounts[0].voicemail_new, s.accounts[0].voicemail_old), (2, 3));
+        let json = serde_json::to_value(&s.accounts[0]).unwrap();
+        assert_eq!((json["voicemailNew"].as_u64(), json["voicemailOld"].as_u64()), (Some(2), Some(3)));
+        // A failed registration keeps them, off (removed or re-added) resets them.
+        s.apply(&SipEvent::Registration { key: "a".into(), code: 503, active: false }, 0);
+        assert_eq!(s.accounts[0].voicemail_new, 2);
+        s.apply(&SipEvent::Registration { key: "a".into(), code: 200, active: false }, 0);
+        assert_eq!((s.accounts[0].voicemail_new, s.accounts[0].voicemail_old), (0, 0));
     }
 
     #[test]

@@ -6,6 +6,7 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use voxophone_lib::model::blf::{parse_dialog_info, BlfState};
+use voxophone_lib::model::mwi::parse_message_summary;
 use voxophone_lib::sip::{pickup_uri, AccountCfg, CallId, CallPhase, SipCommand, SipEngine, SipEvent};
 
 static PJSUA: Mutex<()> = Mutex::new(());
@@ -395,4 +396,22 @@ fn pickup_from_blf() {
     }
     // A and C talk to each other: A hanging up ends C's call.
     hang_up(engine, &rx, a_call, c_call);
+}
+
+/// A's box (9901@default) holds at least one new message: registering A brings an MWI NOTIFY saying so (solicited through
+/// the account's SUBSCRIBE or unsolicited from the AOR's mailboxes, whichever comes first).
+#[test]
+#[ignore]
+fn mwi_reports_new_voicemail() {
+    let _guard = PJSUA.lock().unwrap_or_else(|e| e.into_inner());
+    let (tx, rx) = channel();
+    let engine = start(tx);
+    add_account(&engine, "a");
+    let (body, counts) = wait(&rx, Duration::from_secs(15), "MWI NOTIFY with a new message", |e| match e {
+        SipEvent::Mwi { key, body } if key == "a" => parse_message_summary(body).filter(|(new, _)| *new >= 1).map(|c| (body.clone(), c)),
+        SipEvent::Registration { key, code, active: false } => panic!("{key} failed to register ({code})"),
+        _ => None,
+    });
+    eprintln!("MWI body:\n{body}\nparsed (new, old) = {counts:?}");
+    engine.shutdown();
 }

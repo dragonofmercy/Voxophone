@@ -369,6 +369,7 @@ impl Engine {
             EV_MEDIA_ERROR => Some(SipEvent::MediaError { call: ev.call, text: t(&ev.text) }),
             EV_TRANSFER => Some(SipEvent::Transfer { call: ev.call, code }),
             EV_HELD => Some(SipEvent::Held { call: ev.call, held: ev.state != 0 }),
+            EV_MWI => self.key_of(ev.acc).map(|key| SipEvent::Mwi { key, body: ev.text }),
             // `call` carries the buddy id and `remote` its URI: a NOTIFY racing an unwatch finds no entry, or a reused id with another URI, and is dropped.
             EV_BLF => self
                 .watches
@@ -415,6 +416,7 @@ const EV_MEDIA_ERROR: i32 = 4;
 const EV_TRANSFER: i32 = 5;
 const EV_BLF: i32 = 6;
 const EV_HELD: i32 = 7;
+const EV_MWI: i32 = 8;
 
 /// Maps `pjsip_inv_state` (NULL = 0 has no phase).
 fn call_phase(state: i32) -> Option<CallPhase> {
@@ -797,6 +799,27 @@ mod tests {
             watch(e, &["9902"]);
             // Buddy 0 was reused for 9902: a NOTIFY queued for its previous URI must not be labeled 9902.
             shim.emit_blf(1, 0, "sip:9903@198.51.100.250", "<dialog-info/>");
+            assert!(rx.recv_timeout(Duration::from_millis(300)).is_err(), "no event expected");
+        });
+    }
+
+    #[test]
+    fn mwi_notify_names_the_account() {
+        let fake = FakeShim::default();
+        let shim = fake.clone();
+        with_fake(fake, |e, rx| {
+            add(e);
+            shim.emit_mwi(1, "Messages-Waiting: yes\r\n");
+            let ev = wait_for(rx, |ev| matches!(ev, SipEvent::Mwi { .. }));
+            assert_eq!(
+                ev,
+                SipEvent::Mwi {
+                    key: "test".into(),
+                    body: "Messages-Waiting: yes\r\n".into()
+                }
+            );
+            // No account behind the pjsua id (e.g. just removed): dropped.
+            shim.emit_mwi(7, "Messages-Waiting: yes\r\n");
             assert!(rx.recv_timeout(Duration::from_millis(300)).is_err(), "no event expected");
         });
     }

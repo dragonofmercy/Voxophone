@@ -1,4 +1,5 @@
 pub mod blf;
+pub mod mwi;
 pub mod state;
 
 /// Splits `"Name" <sip:user@host>` into the display name (may be empty) and the address.

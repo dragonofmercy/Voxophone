@@ -9,7 +9,8 @@ enum vox_event_kind {
     VOX_EV_MEDIA_ERROR = 4, /* call, text */
     VOX_EV_TRANSFER = 5, /* call, code */
     VOX_EV_BLF = 6,      /* call = buddy id from vox_watch, remote = its URI, text (raw NOTIFY body, may be empty) */
-    VOX_EV_HELD = 7      /* call, state (1 = held by us, 0 = active or held by the remote) */
+    VOX_EV_HELD = 7,     /* call, state (1 = held by us, 0 = active or held by the remote) */
+    VOX_EV_MWI = 8       /* acc, text (raw message-summary NOTIFY body, RFC 3842, may be empty) */
 };
 
 typedef struct vox_event {

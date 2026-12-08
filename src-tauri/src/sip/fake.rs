@@ -47,14 +47,23 @@ impl FakeShim {
 
     /// A NOTIFY body received on `buddy`'s dialog-event subscription to `uri`.
     pub fn emit_blf(&self, acc: AccId, buddy: BuddyId, uri: &str, body: &str) {
+        self.emit_text(6, acc, buddy, body, uri);
+    }
+
+    /// A message-summary NOTIFY body received for account `acc`.
+    pub fn emit_mwi(&self, acc: AccId, body: &str) {
+        self.emit_text(8, acc, -1, body, "");
+    }
+
+    fn emit_text(&self, kind: i32, acc: AccId, call: CallId, text: &str, remote: &str) {
         let ev = ShimEvent {
-            kind: 6,
+            kind,
             acc,
-            call: buddy,
+            call,
             code: 0,
             state: 0,
-            text: body.into(),
-            remote: uri.into(),
+            text: text.into(),
+            remote: remote.into(),
         };
         (self.sink.lock().unwrap().as_ref().expect("engine started"))(ev);
     }

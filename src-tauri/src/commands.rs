@@ -133,6 +133,19 @@ pub fn pickup(app: State<'_, App>, key: String, extension: String) -> Res {
     Ok(())
 }
 
+/// Calls the voicemail number of the default account.
+#[tauri::command]
+pub fn voicemail(app: State<'_, App>) -> Res {
+    let (key, number) = {
+        let cfg = app.cfg.lock().unwrap();
+        let a = cfg.accounts.iter().find(|a| a.is_default).ok_or_else(|| t("common.noAccount"))?;
+        let number = if a.voicemail_number.trim().is_empty() { "*97" } else { a.voicemail_number.trim() };
+        (a.key.clone(), number.to_string())
+    };
+    app.send(SipCommand::MakeCall { key, uri: number });
+    Ok(())
+}
+
 /// Oldest first.
 #[tauri::command]
 pub fn get_history(app: State<'_, App>) -> Vec<HistoryEntry> {

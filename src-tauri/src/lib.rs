@@ -67,6 +67,7 @@ pub fn run() {
             commands::blind_transfer,
             commands::complete_attended,
             commands::pickup,
+            commands::voicemail,
             commands::get_history,
             commands::open_window
         ])
