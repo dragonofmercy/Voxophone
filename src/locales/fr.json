@@ -149,8 +149,8 @@
     "general": {
       "startup": "Démarrage",
       "autostart": "Lancer au démarrage de Windows",
-      "keepInTray": "Rester dans la zone de notification",
-      "keepInTrayHint": "Les appels sont toujours reçus quand la fenêtre est fermée"
+      "keepInTray": "Minimiser dans la barre des tâches",
+      "keepInTrayHint": "Faites en sorte que Voxophone continue de fonctionner après avoir fermé la fenêtre de l'application"
     },
     "audio": {
       "microphone": "Microphone",
