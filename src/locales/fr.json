@@ -117,7 +117,12 @@
     "incoming": "Appel entrant",
     "missed": "Appel manqué",
     "item": "{kind} : {name}, {when}",
-    "empty": "Aucun appel"
+    "empty": "Aucun appel",
+    "count": "Aucun appel | {count} appel | {count} appels",
+    "clear": "Effacer l'historique",
+    "clearTitle": "Effacer l'historique",
+    "clearConfirm": "Effacer tout l'historique des appels ? Cette action est définitive.",
+    "clearAction": "Effacer"
   },
   "transfer": {
     "title": "Transfert",
@@ -213,7 +218,8 @@
     "sipEngineUnavailable": "Moteur SIP indisponible",
     "ringtoneRefused": "Sonnerie refusée : {reason}.",
     "autostartDev": "Le démarrage avec Windows ne peut pas être modifié depuis une version de développement",
-    "autostartHklm": "Voxophone est encore lancé pour tous les utilisateurs (registre HKLM) : supprimez cette entrée en administrateur"
+    "autostartHklm": "Voxophone est encore lancé pour tous les utilisateurs (registre HKLM) : supprimez cette entrée en administrateur",
+    "clearHistory": "Impossible d'effacer l'historique"
   },
   "ring": {
     "unreadable": "Sonnerie personnalisée illisible, sonnerie par défaut utilisée.",

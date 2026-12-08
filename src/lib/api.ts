@@ -5,6 +5,7 @@ import type { Account, AppState, AudioDevice, Config, HistoryEntry, Settings } f
 export const getState = () => invoke<AppState>("get_state");
 export const getConfig = () => invoke<Config>("get_config");
 export const getHistory = () => invoke<HistoryEntry[]>("get_history");
+export const clearHistory = () => invoke<void>("clear_history");
 export const setDefaultAccount = (key: string) => invoke<void>("set_default_account", { key });
 export const dial = (key: string | null, input: string) => invoke<void>("dial", { key, input });
 export const voicemail = () => invoke<void>("voicemail");

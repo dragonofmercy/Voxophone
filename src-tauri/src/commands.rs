@@ -157,6 +157,17 @@ pub fn get_history(app: State<'_, App>) -> Vec<HistoryEntry> {
     store::load_history(&app.dir)
 }
 
+#[tauri::command]
+pub fn clear_history(app: State<'_, App>, handle: AppHandle) -> Res {
+    store::clear_history(&app.dir).map_err(|e| {
+        eprintln!("store: clear history failed: {e}");
+        t("errors.clearHistory")
+    })?;
+    // The windows re-read the history on each state event.
+    app.emit_state(&handle);
+    Ok(())
+}
+
 /// Async: a sync command runs on the main thread, where building a window deadlocks on Windows.
 #[tauri::command]
 pub async fn open_window(handle: AppHandle, section: String) {

@@ -189,6 +189,15 @@ pub fn append_history(dir: &Path, entry: &HistoryEntry) -> io::Result<()> {
     write_json(&dir.join(HISTORY_FILE), &h)
 }
 
+/// Empties the history; refused like `append_history` when the file exists but could not be read.
+pub fn clear_history(dir: &Path) -> io::Result<()> {
+    let (_, blocked): (Vec<HistoryEntry>, bool) = read_json(&dir.join(HISTORY_FILE));
+    if blocked {
+        return Err(io::Error::other("history.json could not be read; not overwriting it"));
+    }
+    write_json(&dir.join(HISTORY_FILE), &Vec::<HistoryEntry>::new())
+}
+
 pub trait Secrets: Send + Sync {
     fn get(&self, key: &str) -> Option<String>;
     fn set(&self, key: &str, pw: &str) -> Result<(), String>;
@@ -378,6 +387,8 @@ mod tests {
         let h = load_history(d.path());
         assert_eq!(h.len(), 200);
         assert_eq!((h[0].at_ms, h[199].at_ms), (5, 204));
+        clear_history(d.path()).unwrap();
+        assert!(load_history(d.path()).is_empty());
     }
 
     #[test]

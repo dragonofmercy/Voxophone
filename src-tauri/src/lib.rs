@@ -70,6 +70,7 @@ pub fn run() {
             commands::pickup,
             commands::voicemail,
             commands::get_history,
+            commands::clear_history,
             commands::open_window
         ])
         .build(tauri::generate_context!())
