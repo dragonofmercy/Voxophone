@@ -13,6 +13,10 @@ use tauri::Manager;
 /// Command-line flag used by the autostart entry: start in the tray, no window.
 pub(crate) const TRAY_ARG: &str = "--tray";
 
+fn keep_in_tray(app: &tauri::AppHandle) -> bool {
+    app.try_state::<app::App>().is_none_or(|a| a.cfg.lock().unwrap().settings.keep_in_tray)
+}
+
 pub fn run() {
     let hidden = std::env::args().any(|a| a == TRAY_ARG);
     tauri::Builder::default()
@@ -60,6 +64,8 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app, event| match event {
+            // "Rester dans la zone de notification" off: closing the main window quits.
+            tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::Destroyed, .. } if label == "main" && !keep_in_tray(app) => tray::quit(app),
             // Closing the window keeps Voxophone in the tray; only "Quitter" (app.exit) carries an exit code.
             tauri::RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
             // Any other way out still hangs up and unregisters (a no-op after "Quitter").

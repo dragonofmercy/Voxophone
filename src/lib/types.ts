@@ -60,6 +60,7 @@ export interface Account {
 
 export interface Settings {
   autostart: boolean;
+  keepInTray: boolean;
   capture: string | null;
   playback: string | null;
   sipPort: number;

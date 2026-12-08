@@ -138,7 +138,9 @@
     },
     "general": {
       "startup": "Démarrage",
-      "autostart": "Lancer au démarrage de Windows"
+      "autostart": "Lancer au démarrage de Windows",
+      "keepInTray": "Rester dans la zone de notification",
+      "keepInTrayHint": "Les appels sont toujours reçus quand la fenêtre est fermée"
     },
     "audio": {
       "microphone": "Microphone",

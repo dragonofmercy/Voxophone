@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AudioLines, Info, Mic, Music, Network, Play, Plus, Square, Power, Scale, SlidersHorizontal, Speaker, UserRound, Volume1, Volume2, Wrench } from "@lucide/vue";
+import { AudioLines, PanelBottom, Info, Mic, Music, Network, Play, Plus, Square, Power, Scale, SlidersHorizontal, Speaker, UserRound, Volume1, Volume2, Wrench } from "@lucide/vue";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -163,6 +163,9 @@ function remove() {
         <SettingsGroup v-if="store.section === 'general'" :heading="t('settings.general.startup')">
           <SettingsRow as="label" :icon="Power" :title="t('settings.general.autostart')">
             <Switch :model-value="settings.autostart" :aria-label="t('settings.general.autostart')" @update:model-value="(v: boolean) => save({ autostart: v })" />
+          </SettingsRow>
+          <SettingsRow as="label" :icon="PanelBottom" :title="t('settings.general.keepInTray')" :description="t('settings.general.keepInTrayHint')">
+            <Switch :model-value="settings.keepInTray" :aria-label="t('settings.general.keepInTray')" @update:model-value="(v: boolean) => save({ keepInTray: v })" />
           </SettingsRow>
         </SettingsGroup>
 

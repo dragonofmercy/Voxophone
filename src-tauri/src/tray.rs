@@ -24,17 +24,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         .on_menu_event(|app, event| match event.id().as_ref() {
             "open" => show_window(app),
             "settings" => open_window(app, "general"),
-            // A second click while shutting down does nothing.
-            "quit" if !QUITTING.swap(true, Ordering::SeqCst) => {
-                // Shutdown waits up to ~1 s for calls to end: off the main thread, then exit.
-                let app = app.clone();
-                std::thread::spawn(move || {
-                    if let Some(state) = app.try_state::<crate::app::App>() {
-                        state.shutdown();
-                    }
-                    app.exit(0);
-                });
-            }
+            "quit" => quit(app),
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
@@ -102,6 +92,21 @@ fn beside(parent: (f64, f64, f64, f64), size: (f64, f64), area: (f64, f64, f64, 
         clamp(left, area.0, size.0, area.2)
     };
     (x, clamp(parent.1, area.1, size.1, area.3))
+}
+
+/// Hangs up, unregisters and exits. A second call while shutting down does nothing.
+pub fn quit(app: &AppHandle) {
+    if QUITTING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    // Shutdown waits up to ~1 s for calls to end: off the main thread, then exit.
+    let app = app.clone();
+    std::thread::spawn(move || {
+        if let Some(state) = app.try_state::<crate::app::App>() {
+            state.shutdown();
+        }
+        app.exit(0);
+    });
 }
 
 /// Opens the settings window on `section` ("general" or "accounts"), or brings it to front and switches it there.

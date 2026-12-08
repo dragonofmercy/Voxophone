@@ -48,6 +48,8 @@ impl Account {
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
     pub autostart: bool,
+    /// Closing the main window leaves Voxophone in the tray (calls still ring); false quits.
+    pub keep_in_tray: bool,
     pub capture: Option<String>,
     pub playback: Option<String>,
     pub sip_port: u16,
@@ -67,6 +69,7 @@ impl Default for Settings {
     fn default() -> Settings {
         Settings {
             autostart: false,
+            keep_in_tray: true,
             capture: None,
             playback: None,
             sip_port: 0,
@@ -248,6 +251,7 @@ mod tests {
             accounts: vec![acct("A", true)],
             settings: Settings {
                 autostart: true,
+                keep_in_tray: false,
                 capture: Some("mic".into()),
                 playback: None,
                 sip_port: 5070,
@@ -298,6 +302,7 @@ mod tests {
         let s = load(d.path()).settings;
         assert_eq!((s.playback.as_deref(), s.sip_port), (Some("Casque"), 5070));
         assert_eq!(s.ringtone, None);
+        assert!(s.keep_in_tray);
         assert_eq!((s.mic_volume, s.speaker_volume, s.ring_volume), (100, 100, 100));
         assert!(d.path().join("accounts.json").exists(), "not moved to .bak");
     }
