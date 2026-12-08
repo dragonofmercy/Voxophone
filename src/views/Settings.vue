@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AudioLines, BellRing, Info, Mic, Music, Network, Play, Plus, Square, Power, Scale, SlidersHorizontal, Speaker, UserRound, Volume1, Volume2, Wrench } from "@lucide/vue";
+import { AudioLines, Info, Mic, Music, Network, Play, Plus, Square, Power, Scale, SlidersHorizontal, Speaker, UserRound, Volume1, Volume2, Wrench } from "@lucide/vue";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -15,7 +15,7 @@ import SettingsGroup from "../components/ui/SettingsGroup.vue";
 import SettingsRow from "../components/ui/SettingsRow.vue";
 import Slider from "../components/ui/Slider.vue";
 import Switch from "../components/ui/Switch.vue";
-import { deleteAccount, listAudioDevices, listRingDevices, saveSettings, setDefaultAccount, stopRingTest, testRing } from "../lib/api";
+import { deleteAccount, listAudioDevices, saveSettings, setDefaultAccount, stopRingTest, testRing } from "../lib/api";
 import logo from "../assets/logo.svg";
 import { t } from "../lib/i18n";
 import { store } from "../lib/state";
@@ -56,9 +56,6 @@ const settings = ref<Settings | null>(null);
 const port = ref("0");
 const devices = ref<AudioDevice[]>([]);
 const devicesLoaded = ref(false);
-/** Ring outputs: WASAPI names (ring.rs), not the PJSIP list. */
-const ringDevices = ref<string[]>([]);
-const ringDevicesLoaded = ref(false);
 const version = ref("");
 const removing = ref<Account | null>(null);
 
@@ -73,10 +70,6 @@ onMounted(() => {
   listAudioDevices().then((d) => {
     devices.value = d;
     devicesLoaded.value = true;
-  }, store.fail);
-  listRingDevices().then((d) => {
-    ringDevices.value = d;
-    ringDevicesLoaded.value = true;
   }, store.fail);
   getVersion().then((v) => (version.value = v), store.fail);
 });
@@ -199,9 +192,6 @@ function remove() {
                   ><component :is="testing ? Square : Play" :size="14" aria-hidden="true" />{{ testing ? t("settings.audio.stop") : t("settings.audio.try") }}</Button
                 >
               </div>
-            </SettingsRow>
-            <SettingsRow :icon="BellRing" :title="t('settings.audio.ringDevice')">
-              <Select class="w-64" :model-value="settings.ringDevice ?? ''" :options="choices(ringDevices, saved.ringDevice, ringDevicesLoaded)" :label="t('settings.audio.ringDevice')" @update:model-value="(v: string) => save({ ringDevice: v || null })" />
             </SettingsRow>
             <SettingsRow :icon="Volume1" :title="t('settings.audio.ringVolume')">
               <Slider v-model="settings.ringVolume" :label="t('settings.audio.ringVolume')" @change="save({})" />

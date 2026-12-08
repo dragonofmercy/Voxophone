@@ -152,7 +152,6 @@
       "test": "Jouer la sonnerie quelques secondes",
       "stop": "Stop",
       "try": "Tester",
-      "ringDevice": "Sortie de la sonnerie",
       "ringVolume": "Volume de la sonnerie",
       "defaultDevice": "Par défaut (Windows)",
       "absentDevice": "{name} (absent)",

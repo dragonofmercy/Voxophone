@@ -53,8 +53,6 @@ pub struct Settings {
     pub sip_port: u16,
     /// Absolute path of a custom ringtone file; None = the embedded default (ring.rs).
     pub ringtone: Option<String>,
-    /// Ring output, full WASAPI name; None = Windows default output.
-    pub ring_device: Option<String>,
     /// Volumes in percent. Call ones (bridge levels, 100 = unchanged, above boosts) up to `MAX_CALL_VOLUME`, ring ones
     /// (100 = file as is) up to `MAX_RING_VOLUME`.
     pub mic_volume: u16,
@@ -73,7 +71,6 @@ impl Default for Settings {
             playback: None,
             sip_port: 0,
             ringtone: None,
-            ring_device: None,
             mic_volume: 100,
             speaker_volume: 100,
             ring_volume: 100,
@@ -255,7 +252,6 @@ mod tests {
                 playback: None,
                 sip_port: 5070,
                 ringtone: Some("C:\ring.wav".into()),
-                ring_device: Some("Haut-parleurs".into()),
                 mic_volume: 150,
                 speaker_volume: 80,
                 ring_volume: 60,
@@ -301,7 +297,7 @@ mod tests {
         fs::write(d.path().join("accounts.json"), r#"{"accounts":[],"settings":{"autostart":true,"capture":null,"playback":"Casque","sipPort":5070}}"#).unwrap();
         let s = load(d.path()).settings;
         assert_eq!((s.playback.as_deref(), s.sip_port), (Some("Casque"), 5070));
-        assert_eq!((s.ringtone, s.ring_device), (None, None));
+        assert_eq!(s.ringtone, None);
         assert_eq!((s.mic_volume, s.speaker_volume, s.ring_volume), (100, 100, 100));
         assert!(d.path().join("accounts.json").exists(), "not moved to .bak");
     }
@@ -309,7 +305,7 @@ mod tests {
     #[test]
     fn settings_with_removed_headset_fields_load() {
         let d = tempfile::tempdir().unwrap();
-        fs::write(d.path().join("accounts.json"), r#"{"accounts":[],"settings":{"ringOnHeadset":true,"headsetRingVolume":30,"ringVolume":40}}"#).unwrap();
+        fs::write(d.path().join("accounts.json"), r#"{"accounts":[],"settings":{"ringOnHeadset":true,"headsetRingVolume":30,"ringDevice":"Haut-parleurs","ringVolume":40}}"#).unwrap();
         assert_eq!(load(d.path()).settings.ring_volume, 40);
         assert!(d.path().join("accounts.json").exists(), "not moved to .bak");
     }

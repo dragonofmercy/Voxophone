@@ -21,6 +21,7 @@ const MAX_SECONDS: usize = 60;
 /// What to play and where, resolved on the ring thread (file read and device lookup can take time).
 struct Ring {
     ringtone: Option<String>,
+    /// The call playback device (PJSIP name, None = Windows default): the ring follows the call audio.
     device: Option<String>,
     /// Gain (1.0 = file as is).
     volume: f32,
@@ -71,7 +72,7 @@ impl Ringer {
 fn ring(s: &Settings) -> Ring {
     Ring {
         ringtone: s.ringtone.clone(),
-        device: s.ring_device.clone(),
+        device: s.playback.clone(),
         volume: volume_level(s.ring_volume, MAX_RING_VOLUME),
     }
 }
@@ -120,11 +121,6 @@ fn outputs() -> (Vec<(String, rodio::Device)>, Option<String>) {
     (devices, host.default_output_device().as_ref().and_then(name))
 }
 
-/// Names for the "Sortie de la sonnerie" list.
-pub fn output_names() -> Vec<String> {
-    outputs().0.into_iter().map(|(n, _)| n).collect()
-}
-
 fn open_sink(ring: &Ring, tone: &Arc<[u8]>) -> Option<MixerDeviceSink> {
     let samples = decode(tone)?;
     let (devices, default) = outputs();
@@ -137,9 +133,12 @@ fn open_sink(ring: &Ring, tone: &Arc<[u8]>) -> Option<MixerDeviceSink> {
     Some(sink)
 }
 
-/// The chosen ring output, or the default output when None or unplugged.
-fn target(outputs: &[String], default: Option<&str>, ring: Option<&str>) -> Option<String> {
-    ring.filter(|r| outputs.iter().any(|o| o == r)).or(default).map(String::from)
+/// The WASAPI output matching the PJSIP playback name (exact, then by prefix: WMME truncates names to 31 characters), or
+/// the default output when None, empty or unplugged.
+fn target(outputs: &[String], default: Option<&str>, playback: Option<&str>) -> Option<String> {
+    let pjsip = playback.filter(|p| !p.is_empty());
+    let found = pjsip.and_then(|p| outputs.iter().find(|o| *o == p).or_else(|| outputs.iter().find(|o| o.starts_with(p))));
+    found.map(String::as_str).or(default).map(String::from)
 }
 
 /// Decoded up front: rodio 0.23 resamples a streamed Vorbis decoder to nothing (a 44.1 kHz ogg on a 48 kHz device
@@ -193,7 +192,13 @@ mod tests {
         let (spk, jabra) = (n[0].as_str(), n[1].as_str());
         assert_eq!(target(&n, Some(spk), None).as_deref(), Some(spk));
         assert_eq!(target(&n, Some(spk), Some(jabra)).as_deref(), Some(jabra));
-        // Unplugged ring device falls back to the default output.
+        // WMME keeps 31 characters of the name.
+        let truncated: String = jabra.chars().take(31).collect();
+        assert_eq!(target(&n, Some(spk), Some(&truncated)).as_deref(), Some(jabra));
+        // An exact name wins over a longer one sharing its prefix.
+        let usb = ["Casque (USB) 2".to_string(), "Casque (USB)".into()];
+        assert_eq!(target(&usb, None, Some("Casque (USB)")).as_deref(), Some("Casque (USB)"));
+        // Unplugged playback device falls back to the default output.
         assert_eq!(target(&n, Some(spk), Some("Gone")).as_deref(), Some(spk));
         assert_eq!(target(&[], None, Some("Gone")), None);
     }

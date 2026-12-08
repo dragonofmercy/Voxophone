@@ -43,7 +43,6 @@ pub fn run() {
             commands::set_default_account,
             commands::save_settings,
             commands::list_audio_devices,
-            commands::list_ring_devices,
             commands::test_ring,
             commands::stop_ring_test,
             commands::dial,
