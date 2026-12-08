@@ -1,3 +1,4 @@
+use crate::i18n::t;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -10,9 +11,9 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     let menu = Menu::with_items(
         app,
         &[
-            &MenuItem::with_id(app, "open", "Ouvrir", true, None::<&str>)?,
-            &MenuItem::with_id(app, "settings", "Paramètres", true, None::<&str>)?,
-            &MenuItem::with_id(app, "quit", "Quitter", true, None::<&str>)?,
+            &MenuItem::with_id(app, "open", t("tray.open"), true, None::<&str>)?,
+            &MenuItem::with_id(app, "settings", t("tray.settings"), true, None::<&str>)?,
+            &MenuItem::with_id(app, "quit", t("tray.quit"), true, None::<&str>)?,
         ],
     )?;
     TrayIconBuilder::with_id(TRAY_ID)
@@ -121,7 +122,7 @@ pub fn open_window(app: &AppHandle, section: &str) {
                 None => builder.center(),
             };
             let built = builder
-                .title("Paramètres - Voxophone")
+                .title(t("tray.settingsWindow"))
                 .inner_size(SETTINGS_SIZE.0, SETTINGS_SIZE.1)
                 .resizable(false)
                 .maximizable(false)

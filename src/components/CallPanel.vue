@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { answer, dtmf, hangup, hold, mute } from "../lib/api";
+import { t } from "../lib/i18n";
 import { store, who } from "../lib/state";
 import type { CallView } from "../lib/types";
 import Keypad from "./Keypad.vue";
@@ -30,35 +31,35 @@ function duration(ms: number) {
 }
 
 const status = computed(() => {
-  if (ringingIn.value) return "Appel entrant";
-  if (call.phase === "calling") return "Appel...";
-  if (call.phase === "ringing" || call.phase === "early") return "Sonnerie...";
-  if (call.phase === "connecting") return "Connexion...";
-  const t = call.sinceMs === null ? "" : duration(now.value - call.sinceMs);
-  return call.held ? `${t} - En attente` : t;
+  if (ringingIn.value) return t("call.incoming");
+  if (call.phase === "calling") return t("call.calling");
+  if (call.phase === "ringing" || call.phase === "early") return t("call.ringing");
+  if (call.phase === "connecting") return t("call.connecting");
+  const time = call.sinceMs === null ? "" : duration(now.value - call.sinceMs);
+  return call.held ? t("call.held", { time }) : time;
 });
 </script>
 
 <template>
-  <Card as="section" aria-label="Appel en cours">
+  <Card as="section" :aria-label="t('call.panel')">
     <div class="selectable truncate text-lg font-semibold">{{ who(call) }}</div>
     <div v-if="call.name && call.remote && call.name !== call.remote" class="selectable mt-0.5 min-h-3.75 text-sm text-muted">{{ call.remote }}</div>
     <div class="mt-0.5 min-h-3.75 text-sm text-muted">{{ status }}{{ account ? ` - ${account}` : "" }}</div>
 
     <div v-if="ringingIn" class="mt-3 grid grid-cols-2 gap-1.5">
-      <Button variant="ok" class="justify-center" @click="store.run(answer(call.call))">Décrocher</Button>
-      <Button variant="danger" class="justify-center" @click="store.run(hangup(call.call))">Refuser</Button>
+      <Button variant="ok" class="justify-center" @click="store.run(answer(call.call))">{{ t("call.answer") }}</Button>
+      <Button variant="danger" class="justify-center" @click="store.run(hangup(call.call))">{{ t("call.decline") }}</Button>
     </div>
     <template v-else>
       <div class="mt-3 grid grid-cols-2 gap-1.5">
         <!-- Hold and mute reflect the backend state only, never toggled locally. -->
-        <Button :variant="call.held ? 'on' : 'ghost'" class="justify-center" :aria-pressed="call.held" :disabled="!up" @click="store.run(hold(call.call, !call.held))">Attente</Button>
-        <Button :variant="call.muted ? 'on' : 'ghost'" class="justify-center" :aria-pressed="call.muted" :disabled="!up" @click="store.run(mute(call.call, !call.muted))">Muet</Button>
-        <Button :variant="pad ? 'on' : 'ghost'" class="justify-center" :aria-pressed="pad" :disabled="!up" @click="pad = !pad">Clavier</Button>
-        <Button :variant="store.transfer ? 'on' : 'ghost'" class="justify-center" :aria-pressed="!!store.transfer" :disabled="!up" @click="store.transfer || store.transferTo('')">Transférer</Button>
+        <Button :variant="call.held ? 'on' : 'ghost'" class="justify-center" :aria-pressed="call.held" :disabled="!up" @click="store.run(hold(call.call, !call.held))">{{ t("call.hold") }}</Button>
+        <Button :variant="call.muted ? 'on' : 'ghost'" class="justify-center" :aria-pressed="call.muted" :disabled="!up" @click="store.run(mute(call.call, !call.muted))">{{ t("call.mute") }}</Button>
+        <Button :variant="pad ? 'on' : 'ghost'" class="justify-center" :aria-pressed="pad" :disabled="!up" @click="pad = !pad">{{ t("common.keypad") }}</Button>
+        <Button :variant="store.transfer ? 'on' : 'ghost'" class="justify-center" :aria-pressed="!!store.transfer" :disabled="!up" @click="store.transfer || store.transferTo('')">{{ t("call.transfer") }}</Button>
       </div>
       <Keypad v-if="pad && up" @key="(k) => store.run(dtmf(call.call, k))" />
-      <Button variant="danger" class="mt-2 w-full justify-center" @click="store.run(hangup(call.call))">Raccrocher</Button>
+      <Button variant="danger" class="mt-2 w-full justify-center" @click="store.run(hangup(call.call))">{{ t("call.hangup") }}</Button>
     </template>
 
     <ErrorMessage v-if="call.error" class="selectable mt-2">{{ call.error }}</ErrorMessage>

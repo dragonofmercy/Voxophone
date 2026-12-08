@@ -1,5 +1,6 @@
 //! Incoming-call ringtone, played with rodio on its own thread (WASAPI output devices through cpal).
 //! The waiting beep stays a PJSIP tone in the call device (vox.c).
+use crate::i18n::t;
 use crate::store::{volume_level, Settings, MAX_RING_VOLUME};
 use rodio::buffer::SamplesBuffer;
 use rodio::cpal::traits::{DeviceTrait, HostTrait};
@@ -16,7 +17,6 @@ const MAX_FILE: u64 = 20 * 1024 * 1024;
 const TEST_LENGTH: Duration = Duration::from_secs(5);
 /// Longer files are cut: a ringtone loops anyway, and this bounds the decoded memory (~20 MB at 48 kHz stereo).
 const MAX_SECONDS: usize = 60;
-pub const UNREADABLE: &str = "Sonnerie personnalisée illisible, sonnerie par défaut utilisée.";
 
 /// What to play and where, resolved on the ring thread (file read and device lookup can take time).
 struct Ring {
@@ -160,13 +160,13 @@ fn decodes(tone: &Arc<[u8]>) -> bool {
 
 /// Reads and test-decodes a ringtone file; the error is shown when the user picks the file.
 pub fn read_tone(path: &str) -> Result<Arc<[u8]>, String> {
-    let len = std::fs::metadata(path).map_err(|_| "fichier introuvable".to_string())?.len();
+    let len = std::fs::metadata(path).map_err(|_| t("ring.notFound"))?.len();
     if len > MAX_FILE {
-        return Err("fichier trop volumineux (20 Mo au maximum)".into());
+        return Err(t("ring.tooLarge"));
     }
-    let tone: Arc<[u8]> = std::fs::read(path).map_err(|_| "fichier illisible".to_string())?.into();
+    let tone: Arc<[u8]> = std::fs::read(path).map_err(|_| t("ring.readFailed"))?.into();
     if !decodes(&tone) {
-        return Err("format audio non reconnu".into());
+        return Err(t("ring.unknownFormat"));
     }
     Ok(tone)
 }
@@ -178,7 +178,7 @@ fn load_tone(path: Option<&str>) -> (Arc<[u8]>, Option<String>) {
         Some(Ok(tone)) => (tone, None),
         Some(Err(e)) => {
             eprintln!("ring: custom ringtone: {e}");
-            (DEFAULT_TONE.into(), Some(UNREADABLE.into()))
+            (DEFAULT_TONE.into(), Some(t("ring.unreadable")))
         }
     }
 }
@@ -238,8 +238,8 @@ mod tests {
 
         assert_eq!(load_tone(None), (DEFAULT_TONE.into(), None));
         assert_eq!(load_tone(Some(&path(&good))).1, None);
-        assert_eq!(load_tone(Some(&path(&bad))), (DEFAULT_TONE.into(), Some(UNREADABLE.into())));
-        assert_eq!(load_tone(Some(&path(&d.path().join("missing.wav")))), (DEFAULT_TONE.into(), Some(UNREADABLE.into())));
-        assert_eq!(read_tone(&path(&bad)), Err("format audio non reconnu".into()));
+        assert_eq!(load_tone(Some(&path(&bad))), (DEFAULT_TONE.into(), Some(t("ring.unreadable"))));
+        assert_eq!(load_tone(Some(&path(&d.path().join("missing.wav")))), (DEFAULT_TONE.into(), Some(t("ring.unreadable"))));
+        assert_eq!(read_tone(&path(&bad)), Err(t("ring.unknownFormat")));
     }
 }

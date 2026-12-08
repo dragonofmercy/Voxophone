@@ -3,10 +3,11 @@ import { check, type Update } from "@tauri-apps/plugin-updater";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { markRaw, reactive } from "vue";
 import { getConfig, getHistory, getState, openWindow } from "./api";
+import { t } from "./i18n";
 import type { Account, AppState, Config, HistoryEntry } from "./types";
 
 /** Label of a call or history entry: name, else number, never a host. */
-export const who = (c: { name: string; remote: string }) => c.name || c.remote || "Inconnu";
+export const who = (c: { name: string; remote: string }) => c.name || c.remote || t("common.unknown");
 
 /** Window label: "main" or "settings" (tray.rs open_window). Each window has its own store. */
 export const view = getCurrentWindow().label;

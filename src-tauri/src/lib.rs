@@ -1,6 +1,7 @@
 mod app;
 mod autostart;
 mod commands;
+mod i18n;
 pub mod model;
 mod ring;
 pub mod sip;

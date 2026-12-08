@@ -1,5 +1,6 @@
 use super::blf::{parse_dialog_info, BlfState};
 use super::{dial_number, display_remote};
+use crate::i18n::{t, t_args};
 use crate::sip::{CallId, CallPhase, SipEvent};
 use serde::{Deserialize, Serialize};
 
@@ -91,9 +92,9 @@ pub struct AppState {
 pub fn reg_reason(code: u16) -> String {
     match code {
         200 => String::new(),
-        401 | 403 => "Mot de passe ou identifiant incorrect".into(),
-        0 | 408 | 503 => "Serveur injoignable".into(),
-        c => format!("Erreur d'enregistrement ({c})"),
+        401 | 403 => t("registration.badCredentials"),
+        0 | 408 | 503 => t("registration.unreachable"),
+        c => t_args("registration.error", &[("code", &c.to_string())]),
     }
 }
 
@@ -281,7 +282,7 @@ impl AppState {
             SipEvent::Transfer { call, code } => {
                 if *code >= 300 {
                     if let Some(c) = self.find_call(*call) {
-                        c.error = Some("Transfert refusé".into());
+                        c.error = Some(t("call.transferRefused"));
                     }
                 }
                 vec![]

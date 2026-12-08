@@ -83,7 +83,7 @@ static void on_call_media_state(pjsua_call_id call_id)
         /* Held first: it clears the call's error in the UI state, which must not wipe the audio error. */
         emit(VOX_EV_HELD, ci.acc_id, call_id, 0, 0, NULL, NULL, NULL);
         if (st != PJ_SUCCESS)
-            emit(VOX_EV_MEDIA_ERROR, ci.acc_id, call_id, st, 0, "Audio indisponible", NULL, NULL);
+            emit(VOX_EV_MEDIA_ERROR, ci.acc_id, call_id, st, 0, "call.audioUnavailable", NULL, NULL);
     } else if (ci.media_status == PJSUA_CALL_MEDIA_LOCAL_HOLD) {
         emit(VOX_EV_HELD, ci.acc_id, call_id, 0, 1, NULL, NULL, NULL);
     } else if (ci.media_status == PJSUA_CALL_MEDIA_REMOTE_HOLD) {
@@ -91,9 +91,9 @@ static void on_call_media_state(pjsua_call_id call_id)
         pj_status_t st = pjsua_conf_connect(ci.conf_slot, 0);
         emit(VOX_EV_HELD, ci.acc_id, call_id, 0, 0, NULL, NULL, NULL);
         if (st != PJ_SUCCESS)
-            emit(VOX_EV_MEDIA_ERROR, ci.acc_id, call_id, st, 0, "Audio indisponible", NULL, NULL);
+            emit(VOX_EV_MEDIA_ERROR, ci.acc_id, call_id, st, 0, "call.audioUnavailable", NULL, NULL);
     } else if (ci.media_status == PJSUA_CALL_MEDIA_ERROR || (ci.media_status == PJSUA_CALL_MEDIA_NONE && ci.state == PJSIP_INV_STATE_CONFIRMED)) {
-        emit(VOX_EV_MEDIA_ERROR, ci.acc_id, call_id, 0, 0, "Erreur audio", NULL, NULL);
+        emit(VOX_EV_MEDIA_ERROR, ci.acc_id, call_id, 0, 0, "call.audioError", NULL, NULL);
     }
 }
 

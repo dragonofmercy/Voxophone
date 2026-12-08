@@ -2,6 +2,7 @@
 import { Grid3x3 } from "@lucide/vue";
 import { ref } from "vue";
 import { dial } from "../lib/api";
+import { t } from "../lib/i18n";
 import { store } from "../lib/state";
 import Keypad from "./Keypad.vue";
 import Button from "./ui/Button.vue";
@@ -21,9 +22,9 @@ function submit() {
 <template>
   <form @submit.prevent="submit">
     <div class="flex gap-1.5">
-      <Input v-model="number" class="min-w-0 flex-1" placeholder="Numéro" aria-label="Numéro à appeler" autocomplete="off" />
-      <Button variant="ghost" size="compact" aria-label="Clavier" :aria-pressed="pad" title="Clavier" @click="pad = !pad"><Grid3x3 :size="16" aria-hidden="true" /></Button>
-      <Button type="submit" variant="ok" size="compact" :disabled="!number.trim()">Appeler</Button>
+      <Input v-model="number" class="min-w-0 flex-1" :placeholder="t('dial.placeholder')" :aria-label="t('dial.label')" autocomplete="off" />
+      <Button variant="ghost" size="compact" :aria-label="t('common.keypad')" :aria-pressed="pad" :title="t('common.keypad')" @click="pad = !pad"><Grid3x3 :size="16" aria-hidden="true" /></Button>
+      <Button type="submit" variant="ok" size="compact" :disabled="!number.trim()">{{ t("dial.call") }}</Button>
     </div>
     <Keypad v-if="pad" @key="(k) => (number += k)" />
   </form>

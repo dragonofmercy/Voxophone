@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watchEffect, type Directive } from "vue";
 import { blindTransfer, completeAttended, dial, hangup, hold } from "../lib/api";
+import { t } from "../lib/i18n";
 import { store, who } from "../lib/state";
 import type { CallView } from "../lib/types";
 import Button from "./ui/Button.vue";
@@ -92,22 +93,22 @@ function cancel() {
 
 <template>
   <!-- Escape only when focus is inside the panel. -->
-  <Card v-if="store.transfer" role="dialog" aria-label="Transfert" tabindex="-1" @keydown="(e: KeyboardEvent) => e.key === 'Escape' && !completing && cancel()">
-    <SectionTitle>Transfert</SectionTitle>
+  <Card v-if="store.transfer" role="dialog" :aria-label="t('transfer.title')" tabindex="-1" @keydown="(e: KeyboardEvent) => e.key === 'Escape' && !completing && cancel()">
+    <SectionTitle>{{ t("transfer.title") }}</SectionTitle>
     <template v-if="!store.transfer.consulting">
-      <Input v-model="store.transfer.target" v-focus class="w-full" placeholder="Numéro ou poste" aria-label="Numéro de destination" autocomplete="off" />
+      <Input v-model="store.transfer.target" v-focus class="w-full" :placeholder="t('transfer.placeholder')" :aria-label="t('transfer.label')" autocomplete="off" />
       <div class="mt-2 flex gap-1.5">
-        <Button variant="primary" size="tight" class="flex-1 justify-center" :disabled="!target" @click="direct">Transfert direct</Button>
-        <Button variant="ghost" size="tight" class="flex-1 justify-center" :disabled="!target" @click="supervised">Transfert supervisé</Button>
+        <Button variant="primary" size="tight" class="flex-1 justify-center" :disabled="!target" @click="direct">{{ t("transfer.blind") }}</Button>
+        <Button variant="ghost" size="tight" class="flex-1 justify-center" :disabled="!target" @click="supervised">{{ t("transfer.attended") }}</Button>
       </div>
-      <Button variant="ghost" class="mt-1.5 w-full justify-center" @click="cancel">Fermer</Button>
+      <Button variant="ghost" class="mt-1.5 w-full justify-center" @click="cancel">{{ t("common.close") }}</Button>
     </template>
-    <p v-else-if="completing" class="m-0 text-muted">Transfert en cours...</p>
+    <p v-else-if="completing" class="m-0 text-muted">{{ t("transfer.completing") }}</p>
     <template v-else>
-      <p class="m-0 text-muted">Consultation : {{ consult ? `${who(consult)} - ${consult.phase === "confirmed" ? "en ligne" : "appel..."}` : "appel..." }}</p>
+      <p class="m-0 text-muted">{{ t("transfer.consulting", { status: consult ? `${who(consult)} - ${consult.phase === "confirmed" ? t("transfer.online") : t("transfer.dialing")}` : t("transfer.dialing") }) }}</p>
       <div class="mt-2 flex gap-1.5">
-        <Button v-if="consult?.phase === 'confirmed'" variant="primary" size="tight" class="flex-1 justify-center" @click="complete">Terminer le transfert</Button>
-        <Button variant="ghost" size="tight" class="flex-1 justify-center" @click="cancel">Annuler</Button>
+        <Button v-if="consult?.phase === 'confirmed'" variant="primary" size="tight" class="flex-1 justify-center" @click="complete">{{ t("transfer.complete") }}</Button>
+        <Button variant="ghost" size="tight" class="flex-1 justify-center" @click="cancel">{{ t("common.cancel") }}</Button>
       </div>
     </template>
     <!-- While consulting, the call panel shows the consult call: errors of the held call (e.g. a refused transfer) show here. -->

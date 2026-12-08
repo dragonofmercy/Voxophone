@@ -1,4 +1,5 @@
 //! Glue between the SIP engine, the UI state and the store, kept by Tauri as managed state.
+use crate::i18n::{t, t_args};
 use crate::model::state::{AppState, Effect, RegView};
 use crate::ring::Ringer;
 use crate::sip::{AccountCfg, SipCommand, SipEngine, SipEvent};
@@ -12,7 +13,6 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_notification::NotificationExt;
 
-const SAVE_ERROR: &str = "Impossible d'enregistrer la configuration";
 const WATCHDOG_PERIOD: Duration = Duration::from_secs(60);
 
 pub struct App {
@@ -113,10 +113,10 @@ impl App {
         self.state.lock().unwrap().set_watched(&a.key, extensions.clone());
         if readd {
             let Some(password) = self.secrets.get(&a.key) else {
-                return self.set_reg(&a.key, RegView::Failed("Mot de passe manquant".into()));
+                return self.set_reg(&a.key, RegView::Failed(t("registration.missingPassword")));
             };
             if self.engine.lock().unwrap().is_none() {
-                return self.set_reg(&a.key, RegView::Failed("Moteur SIP indisponible".into()));
+                return self.set_reg(&a.key, RegView::Failed(t("errors.sipEngineUnavailable")));
             }
             // Orange until the first final answer; before the send, so the engine's own report always comes after.
             self.set_reg(&a.key, RegView::Registering);
@@ -142,7 +142,7 @@ impl App {
         let out = f(&mut next)?;
         store::save(&self.dir, &next).map_err(|e| {
             eprintln!("store: save failed: {e}");
-            SAVE_ERROR.to_string()
+            t("errors.saveConfig")
         })?;
         *cfg = next;
         Ok(out)
@@ -157,7 +157,7 @@ impl App {
         let stored = match &password {
             Some(pw) => self.secrets.set(&saved.key, pw).map_err(|e| {
                 eprintln!("secrets: {e}");
-                "Impossible d'enregistrer le mot de passe".to_string()
+                t("errors.savePassword")
             }),
             None => Ok(()),
         };
@@ -170,7 +170,7 @@ impl App {
     pub fn delete_account(&self, key: &str) -> Result<(), String> {
         self.update_config(|cfg| {
             if !cfg.accounts.iter().any(|a| a.key == key) {
-                return Err("Compte inconnu".into());
+                return Err(t("errors.unknownAccount"));
             }
             cfg.accounts.retain(|a| a.key != key);
             set_default(cfg, None);
@@ -186,7 +186,7 @@ impl App {
     pub fn set_default_account(&self, key: &str) -> Result<(), String> {
         self.update_config(|cfg| {
             if !cfg.accounts.iter().any(|a| a.key == key) {
-                return Err("Compte inconnu".into());
+                return Err(t("errors.unknownAccount"));
             }
             set_default(cfg, Some(key));
             Ok(())
@@ -203,7 +203,7 @@ impl App {
         settings.clamp_volumes();
         if settings.ringtone != old.ringtone {
             if let Some(path) = &settings.ringtone {
-                crate::ring::read_tone(path).map_err(|e| format!("Sonnerie refusée : {e}."))?;
+                crate::ring::read_tone(path).map_err(|e| t_args("errors.ringtoneRefused", &[("reason", &e)]))?;
             }
         }
         let mut autostart = Ok(());
@@ -318,7 +318,13 @@ fn run_events(handle: AppHandle, rx: Receiver<SipEvent>) {
             match effect {
                 Effect::Ring => {
                     app.ringer.ring(&app.cfg.lock().unwrap().settings);
-                    if let Err(e) = handle.notification().builder().title("Voxophone").body(if ringing.is_empty() { "Appel entrant".into() } else { format!("Appel de {ringing}") }).show() {
+                    if let Err(e) = handle
+                        .notification()
+                        .builder()
+                        .title("Voxophone")
+                        .body(if ringing.is_empty() { t("notifications.incomingCall") } else { t_args("notifications.callFrom", &[("name", &ringing)]) })
+                        .show()
+                    {
                         eprintln!("app: notification failed: {e}");
                     }
                     tray::show_window(&handle);
@@ -424,7 +430,7 @@ mod tests {
         let (app, _dir) = app(Config { save_blocked: true, ..cfg() });
         let mut n = Account::new("C", "103");
         n.key = "c".into();
-        assert_eq!(app.save_account(n, Some("pw".into())), Err(SAVE_ERROR.to_string()));
+        assert_eq!(app.save_account(n, Some("pw".into())), Err(t("errors.saveConfig")));
         assert_eq!(app.secrets.get("c"), None);
         assert_eq!(app.cfg.lock().unwrap().accounts.len(), 2);
     }

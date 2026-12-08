@@ -1,5 +1,6 @@
 import "./app.css";
 import { createApp } from "vue";
+import { i18n } from "./lib/i18n";
 import { view } from "./lib/state";
 import App from "./views/App.vue";
 import Settings from "./views/Settings.vue";
@@ -10,6 +11,7 @@ document.addEventListener("contextmenu", (e) => {
 });
 
 const app = createApp(view === "settings" ? Settings : App);
+app.use(i18n);
 app.mount("#app");
 
 export default app;

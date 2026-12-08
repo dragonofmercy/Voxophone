@@ -1,5 +1,6 @@
 use super::ffi::PjShim;
 use super::{AccId, AudioDevice, CallId, CallPhase, SipCommand, SipEvent};
+use crate::i18n::t;
 use std::collections::HashMap;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::thread::JoinHandle;
@@ -243,7 +244,7 @@ impl Engine {
                 if let Err(st) = self.shim.hold(call, on) {
                     // The real hold state only changes through Held events, so the user must learn the request failed.
                     eprintln!("sip: hold failed (status {st})");
-                    let _ = self.events.send(SipEvent::MediaError { call, text: "Mise en attente impossible".into() });
+                    let _ = self.events.send(SipEvent::MediaError { call, text: t("call.holdFailed") });
                 }
             }
             SipCommand::Mute(call, on) => {
@@ -251,8 +252,8 @@ impl Engine {
                     Ok(()) => SipEvent::Muted { call, muted: on },
                     Err(st) => {
                         eprintln!("sip: mute failed (status {st})");
-                        let text = if on { "Coupure du micro impossible" } else { "Réactivation du micro impossible" };
-                        SipEvent::MediaError { call, text: text.into() }
+                        let text = if on { t("call.muteFailed") } else { t("call.unmuteFailed") };
+                        SipEvent::MediaError { call, text }
                     }
                 };
                 let _ = self.events.send(event);
@@ -311,7 +312,7 @@ impl Engine {
     fn transfer_sent(&self, call: CallId, result: Result<(), i32>) {
         if let Err(st) = result {
             eprintln!("sip: transfer failed (status {st})");
-            let _ = self.events.send(SipEvent::MediaError { call, text: "Transfert impossible".into() });
+            let _ = self.events.send(SipEvent::MediaError { call, text: t("call.transferFailed") });
         }
     }
 
@@ -365,7 +366,7 @@ impl Engine {
             EV_REG => self.key_of(ev.acc).map(|key| SipEvent::Registration { key, code, active: ev.state != 0 }),
             EV_INCOMING => self.key_of(ev.acc).map(|key| SipEvent::Incoming { key, call: ev.call, remote: ev.remote }),
             EV_CALL_STATE => call_phase(ev.state).map(|state| SipEvent::CallState { call: ev.call, state, code }),
-            EV_MEDIA_ERROR => Some(SipEvent::MediaError { call: ev.call, text: ev.text }),
+            EV_MEDIA_ERROR => Some(SipEvent::MediaError { call: ev.call, text: t(&ev.text) }),
             EV_TRANSFER => Some(SipEvent::Transfer { call: ev.call, code }),
             EV_HELD => Some(SipEvent::Held { call: ev.call, held: ev.state != 0 }),
             // `call` carries the buddy id and `remote` its URI: a NOTIFY racing an unwatch finds no entry, or a reused id with another URI, and is dropped.

@@ -1,3 +1,4 @@
+use crate::i18n::t;
 use auto_launch::{AutoLaunch, AutoLaunchBuilder, WindowsEnableMode};
 
 /// Per-user Run entry (HKCU, never HKLM) with a quoted exe path, so a path containing spaces still launches.
@@ -15,12 +16,12 @@ fn autolaunch() -> Result<AutoLaunch, String> {
 pub fn set_autostart(enabled: bool) -> Result<(), String> {
     // Dev and release share the "Voxophone" Run entry: enabling from dev would register the debug exe, disabling would remove the release's entry.
     if cfg!(debug_assertions) {
-        return Err("Le démarrage avec Windows ne peut pas être modifié depuis une version de développement".into());
+        return Err(t("errors.autostartDev"));
     }
     let launch = autolaunch()?;
     if enabled { launch.enable() } else { launch.disable() }.map_err(|e| e.to_string())?;
     if !enabled && launch.is_enabled().map_err(|e| e.to_string())? {
-        return Err("Voxophone est encore lancé pour tous les utilisateurs (registre HKLM) : supprimez cette entrée en administrateur".into());
+        return Err(t("errors.autostartHklm"));
     }
     Ok(())
 }

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, toRaw } from "vue";
 import { saveAccount } from "../lib/api";
+import { t } from "../lib/i18n";
 import { store } from "../lib/state";
 import BlfEditor from "./BlfEditor.vue";
 import Button from "./ui/Button.vue";
@@ -24,10 +25,10 @@ function close() {
 }
 
 function check() {
-  if (!/^\d+$/.test(a.extension.trim())) return "Le poste est obligatoire et ne doit contenir que des chiffres.";
-  if (isNew && !password.value) return "Le mot de passe est obligatoire.";
-  if (!a.server.trim()) return "Le serveur est obligatoire.";
-  if (!a.pickupPrefix.trim()) return "Le préfixe d'interception est obligatoire.";
+  if (!/^\d+$/.test(a.extension.trim())) return t("accountForm.errors.extension");
+  if (isNew && !password.value) return t("accountForm.errors.password");
+  if (!a.server.trim()) return t("accountForm.errors.server");
+  if (!a.pickupPrefix.trim()) return t("accountForm.errors.pickupPrefix");
   return null;
 }
 
@@ -52,42 +53,42 @@ function submit() {
 <template>
   <Dialog @cancel="close">
     <form class="flex flex-col gap-2.5" novalidate @submit.prevent="submit">
-      <SectionTitle>{{ isNew ? "Nouveau compte" : "Modifier le compte" }}</SectionTitle>
+      <SectionTitle>{{ isNew ? t("accountForm.titleNew") : t("accountForm.titleEdit") }}</SectionTitle>
       <label>
-        <FieldLabel>Nom affiché</FieldLabel>
+        <FieldLabel>{{ t("accountForm.displayName") }}</FieldLabel>
         <Input v-model="a.displayName" class="w-full" autocomplete="off" />
       </label>
       <label>
-        <FieldLabel>Poste</FieldLabel>
+        <FieldLabel>{{ t("common.extension") }}</FieldLabel>
         <Input v-model="a.extension" class="w-full" inputmode="numeric" autocomplete="off" required />
       </label>
       <label>
-        <FieldLabel>Mot de passe</FieldLabel>
-        <Input v-model="password" class="w-full" type="password" :placeholder="isNew ? '' : 'Inchangé'" autocomplete="new-password" :required="isNew" />
+        <FieldLabel>{{ t("accountForm.password") }}</FieldLabel>
+        <Input v-model="password" class="w-full" type="password" :placeholder="isNew ? '' : t('accountForm.passwordUnchanged')" autocomplete="new-password" :required="isNew" />
       </label>
       <label>
-        <FieldLabel>Serveur</FieldLabel>
+        <FieldLabel>{{ t("accountForm.server") }}</FieldLabel>
         <Input v-model="a.server" class="w-full" autocomplete="off" required />
       </label>
       <details class="group flex flex-col gap-2.5">
-        <summary class="cursor-pointer text-muted group-open:mb-2.5">Avancé</summary>
+        <summary class="cursor-pointer text-muted group-open:mb-2.5">{{ t("accountForm.advanced") }}</summary>
         <label>
-          <FieldLabel>Identifiant d'authentification</FieldLabel>
-          <Input v-model="auth" class="w-full" :placeholder="a.extension.trim() || 'Poste'" autocomplete="off" />
+          <FieldLabel>{{ t("accountForm.authUser") }}</FieldLabel>
+          <Input v-model="auth" class="w-full" :placeholder="a.extension.trim() || t('common.extension')" autocomplete="off" />
         </label>
         <label>
-          <FieldLabel>Préfixe d'interception</FieldLabel>
+          <FieldLabel>{{ t("accountForm.pickupPrefix") }}</FieldLabel>
           <Input v-model="a.pickupPrefix" class="w-full" autocomplete="off" required />
         </label>
       </details>
       <section class="mt-1">
-        <SectionTitle>Postes supervisés</SectionTitle>
+        <SectionTitle>{{ t("accountForm.blf") }}</SectionTitle>
         <BlfEditor v-model:blf="a.blf" />
       </section>
       <ErrorMessage v-if="store.error" class="selectable mt-2.5">{{ store.error }}</ErrorMessage>
       <div class="mt-3.5 flex justify-end gap-2">
-        <Button variant="ghost" @click="close">Annuler</Button>
-        <Button type="submit" variant="primary">Enregistrer</Button>
+        <Button variant="ghost" @click="close">{{ t("common.cancel") }}</Button>
+        <Button type="submit" variant="primary">{{ t("common.save") }}</Button>
       </div>
     </form>
   </Dialog>

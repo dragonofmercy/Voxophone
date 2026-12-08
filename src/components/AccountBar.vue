@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, useTemplateRef } from "vue";
 import { setDefaultAccount } from "../lib/api";
+import { t } from "../lib/i18n";
 import { store } from "../lib/state";
 import type { RegView } from "../lib/types";
 import StatusDot from "./ui/StatusDot.vue";
 
-const REG_TEXT: Record<RegView["kind"], string> = { off: "Non enregistré", registering: "Enregistrement en cours", ok: "Enregistré", failed: "Échec d'enregistrement" };
+const regText = (kind: RegView["kind"]) => t(`accounts.reg.${kind}`);
 const REG_TONE = { off: "grey", registering: "warn", ok: "ok", failed: "danger" } as const;
 
 // The number in grey after the name, unless the label already is the number.
@@ -47,18 +48,18 @@ onUnmounted(() => {
       <button
         type="button"
         class="flex h-8.5 w-full cursor-pointer items-center gap-2 rounded-md border border-line bg-field px-2.5 text-left font-sans text-base font-medium text-text focus-visible:border-cyan focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-cyan/15"
-        aria-label="Compte par défaut"
+        :aria-label="t('accounts.picker')"
         aria-haspopup="listbox"
         :aria-expanded="open"
         @click="open = !open"
       >
-        <StatusDot :tone="REG_TONE[worst.kind]" :label="REG_TEXT[worst.kind]" />
+        <StatusDot :tone="REG_TONE[worst.kind]" :label="regText(worst.kind)" />
         <span class="min-w-0 flex-1 truncate"
           >{{ current.label }}<span v-if="number(current)" class="ml-1.5 font-normal text-muted">{{ number(current) }}</span></span
         >
-        <span class="text-sm text-muted">{{ accounts.length }} comptes</span>
+        <span class="text-sm text-muted">{{ t("accounts.count", { count: accounts.length }) }}</span>
       </button>
-      <div v-if="open" class="absolute top-9.5 right-0 left-0 z-20 rounded-lg border border-line2 bg-panel p-1.25 shadow-[0_14px_34px_rgba(0,0,0,0.55)]" role="listbox" aria-label="Compte par défaut">
+      <div v-if="open" class="absolute top-9.5 right-0 left-0 z-20 rounded-lg border border-line2 bg-panel p-1.25 shadow-[0_14px_34px_rgba(0,0,0,0.55)]" role="listbox" :aria-label="t('accounts.picker')">
         <button
           v-for="a in accounts"
           :key="a.key"
@@ -69,20 +70,20 @@ onUnmounted(() => {
           :class="a.key === current.key ? 'bg-accent/24 text-white' : 'bg-transparent text-text hover:bg-accent/16'"
           @click="pick(a.key)"
         >
-          <StatusDot :tone="REG_TONE[a.reg.kind]" :label="REG_TEXT[a.reg.kind]" /><span class="min-w-0 flex-1 truncate"
+          <StatusDot :tone="REG_TONE[a.reg.kind]" :label="regText(a.reg.kind)" /><span class="min-w-0 flex-1 truncate"
             >{{ a.label }}<span v-if="number(a)" class="ml-1.5 font-normal text-muted">{{ number(a) }}</span></span
           >
         </button>
       </div>
     </template>
     <div v-else class="flex h-8.5 w-full items-center gap-2 rounded-md border border-line bg-field px-2.5 text-left font-sans text-base font-medium text-text">
-      <StatusDot :tone="REG_TONE[worst.kind]" :label="REG_TEXT[worst.kind]" /><span class="min-w-0 flex-1 truncate"
+      <StatusDot :tone="REG_TONE[worst.kind]" :label="regText(worst.kind)" /><span class="min-w-0 flex-1 truncate"
         >{{ current.label }}<span v-if="number(current)" class="ml-1.5 font-normal text-muted">{{ number(current) }}</span></span
       >
     </div>
     <template v-for="a in accounts" :key="a.key">
-      <p v-if="a.reg.kind === 'failed'" class="selectable mt-1 mb-0 text-sm text-danger">{{ a.key === current.key ? a.reg.reason : `Compte ${a.label} : ${a.reg.reason}` }}</p>
+      <p v-if="a.reg.kind === 'failed'" class="selectable mt-1 mb-0 text-sm text-danger">{{ a.key === current.key ? a.reg.reason : t("accounts.failed", { name: a.label, reason: a.reg.reason }) }}</p>
     </template>
   </div>
-  <p v-else class="my-[1em] flex flex-col items-start gap-2 text-muted">Aucun compte configuré</p>
+  <p v-else class="my-[1em] flex flex-col items-start gap-2 text-muted">{{ t("common.noAccount") }}</p>
 </template>

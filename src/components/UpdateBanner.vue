@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Update } from "@tauri-apps/plugin-updater";
 import { computed, ref } from "vue";
+import { t } from "../lib/i18n";
 import { store } from "../lib/state";
 import Button from "./ui/Button.vue";
 
@@ -32,19 +33,19 @@ async function install() {
     if (!busy.value) await update.install();
   } catch (e) {
     progress.value = null;
-    store.error = `Mise à jour impossible : ${e}`;
+    store.error = t("update.failed", { error: String(e) });
   }
 }
 </script>
 
 <template>
   <div class="flex flex-col gap-1 rounded-lg border border-cyan/45 bg-[linear-gradient(90deg,rgba(34,211,238,0.14),rgba(59,130,246,0.06))] px-2.5 py-2">
-    <strong class="text-base text-text">Voxophone {{ update.version }} est disponible</strong>
-    <small class="text-sm text-muted">Version actuelle : {{ update.currentVersion }}. Voxophone redémarre pour terminer la mise à jour.</small>
+    <strong class="text-base text-text">{{ t("update.available", { version: update.version }) }}</strong>
+    <small class="text-sm text-muted">{{ t("update.current", { version: update.currentVersion }) }}</small>
     <div class="mt-1 flex justify-end gap-1.5">
-      <Button variant="ghost" :disabled="progress !== null" @click="store.update = null">Plus tard</Button>
-      <Button variant="primary" :disabled="progress !== null || busy" :title="busy ? 'Impossible pendant un appel' : undefined" @click="install">
-        {{ progress !== null ? `Téléchargement ${progress} %` : ready ? "Installer maintenant" : "Installer" }}
+      <Button variant="ghost" :disabled="progress !== null" @click="store.update = null">{{ t("update.later") }}</Button>
+      <Button variant="primary" :disabled="progress !== null || busy" :title="busy ? t('update.busy') : undefined" @click="install">
+        {{ progress !== null ? t("update.downloading", { progress }) : ready ? t("update.installNow") : t("update.install") }}
       </Button>
     </div>
   </div>

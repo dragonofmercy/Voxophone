@@ -1,5 +1,6 @@
 //! Tauri commands: thin wrappers over `App`; every change is followed by a `state` event.
 use crate::app::{resolve_key, App};
+use crate::i18n::t;
 use crate::model::state::{AppState, HistoryEntry};
 use crate::sip::{pickup_uri, AudioDevice, CallId, SipCommand};
 use crate::store::{self, Account, Config, Settings};
@@ -51,7 +52,7 @@ pub fn save_settings(app: State<'_, App>, settings: Settings) -> Res {
 pub fn list_audio_devices(app: State<'_, App>) -> Res<Vec<AudioDevice>> {
     let (tx, rx) = std::sync::mpsc::channel();
     app.send(SipCommand::ListAudioDevices(tx));
-    rx.recv_timeout(Duration::from_secs(3)).map_err(|_| "Moteur SIP indisponible".to_string())
+    rx.recv_timeout(Duration::from_secs(3)).map_err(|_| t("errors.sipEngineUnavailable"))
 }
 
 /// Output devices for the ring (WASAPI names, unlike the PJSIP list). Enumeration takes time: off the main thread.
@@ -73,7 +74,7 @@ pub fn stop_ring_test(app: State<'_, App>) {
 
 #[tauri::command]
 pub fn dial(app: State<'_, App>, key: Option<String>, input: String) -> Res {
-    let key = resolve_key(&app.cfg.lock().unwrap(), key).ok_or("Aucun compte configuré")?;
+    let key = resolve_key(&app.cfg.lock().unwrap(), key).ok_or_else(|| t("common.noAccount"))?;
     app.send(SipCommand::MakeCall { key, uri: input });
     Ok(())
 }
@@ -124,7 +125,7 @@ pub fn complete_attended(app: State<'_, App>, handle: AppHandle, held: CallId, c
 pub fn pickup(app: State<'_, App>, key: String, extension: String) -> Res {
     let uri = {
         let cfg = app.cfg.lock().unwrap();
-        let a = cfg.accounts.iter().find(|a| a.key == key).ok_or("Compte inconnu")?;
+        let a = cfg.accounts.iter().find(|a| a.key == key).ok_or_else(|| t("errors.unknownAccount"))?;
         let prefix = if a.pickup_prefix.is_empty() { "**" } else { &a.pickup_prefix };
         pickup_uri(prefix, &extension, &a.server)
     };
