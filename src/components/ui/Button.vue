@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Wallo's button. Attributes (disabled, aria-*, title, autofocus, listeners) fall through to the <button>.
-const { variant = "default", size = "md", type = "button" } = defineProps<{ variant?: "default" | "primary" | "ok" | "ghost" | "on" | "danger"; size?: "md" | "sm" | "icon" | "compact" | "tight" | "key"; type?: "button" | "submit" }>();
+const { variant = "default", size = "md", type = "button" } = defineProps<{ variant?: "default" | "primary" | "ghost" | "on" | "danger"; size?: "md" | "sm" | "icon" | "compact" | "tight" | "key"; type?: "button" | "submit" }>();
 </script>
 
 <script lang="ts">
@@ -10,7 +10,6 @@ const ACCENT_HOVER = "hover:enabled:border-accent hover:enabled:ring-accent/14";
 const VARIANTS = {
   default: `border-line2 bg-[rgba(15,32,58,0.9)] text-text ${ACCENT_HOVER}`,
   primary: `border-accent-hi bg-accent text-white ${ACCENT_HOVER}`,
-  ok: `border-ok bg-ok text-[#0a1422] ${ACCENT_HOVER}`,
   ghost: `border-line2 bg-transparent text-muted hover:enabled:bg-white/4 hover:enabled:text-text ${ACCENT_HOVER}`,
   /** A pressed ghost toggle (call panel). */
   on: `border-accent bg-accent/24 text-text hover:enabled:bg-white/4 ${ACCENT_HOVER}`,
