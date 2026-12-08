@@ -38,7 +38,8 @@ const dot = computed(() => (!up.value ? "bg-grey" : call.held ? "bg-warn" : "bg-
 
 <template>
   <Card as="section" :aria-label="t('call.panel')">
-    <div class="flex items-center gap-3.5">
+    <!-- Same fixed height as DialPad: the strip does not move between call states or with the keypad hidden. -->
+    <div class="flex h-25 items-center gap-3.5">
       <RoundButton v-if="ringingIn" variant="ok" :aria-label="t('call.answer')" :title="t('call.answer')" @click="store.run(answer(call.call))"><Phone :size="24" aria-hidden="true" /></RoundButton>
       <RoundButton v-else variant="danger" :aria-label="t('call.hangup')" :title="t('call.hangup')" @click="store.run(hangup(call.call))"><PhoneOff :size="24" aria-hidden="true" /></RoundButton>
 

@@ -22,7 +22,8 @@ function submit() {
 
 <template>
   <Card>
-    <form class="flex items-center gap-3.5" @submit.prevent="submit">
+    <!-- h-25 = the keypad's height (4 keys of 22px + gaps): the strip keeps one height whatever is shown (CallPanel too). -->
+    <form class="flex h-25 items-center gap-3.5" @submit.prevent="submit">
       <RoundButton type="submit" variant="ok" :disabled="!number.trim()" :aria-label="t('dial.call')" :title="t('dial.call')"><Phone :size="24" aria-hidden="true" /></RoundButton>
       <div class="flex min-w-0 flex-1 gap-1.5">
         <Input v-model="number" class="min-w-0 flex-1" :placeholder="t('dial.placeholder')" :aria-label="t('dial.label')" autocomplete="off" />
