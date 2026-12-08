@@ -73,7 +73,7 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app, event| match event {
-            // "Rester dans la zone de notification" off: closing the main window quits.
+            // keep_in_tray off ("Minimiser dans la barre des tâches"): closing the main window quits.
             tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::Destroyed, .. } if label == "main" && !keep_in_tray(app) => tray::quit(app),
             // Closing the window keeps Voxophone in the tray; only "Quitter" (app.exit) carries an exit code.
             tauri::RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
