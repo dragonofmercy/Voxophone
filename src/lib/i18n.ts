@@ -8,5 +8,5 @@ export type MessageKey = Keys<typeof fr>;
 // Only French for now: a language setting comes later, this is the one place the frontend picks the locale. Rust reads the same catalog (src-tauri/src/i18n.rs).
 export const i18n = createI18n({ legacy: false, locale: "fr", fallbackLocale: "fr", messages: { fr } });
 
-/** Translated text of `key`, with `{name}` placeholders filled from `named`. */
-export const t = (key: MessageKey, named: Record<string, unknown> = {}) => i18n.global.t(key, named);
+/** Translated text of `key`, with `{name}` placeholders filled from `named`; `plural` picks a form of "zero | one | many" texts. */
+export const t = (key: MessageKey, named: Record<string, unknown> = {}, plural?: number) => (plural === undefined ? i18n.global.t(key, named) : i18n.global.t(key, named, plural));

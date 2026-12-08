@@ -7,6 +7,9 @@ export interface AccountView {
   label: string;
   reg: RegView;
   isDefault: boolean;
+  /** Voicemail messages from the last MWI NOTIFY. */
+  voicemailNew: number;
+  voicemailOld: number;
 }
 
 export type CallPhase = "calling" | "ringing" | "early" | "connecting" | "confirmed" | "disconnected";
@@ -53,6 +56,7 @@ export interface Account {
   authUser: string | null;
   server: string;
   pickupPrefix: string;
+  voicemailNumber: string;
   /** "ext" or "ext|name". */
   blf: string[];
   isDefault: boolean;

@@ -101,7 +101,7 @@ class Store {
   /** Opens AccountForm on a copy of `a`, or on a new account. */
   editAccount(a?: Account) {
     this.error = null;
-    this.form = a ? { ...a, blf: [...a.blf] } : { key: "", displayName: "", extension: "", authUser: null, server: "198.51.100.250", pickupPrefix: "**", blf: [], isDefault: false };
+    this.form = a ? { ...a, blf: [...a.blf] } : { key: "", displayName: "", extension: "", authUser: null, server: "198.51.100.250", pickupPrefix: "**", voicemailNumber: "*97", blf: [], isDefault: false };
   }
 
   toggleKeypad() {

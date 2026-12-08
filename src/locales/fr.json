@@ -39,12 +39,14 @@
     "advanced": "Avancé",
     "authUser": "Identifiant d'authentification",
     "pickupPrefix": "Préfixe d'interception",
+    "voicemailNumber": "Numéro de la messagerie vocale",
     "blf": "Postes supervisés",
     "errors": {
       "extension": "Le poste est obligatoire et ne doit contenir que des chiffres.",
       "password": "Le mot de passe est obligatoire.",
       "server": "Le serveur est obligatoire.",
-      "pickupPrefix": "Le préfixe d'interception est obligatoire."
+      "pickupPrefix": "Le préfixe d'interception est obligatoire.",
+      "voicemailNumber": "Le numéro de la messagerie vocale est obligatoire."
     }
   },
   "blf": {
@@ -100,7 +102,9 @@
   "dial": {
     "placeholder": "Numéro",
     "label": "Numéro à appeler",
-    "call": "Appeler"
+    "call": "Appeler",
+    "voicemail": "Messagerie vocale",
+    "voicemailLabel": "Messagerie vocale | Messagerie vocale, {count} nouveau message | Messagerie vocale, {count} nouveaux messages"
   },
   "recents": {
     "title": "Journal",

@@ -7,6 +7,7 @@ export const getConfig = () => invoke<Config>("get_config");
 export const getHistory = () => invoke<HistoryEntry[]>("get_history");
 export const setDefaultAccount = (key: string) => invoke<void>("set_default_account", { key });
 export const dial = (key: string | null, input: string) => invoke<void>("dial", { key, input });
+export const voicemail = () => invoke<void>("voicemail");
 export const pickup = (key: string, extension: string) => invoke<void>("pickup", { key, extension });
 export const answer = (call: number) => invoke<void>("answer", { call });
 export const hangup = (call: number) => invoke<void>("hangup", { call });

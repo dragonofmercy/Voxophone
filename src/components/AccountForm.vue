@@ -29,13 +29,23 @@ function check() {
   if (isNew && !password.value) return t("accountForm.errors.password");
   if (!a.server.trim()) return t("accountForm.errors.server");
   if (!a.pickupPrefix.trim()) return t("accountForm.errors.pickupPrefix");
+  if (!a.voicemailNumber.trim()) return t("accountForm.errors.voicemailNumber");
   return null;
 }
 
 function submit() {
   store.error = check();
   if (store.error) return;
-  const account = { ...toRaw(a), blf: [...a.blf], displayName: a.displayName.trim(), extension: a.extension.trim(), authUser: auth.value.trim() || null, server: a.server.trim(), pickupPrefix: a.pickupPrefix.trim() };
+  const account = {
+    ...toRaw(a),
+    blf: [...a.blf],
+    displayName: a.displayName.trim(),
+    extension: a.extension.trim(),
+    authUser: auth.value.trim() || null,
+    server: a.server.trim(),
+    pickupPrefix: a.pickupPrefix.trim(),
+    voicemailNumber: a.voicemailNumber.trim(),
+  };
   const before = new Set(store.config.accounts.map((x) => x.key));
   saveAccount(account, password.value || null).then(close, (err) => {
     store.fail(err);
@@ -79,6 +89,10 @@ function submit() {
         <label>
           <FieldLabel>{{ t("accountForm.pickupPrefix") }}</FieldLabel>
           <Input v-model="a.pickupPrefix" class="w-full" autocomplete="off" required />
+        </label>
+        <label>
+          <FieldLabel>{{ t("accountForm.voicemailNumber") }}</FieldLabel>
+          <Input v-model="a.voicemailNumber" class="w-full" autocomplete="off" required />
         </label>
       </details>
       <section class="mt-1">
