@@ -190,16 +190,18 @@ function remove() {
                         <FieldLabel>{{ t("hotkeys.editor.kind") }}</FieldLabel>
                         <Select v-model="kind" :options="kindOptions" :label="t('hotkeys.editor.kind')" />
                     </div>
+                    <label>
+                        <FieldLabel>{{ kind === "separator" ? t("hotkeys.editor.title") : t("hotkeys.editor.label") }}</FieldLabel>
+                        <Input v-model="name" class="w-full" :placeholder="kind === 'separator' ? '' : t('hotkeys.editor.namePlaceholder')" autocomplete="off" :required="kind === 'separator'" />
+                    </label>
                     <div class="grid grid-cols-2 gap-4">
                         <label v-if="kind !== 'separator'">
                             <FieldLabel>{{ kind === "blf" ? t("common.extension") : t("hotkeys.editor.target") }}</FieldLabel>
                             <Input v-model="target" class="w-full" :inputmode="kind === 'blf' ? 'numeric' : 'text'" autocomplete="off" autofocus required />
                         </label>
-                        <Checkbox v-if="kind !== 'separator'" v-model="showTarget">{{ t("hotkeys.editor.showTarget") }}</Checkbox>
-                        <label>
-                            <FieldLabel>{{ kind === "separator" ? t("hotkeys.editor.title") : t("hotkeys.editor.name") }}</FieldLabel>
-                            <Input v-model="name" class="w-full" :placeholder="kind === 'separator' ? '' : t('hotkeys.editor.namePlaceholder')" autocomplete="off" :required="kind === 'separator'" />
-                        </label>
+                        <div class="self-end flex h-8.5" v-if="kind !== 'separator'">
+                            <Checkbox class="self-center"  v-model="showTarget">{{ t("hotkeys.editor.showTarget") }}</Checkbox>
+                        </div>
                         <div v-if="kind === 'speedDial'">
                             <FieldLabel>{{ t("hotkeys.editor.inCall") }}</FieldLabel>
                             <Select v-model="inCall" :options="inCallOptions" :label="t('hotkeys.editor.inCall')" />
