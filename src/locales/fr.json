@@ -174,8 +174,7 @@
             "audio": "Audio",
             "accounts": "Comptes",
             "advanced": "Avancé",
-            "about": "À propos",
-            "debug": "Debug"
+            "about": "À propos"
         },
         "general": {
             "startup": "Démarrage",
