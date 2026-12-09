@@ -106,7 +106,7 @@ function callBack(e: HistoryEntry) {
                     </tbody>
                 </table>
             </div>
-            <div class="flex h-7 flex-none items-center justify-between border-t border-line2 px-2 text-2xs text-muted">
+            <div class="flex h-7 flex-none items-center justify-between border-t px-2 text-2xs text-muted">
                 <span>{{ t("recents.count", { count: recent.length }, recent.length) }}</span>
                 <LinkButton @click="confirming = true">{{ t("recents.clear") }}</LinkButton>
             </div>

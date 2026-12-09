@@ -161,7 +161,7 @@ function remove() {
 
 <template>
     <div class="flex h-full text-base">
-        <nav class="flex w-50 shrink-0 flex-col gap-0.5 border-r bg-bg0/50 p-2.5" :aria-label="t('common.settings')">
+        <nav class="flex w-50 shrink-0 flex-col gap-0.5 border-r bg-card p-2.5" :aria-label="t('common.settings')">
             <NavItem v-for="s in SECTIONS" :key="s.id" :icon="s.icon" :label="sectionLabel(s.id)" :active="store.section === s.id" @click="store.section = s.id" />
             <hr class="mx-1 my-1.5 border-0 border-t" />
             <NavItem :icon="ABOUT.icon" :label="sectionLabel(ABOUT.id)" :active="store.section === ABOUT.id" @click="store.section = ABOUT.id" />
