@@ -11,7 +11,7 @@ import FieldLabel from "./ui/FieldLabel.vue";
 import Input from "./ui/Input.vue";
 import SectionTitle from "./ui/SectionTitle.vue";
 import Select from "./ui/Select.vue";
-import YesNo from "./ui/YesNo.vue";
+import Toggle from "./ui/Toggle.vue";
 
 // The 4-column grid of the main window, edited in place (the array belongs to the account form's copy, saved with it).
 // At rest it shows the used rows only (what the main window shows). A drag adds an empty row below, and one more each time the last empty row is hovered.
@@ -201,7 +201,7 @@ function remove() {
                         </label>
                         <div>
                             <FieldLabel>{{ t("hotkeys.editor.showTarget") }}</FieldLabel>
-                            <YesNo v-model="showTarget" :label="t('hotkeys.editor.showTarget')" />
+                            <Toggle v-model="showTarget" class="w-full" :label="t('hotkeys.editor.showTarget')" :on="t('common.yes')" :off="t('common.no')" />
                         </div>
                     </div>
                     <div v-if="kind === 'speedDial'">
