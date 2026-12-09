@@ -61,9 +61,9 @@ function submit() {
 </script>
 
 <template>
-  <!-- Replaces the Comptes pane content. The submit button sits in the footer, outside the form: linked by its id. -->
+  <!-- Replaces the Comptes pane content. -->
   <SettingsPane :title="isNew ? t('accountForm.titleNew') : t('accountForm.titleEdit')" :back-label="t('common.back')" @back="close" @keydown.esc="close">
-    <form id="account-form" class="flex flex-col gap-2.5" novalidate @submit.prevent="submit">
+    <form class="flex flex-col gap-2.5" novalidate @submit.prevent="submit">
       <label>
         <FieldLabel>{{ t("accountForm.displayName") }}</FieldLabel>
         <Input v-model="a.displayName" class="w-full" autocomplete="off" />
@@ -99,13 +99,11 @@ function submit() {
         <SectionTitle>{{ t("accountForm.blf") }}</SectionTitle>
         <BlfEditor v-model:blf="a.blf" />
       </section>
-    </form>
-    <template #footer>
-      <ErrorMessage v-if="store.error" class="selectable min-w-0 flex-1">{{ store.error }}</ErrorMessage>
-      <div class="ml-auto flex gap-2">
+      <ErrorMessage v-if="store.error" class="selectable mt-2.5">{{ store.error }}</ErrorMessage>
+      <div class="mt-3.5 flex justify-end gap-2">
         <Button variant="ghost" @click="close">{{ t("common.back") }}</Button>
-        <Button type="submit" form="account-form" variant="primary">{{ t("common.save") }}</Button>
+        <Button type="submit" variant="primary">{{ t("common.save") }}</Button>
       </div>
-    </template>
+    </form>
   </SettingsPane>
 </template>
