@@ -9,7 +9,7 @@ const emit = defineEmits<{ back: [] }>();
 
 <template>
   <main class="flex min-w-0 flex-1 flex-col">
-    <header class="flex flex-none items-center gap-2 px-4 pt-4 pb-5">
+    <header class="flex flex-none items-center gap-2 p-4">
       <Button v-if="backLabel" variant="ghost" size="icon" class="border-transparent" :title="backLabel" :aria-label="backLabel" @click="emit('back')"><ArrowLeft :size="18" aria-hidden="true" /></Button>
       <h1 class="m-0 text-[22px] font-semibold">{{ title }}</h1>
     </header>

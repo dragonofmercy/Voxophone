@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { AudioLines, PanelBottom, Info, Mic, Music, Network, Play, Plus, Square, Power, Scale, SlidersHorizontal, Speaker, UserRound, Volume1, Volume2, Wrench } from "@lucide/vue";
+import { AudioLines, Bug, PanelBottom, Info, Mic, Music, Network, Play, Plus, Square, Power, Scale, SlidersHorizontal, Speaker, UserRound, Volume2, Wrench } from "@lucide/vue";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { nextTick, onMounted, onUnmounted, ref, watchEffect } from "vue";
 import AccountForm from "../components/AccountForm.vue";
+import DebugButtons from "../components/DebugButtons.vue";
 import Button from "../components/ui/Button.vue";
 import ConfirmDialog from "../components/ui/ConfirmDialog.vue";
 import ErrorMessage from "../components/ui/ErrorMessage.vue";
@@ -29,7 +30,10 @@ const SECTIONS = [
   { id: "advanced", icon: Wrench },
 ] as const;
 const ABOUT = { id: "about", icon: Info } as const;
-const sectionLabel = (id: (typeof SECTIONS)[number]["id"] | typeof ABOUT.id) => t(`settings.sections.${id}`);
+// Dev builds only (cargo tauri dev): UI component gallery.
+const DEBUG = { id: "debug", icon: Bug } as const;
+const DEV = import.meta.env.DEV;
+const sectionLabel = (id: (typeof SECTIONS)[number]["id"] | typeof ABOUT.id | typeof DEBUG.id) => t(`settings.sections.${id}`);
 // shortcut: the 5 s matches ring.rs TEST_LENGTH instead of an end event from Rust; add one if the length becomes variable.
 const testing = ref(false);
 let testTimer: number | undefined;
@@ -46,7 +50,7 @@ onUnmounted(() => {
 });
 
 const title = () => {
-  const s = [...SECTIONS, ABOUT].find((s) => s.id === store.section);
+  const s = [...SECTIONS, ABOUT, DEBUG].find((s) => s.id === store.section);
   return s && sectionLabel(s.id);
 };
 
@@ -161,6 +165,7 @@ function remove() {
       <NavItem v-for="s in SECTIONS" :key="s.id" :icon="s.icon" :label="sectionLabel(s.id)" :active="store.section === s.id" @click="store.section = s.id" />
       <hr class="mx-1 my-1.5 border-0 border-t border-line" />
       <NavItem :icon="ABOUT.icon" :label="sectionLabel(ABOUT.id)" :active="store.section === ABOUT.id" @click="store.section = ABOUT.id" />
+      <NavItem v-if="DEV" :icon="DEBUG.icon" :label="sectionLabel(DEBUG.id)" :active="store.section === DEBUG.id" @click="store.section = DEBUG.id" />
     </nav>
 
     <AccountForm v-if="store.form && store.section === 'accounts'" />
@@ -204,7 +209,7 @@ function remove() {
                 >
               </div>
             </SettingsRow>
-            <SettingsRow :icon="Volume1" :title="t('settings.audio.ringVolume')">
+            <SettingsRow :icon="Volume2" :title="t('settings.audio.ringVolume')">
               <Slider v-model="settings.ringVolume" :label="t('settings.audio.ringVolume')" @input="preview" @change="save({})" />
             </SettingsRow>
           </SettingsGroup>
@@ -233,6 +238,7 @@ function remove() {
         <Button :disabled="!store.loaded" @click="store.editAccount()"><Plus :size="16" aria-hidden="true" />{{ t("settings.accounts.add") }}</Button>
       </template>
 
+      <DebugButtons v-if="DEV && store.section === 'debug'" />
       <img v-if="store.section === 'about'" :src="logo" alt="Voxophone" class="mb-6 block h-10 w-auto" />
       <SettingsGroup v-if="store.section === 'about'">
         <SettingsRow :icon="Info" title="Voxophone" :description="version && t('settings.about.version', { version })" />
