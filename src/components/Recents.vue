@@ -41,7 +41,7 @@ function callBack(e: HistoryEntry) {
 <template>
     <section class="flex min-h-32 flex-1 flex-col">
         <SectionTitle>{{ t("recents.title") }}</SectionTitle>
-        <div v-if="recent.length" class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border bg-card">
+        <div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border bg-card">
             <div :class="['flex-none overflow-y-hidden border-b', GUTTER]" aria-hidden="true">
                 <table class="w-full table-fixed border-collapse text-sm">
                     <colgroup>
@@ -59,7 +59,8 @@ function callBack(e: HistoryEntry) {
                     </thead>
                 </table>
             </div>
-            <div :class="['min-h-0 flex-1 overflow-y-auto', GUTTER]">
+            <p v-if="!recent.length" class="m-0 flex flex-1 items-center justify-center text-dim">{{ t("recents.empty") }}</p>
+            <div v-else :class="['min-h-0 flex-1 overflow-y-auto', GUTTER]">
                 <table class="w-full table-fixed border-collapse text-sm">
                     <colgroup>
                         <col v-for="(c, i) in COLS" :key="i" :class="c" />
@@ -108,10 +109,9 @@ function callBack(e: HistoryEntry) {
             </div>
             <div class="flex h-7 flex-none items-center justify-between border-t px-2 text-2xs text-muted">
                 <span>{{ t("recents.count", { count: recent.length }, recent.length) }}</span>
-                <LinkButton @click="confirming = true">{{ t("recents.clear") }}</LinkButton>
+                <LinkButton v-if="recent.length" @click="confirming = true">{{ t("recents.clear") }}</LinkButton>
             </div>
         </div>
-        <p v-else class="m-0 text-dim">{{ t("recents.empty") }}</p>
         <ConfirmDialog v-if="confirming" :message="t('recents.clearConfirm')" :detail="t('recents.clearDetail')" :confirm-label="t('recents.clearAction')" @confirm="clear" @cancel="confirming = false" />
     </section>
 </template>
