@@ -10,6 +10,7 @@ import FieldLabel from "./ui/FieldLabel.vue";
 import Input from "./ui/Input.vue";
 import SectionTitle from "./ui/SectionTitle.vue";
 import SettingsPane from "./ui/SettingsPane.vue";
+import Card from "./ui/Card.vue";
 
 // store.form is already a copy: edits stay local until saved.
 const a = store.form!;
@@ -63,47 +64,56 @@ function submit() {
 <template>
     <!-- Replaces the Comptes pane content. -->
     <SettingsPane :title="isNew ? t('accountForm.titleNew') : t('accountForm.titleEdit')" :back-label="t('common.back')" @back="close" @keydown.esc="close">
-        <form class="flex flex-col gap-2.5" novalidate @submit.prevent="submit">
-            <label>
-                <FieldLabel>{{ t("accountForm.displayName") }}</FieldLabel>
-                <Input v-model="a.displayName" class="w-full" autocomplete="off" />
-            </label>
-            <label>
-                <FieldLabel>{{ t("common.extension") }}</FieldLabel>
-                <Input v-model="a.extension" class="w-full" inputmode="numeric" autocomplete="off" required />
-            </label>
-            <label>
-                <FieldLabel>{{ t("accountForm.password") }}</FieldLabel>
-                <Input v-model="password" class="w-full" type="password" :placeholder="isNew ? '' : t('accountForm.passwordUnchanged')" autocomplete="new-password" :required="isNew" />
-            </label>
-            <label>
-                <FieldLabel>{{ t("accountForm.server") }}</FieldLabel>
-                <Input v-model="a.server" class="w-full" autocomplete="off" required />
-            </label>
-            <details class="group flex flex-col gap-2.5">
-                <summary class="cursor-pointer text-muted group-open:mb-2.5">{{ t("accountForm.advanced") }}</summary>
-                <label>
-                    <FieldLabel>{{ t("accountForm.authUser") }}</FieldLabel>
-                    <Input v-model="auth" class="w-full" :placeholder="a.extension.trim() || t('common.extension')" autocomplete="off" />
-                </label>
-                <label>
-                    <FieldLabel>{{ t("accountForm.pickupPrefix") }}</FieldLabel>
-                    <Input v-model="a.pickupPrefix" class="w-full" autocomplete="off" required />
-                </label>
-                <label>
-                    <FieldLabel>{{ t("accountForm.voicemailNumber") }}</FieldLabel>
-                    <Input v-model="a.voicemailNumber" class="w-full" autocomplete="off" required />
-                </label>
-            </details>
-            <section class="mt-1">
-                <SectionTitle>{{ t("accountForm.blf") }}</SectionTitle>
-                <BlfEditor v-model:blf="a.blf" />
-            </section>
-            <ErrorMessage v-if="store.error" class="selectable mt-2.5">{{ store.error }}</ErrorMessage>
-            <div class="mt-3.5 flex justify-end gap-2">
-                <Button @click="close">{{ t("common.back") }}</Button>
-                <Button type="submit" variant="primary">{{ t("common.save") }}</Button>
-            </div>
+        <form novalidate @submit.prevent="submit">
+            <Card>
+                <div class="flex flex-col space-y-4 mb-4">
+                    <div class="grid grid-cols-2 gap-4">
+                        <label>
+                            <FieldLabel>{{ t("accountForm.server") }}</FieldLabel>
+                            <Input v-model="a.server" class="w-full" autocomplete="off" required />
+                        </label>
+                        <label>
+                            <FieldLabel>{{ t("accountForm.displayName") }}</FieldLabel>
+                            <Input v-model="a.displayName" class="w-full" autocomplete="off" />
+                        </label>
+                        <label>
+                            <FieldLabel>{{ t("common.extension") }}</FieldLabel>
+                            <Input v-model="a.extension" class="w-full" inputmode="numeric" autocomplete="off" required />
+                        </label>
+                        <label>
+                            <FieldLabel>{{ t("accountForm.password") }}</FieldLabel>
+                            <Input v-model="password" class="w-full" type="password" :placeholder="isNew ? '' : t('accountForm.passwordUnchanged')" autocomplete="new-password" :required="isNew" />
+                        </label>
+                    </div>
+
+                    <details class="group">
+                        <summary class="cursor-pointer text-muted group-open:mb-2.5">{{ t("accountForm.advanced") }}</summary>
+                        <div class="grid grid-cols-2 gap-4">
+                            <label>
+                                <FieldLabel>{{ t("accountForm.authUser") }}</FieldLabel>
+                                <Input v-model="auth" class="w-full" :placeholder="a.extension.trim() || t('common.extension')" autocomplete="off" />
+                            </label>
+                            <label>
+                                <FieldLabel>{{ t("accountForm.pickupPrefix") }}</FieldLabel>
+                                <Input v-model="a.pickupPrefix" class="w-full" autocomplete="off" required />
+                            </label>
+                            <label>
+                                <FieldLabel>{{ t("accountForm.voicemailNumber") }}</FieldLabel>
+                                <Input v-model="a.voicemailNumber" class="w-full" autocomplete="off" required />
+                            </label>
+                        </div>
+                    </details>
+                    <section>
+                        <SectionTitle>{{ t("accountForm.blf") }}</SectionTitle>
+                        <BlfEditor v-model:blf="a.blf" />
+                    </section>
+                    <ErrorMessage v-if="store.error" class="selectable mt-2.5">{{ store.error }}</ErrorMessage>
+                </div>
+                <div class="flex justify-end gap-2">
+                    <Button @click="close">{{ t("common.back") }}</Button>
+                    <Button type="submit" variant="primary">{{ t("common.save") }}</Button>
+                </div>
+            </Card>
         </form>
     </SettingsPane>
 </template>

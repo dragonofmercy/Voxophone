@@ -46,9 +46,7 @@ function enter(e: KeyboardEvent) {
 <template>
     <div class="flex flex-col gap-1">
         <div v-for="(entry, i) in blf" :key="i" class="flex items-center gap-1">
-            <span class="min-w-0 flex-1 truncate"
-                ><strong>{{ extOf(entry) }}</strong> {{ nameOf(entry) }}</span
-            >
+            <span class="min-w-0 flex-1 truncate"><strong>{{ extOf(entry) }}</strong> {{ nameOf(entry) }}</span>
             <Button size="sm" :disabled="i === 0" :aria-label="t('blf.editor.moveUpItem', { extension: extOf(entry) })" :title="t('blf.editor.moveUp')" @click="move(i, -1)"><ChevronUp :size="14" aria-hidden="true" /></Button>
             <Button size="sm" :disabled="i === blf.length - 1" :aria-label="t('blf.editor.moveDownItem', { extension: extOf(entry) })" :title="t('blf.editor.moveDown')" @click="move(i, 1)"><ChevronDown :size="14" aria-hidden="true" /></Button>
             <Button variant="danger" size="sm" :aria-label="t('blf.editor.removeItem', { extension: extOf(entry) })" :title="t('blf.editor.remove')" @click="blf.splice(i, 1)"><X :size="14" aria-hidden="true" /></Button>
