@@ -51,7 +51,7 @@
     },
     "hotkeys": {
         "title": "Hotkeys",
-        "item": "{extension} {name}, {state}",
+        "item": "{target} {name}, {state}",
         "state": {
             "idle": "libre",
             "busy": "occupé",
@@ -60,19 +60,38 @@
             "unknown": "inconnu"
         },
         "editor": {
-            "cellLabel": "{extension} {name}, case {position}. Entrée pour modifier, Alt + flèches pour déplacer.",
+            "cellLabel": "{target} {name}, case {position}. Entrée pour modifier, Alt + flèches pour déplacer.",
             "remove": "Retirer",
-            "removeItem": "Retirer {extension}",
+            "removeItem": "Retirer {target}",
             "removeTitle": "Retirer le bouton",
-            "removeMessage": "Retirer le bouton {extension} ?",
+            "removeMessage": "Retirer le bouton {target} ?",
             "add": "Ajouter un bouton",
             "addTitle": "Ajouter un bouton",
             "editTitle": "Modifier le bouton",
             "namePlaceholder": "Facultatif",
             "name": "Nom",
             "digitsOnly": "Le poste ne doit contenir que des chiffres.",
-            "duplicate": "Le poste {extension} a déjà un bouton.",
-            "drag": "Glisser pour déplacer"
+            "duplicate": "{target} a déjà un bouton supervisé.",
+            "drag": "Glisser pour déplacer",
+            "kind": "Type",
+            "target": "Numéro ou code",
+            "title": "Titre",
+            "inCall": "Pendant un appel",
+            "inCallTransfer": "Transférer l'appel",
+            "inCallDtmf": "Envoyer en DTMF",
+            "targetInvalid": "Seuls les chiffres, * et # sont acceptés.",
+            "titleRequired": "Le titre est obligatoire."
+        },
+        "speedDialItem": "{target} {name}, numéro rapide",
+        "codeState": {
+            "on": "actif",
+            "off": "inactif"
+        },
+        "kinds": {
+            "blf": "Poste (BLF)",
+            "speedDial": "Numéro rapide",
+            "code": "Code avec voyant",
+            "separator": "Séparateur"
         }
     },
     "call": {

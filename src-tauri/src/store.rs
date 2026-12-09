@@ -27,14 +27,51 @@ pub struct Account {
     pub is_default: bool,
 }
 
-/// A hotkey: a supervised extension and its cell on the 4-column grid (row-major, 0-based; gaps allowed).
+/// A button of the account's 4-column grid, at its cell (row-major, 0-based; gaps allowed).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Hotkey {
-    pub extension: String,
+    #[serde(default)]
+    pub kind: HotkeyKind,
+    /// Extension (Blf), number or feature code (SpeedDial, Code); empty for a Separator.
+    #[serde(alias = "extension")]
+    pub target: String,
+    /// Label; the title of a Separator.
     #[serde(default)]
     pub name: String,
     pub position: u32,
+    /// What a SpeedDial does during a call.
+    #[serde(default)]
+    pub in_call: InCall,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum HotkeyKind {
+    /// Supervised extension: state, call, pickup, transfer target.
+    #[default]
+    Blf,
+    /// Dials a number or a feature code, no state.
+    SpeedDial,
+    /// Dials a feature code and shows the state FreePBX publishes for it (DND, day/night...).
+    Code,
+    /// A title cell.
+    Separator,
+}
+
+impl HotkeyKind {
+    /// Kinds whose target gets a dialog subscription.
+    pub fn watched(self) -> bool {
+        matches!(self, HotkeyKind::Blf | HotkeyKind::Code)
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum InCall {
+    #[default]
+    Transfer,
+    Dtmf,
 }
 
 /// Reads both formats: entries, and the older "<ext>|<name>" strings (placed in list order).
@@ -54,9 +91,11 @@ fn hotkeys_compat<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Hotkey>, D::Err
             Raw::Old(s) => {
                 let (ext, name) = s.split_once('|').unwrap_or((&s, ""));
                 Hotkey {
-                    extension: ext.trim().into(),
+                    kind: HotkeyKind::Blf,
+                    target: ext.trim().into(),
                     name: name.trim().into(),
                     position: i as u32,
+                    in_call: InCall::Transfer,
                 }
             }
         })
@@ -392,11 +431,13 @@ mod tests {
     #[test]
     fn old_blf_strings_load_as_placed_hotkeys() {
         let d = tempfile::tempdir().unwrap();
-        let json = r#"{"accounts":[{"key":"k","blf":["9902","9903| Accueil ",{"extension":"9904","position":9}]}]}"#;
+        let json = r#"{"accounts":[{"key":"k","blf":["9902","9903| Accueil ",{"extension":"9904","position":9},{"kind":"speedDial","target":"*46","position":2,"inCall":"dtmf"}]}]}"#;
         fs::write(d.path().join("accounts.json"), json).unwrap();
         let hotkeys = &load(d.path()).accounts[0].hotkeys;
-        let got: Vec<_> = hotkeys.iter().map(|e| (e.extension.as_str(), e.name.as_str(), e.position)).collect();
-        assert_eq!(got, [("9902", "", 0), ("9903", "Accueil", 1), ("9904", "", 9)]);
+        let got: Vec<_> = hotkeys.iter().map(|e| (e.kind, e.target.as_str(), e.name.as_str(), e.position)).collect();
+        let blf = HotkeyKind::Blf;
+        assert_eq!(got, [(blf, "9902", "", 0), (blf, "9903", "Accueil", 1), (blf, "9904", "", 9), (HotkeyKind::SpeedDial, "*46", "", 2)]);
+        assert_eq!(hotkeys[3].in_call, InCall::Dtmf);
     }
 
     #[test]

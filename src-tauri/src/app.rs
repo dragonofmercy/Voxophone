@@ -297,8 +297,9 @@ fn set_default(cfg: &mut Config, key: Option<&str>) {
 }
 
 /// BLF entries are `"<ext>"` or `"<ext>|<name>"`: the engine only gets the extension.
+/// Targets to subscribe to: supervised extensions and feature codes with a state.
 pub fn bare_extensions(hotkeys: &[Hotkey]) -> Vec<String> {
-    hotkeys.iter().map(|e| e.extension.trim().to_string()).filter(|e| !e.is_empty()).collect()
+    hotkeys.iter().filter(|e| e.kind.watched()).map(|e| e.target.trim().to_string()).filter(|e| !e.is_empty()).collect()
 }
 
 /// True when the local addresses differ from the previous sample (the first sample only records).
@@ -382,13 +383,15 @@ fn run_watchdog(handle: AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::store::MemSecrets;
+    use crate::store::{HotkeyKind, InCall, MemSecrets};
 
-    fn entry(extension: &str, position: u32) -> Hotkey {
+    fn entry(target: &str, position: u32) -> Hotkey {
         Hotkey {
-            extension: extension.into(),
+            kind: HotkeyKind::Blf,
+            target: target.into(),
             name: String::new(),
             position,
+            in_call: InCall::Transfer,
         }
     }
 
@@ -550,8 +553,11 @@ mod tests {
 
     #[test]
     fn blf_entries_send_bare_extensions() {
-        let blf = vec![entry("9902", 0), entry("9903", 5), entry(" ", 1)];
-        assert_eq!(bare_extensions(&blf), ["9902", "9903"]);
+        let code = Hotkey { kind: HotkeyKind::Code, ..entry("*76", 2) };
+        let speed = Hotkey { kind: HotkeyKind::SpeedDial, ..entry("*46", 3) };
+        let title = Hotkey { kind: HotkeyKind::Separator, ..entry("", 4) };
+        let blf = vec![entry("9902", 0), entry("9903", 5), entry(" ", 1), code, speed, title];
+        assert_eq!(bare_extensions(&blf), ["9902", "9903", "*76"]);
     }
 
     #[test]

@@ -32,10 +32,17 @@ export interface CallView {
 export type BlfState = "unknown" | "idle" | "ringing" | "busy" | "unavailable";
 
 /** A hotkey: a supervised extension and its cell on the 4-column grid (row-major, 0-based, gaps allowed). */
+export type HotkeyKind = "blf" | "speedDial" | "code" | "separator";
+
 export interface Hotkey {
-    extension: string;
+    kind: HotkeyKind;
+    /** Extension (blf), number or feature code (speedDial, code); empty for a separator. */
+    target: string;
+    /** Label; the title of a separator. */
     name: string;
     position: number;
+    /** What a speedDial does during a call. */
+    inCall: "transfer" | "dtmf";
 }
 
 export interface BlfView {
