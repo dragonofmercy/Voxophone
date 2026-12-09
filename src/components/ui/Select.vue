@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="O extends { value: string; label: string }">
-import { computed, onMounted, onUnmounted, ref, useTemplateRef, type HTMLAttributes } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, type HTMLAttributes } from "vue";
 import { cn } from "../../lib/utils";
 
 // Wallo's Select: a native select does not follow the dark theme. Slots `value` (closed field) and `option` get the option object, for richer content than the label.
@@ -8,18 +8,25 @@ const props = defineProps<{ options: O[]; label: string; class?: HTMLAttributes[
 defineSlots<{ value?(p: { option: O | undefined }): unknown; option?(p: { option: O }): unknown }>();
 const open = ref(false);
 const root = useTemplateRef("root");
+const list = useTemplateRef("list");
 
 const selected = computed(() => props.options.find((o) => o.value === value.value));
 
-// The window clips anything outside it: open upward when the list does not fit below.
-const up = ref(false);
+// The list is a popover: in the top layer, so a dialog around (overflow, modal) cannot clip or cover it.
+// Placed by hand under the field (fixed); upward when it does not fit below in the window.
+const place = ref<Record<string, string>>({});
 function toggle() {
-    if (!open.value) {
-        const r = root.value!.getBoundingClientRect();
-        const need = Math.min(props.options.length * 32 + 16, 210);
-        up.value = window.innerHeight - r.bottom < need && r.top > window.innerHeight - r.bottom;
-    }
     open.value = !open.value;
+    if (!open.value) return;
+    const r = root.value!.getBoundingClientRect();
+    const need = Math.min(props.options.length * 32 + 16, 210);
+    const up = window.innerHeight - r.bottom < need && r.top > window.innerHeight - r.bottom;
+    place.value = { left: `${r.left}px`, width: `${r.width}px`, ...(up ? { bottom: `${window.innerHeight - r.top + 4}px` } : { top: `${r.bottom + 4}px` }) };
+    nextTick(() => list.value?.showPopover());
+}
+// The list does not follow the field: close it when anything but the list itself scrolls, or the window resizes.
+function close(e: Event) {
+    if (!(e.target instanceof Node && list.value?.contains(e.target))) open.value = false;
 }
 
 function pick(v: string) {
@@ -42,10 +49,14 @@ function key(e: KeyboardEvent) {
 onMounted(() => {
     window.addEventListener("click", click);
     window.addEventListener("keydown", key);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
 });
 onUnmounted(() => {
     window.removeEventListener("click", click);
     window.removeEventListener("keydown", key);
+    window.removeEventListener("scroll", close, true);
+    window.removeEventListener("resize", close);
 });
 </script>
 
@@ -64,7 +75,7 @@ onUnmounted(() => {
             >
             <span class="size-1.75 border-r-2 border-b-2 border-muted transition-transform" :class="open ? 'mt-1 rotate-225' : '-mt-1 rotate-45'" aria-hidden="true"></span>
         </button>
-        <div v-if="open" class="absolute right-0 left-0 z-20 max-h-50 overflow-y-auto rounded-md border bg-card p-1.25 shadow-[0_14px_34px_rgba(0,0,0,0.55)]" :class="up ? 'bottom-9.5' : 'top-9.5'" role="listbox" :aria-label="label">
+        <div v-if="open" ref="list" popover="manual" class="fixed inset-auto m-0 max-h-50 overflow-y-auto rounded-md border bg-card p-1.25 text-text shadow-[0_14px_34px_rgba(0,0,0,0.55)]" :style="place" role="listbox" :aria-label="label">
             <button
                 v-for="o in options"
                 :key="o.value"
