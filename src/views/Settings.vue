@@ -5,7 +5,7 @@ import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { nextTick, onMounted, onUnmounted, ref, watchEffect } from "vue";
 import AccountForm from "../components/AccountForm.vue";
-import DebugButtons from "../components/DebugButtons.vue";
+import DebugGallery from "../components/DebugGallery.vue";
 import Button from "../components/ui/Button.vue";
 import ConfirmDialog from "../components/ui/ConfirmDialog.vue";
 import ErrorMessage from "../components/ui/ErrorMessage.vue";
@@ -238,7 +238,7 @@ function remove() {
         <Button :disabled="!store.loaded" @click="store.editAccount()"><Plus :size="16" aria-hidden="true" />{{ t("settings.accounts.add") }}</Button>
       </template>
 
-      <DebugButtons v-if="DEV && store.section === 'debug'" />
+      <DebugGallery v-if="DEV && store.section === 'debug'" />
       <img v-if="store.section === 'about'" :src="logo" alt="Voxophone" class="mb-6 block h-10 w-auto" />
       <SettingsGroup v-if="store.section === 'about'">
         <SettingsRow :icon="Info" title="Voxophone" :description="version && t('settings.about.version', { version })" />
