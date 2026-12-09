@@ -109,7 +109,7 @@ impl App {
 
     /// (Re)adds the account to the engine when `readd`, then (re)sends its BLF watch list.
     fn register(&self, a: &Account, readd: bool) {
-        let extensions = bare_extensions(&a.hotkeys);
+        let extensions = watched_targets(&a.hotkeys);
         self.state.lock().unwrap().set_watched(&a.key, extensions.clone());
         if readd {
             let Some(password) = self.secrets.get(&a.key) else {
@@ -296,9 +296,8 @@ fn set_default(cfg: &mut Config, key: Option<&str>) {
     }
 }
 
-/// BLF entries are `"<ext>"` or `"<ext>|<name>"`: the engine only gets the extension.
 /// Targets to subscribe to: supervised extensions and feature codes with a state.
-pub fn bare_extensions(hotkeys: &[Hotkey]) -> Vec<String> {
+pub fn watched_targets(hotkeys: &[Hotkey]) -> Vec<String> {
     hotkeys.iter().filter(|e| e.kind.watched()).map(|e| e.target.trim().to_string()).filter(|e| !e.is_empty()).collect()
 }
 
@@ -383,17 +382,10 @@ fn run_watchdog(handle: AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::store::{HotkeyKind, InCall, MemSecrets};
+    use crate::store::{HotkeyKind, MemSecrets};
 
     fn entry(target: &str, position: u32) -> Hotkey {
-        Hotkey {
-            kind: HotkeyKind::Blf,
-            target: target.into(),
-            name: String::new(),
-            position,
-            in_call: InCall::Nothing,
-            show_target: true,
-        }
+        Hotkey::blf(target, "", position)
     }
 
     fn cfg() -> Config {
@@ -553,12 +545,12 @@ mod tests {
     }
 
     #[test]
-    fn blf_entries_send_bare_extensions() {
+    fn blf_entries_send_watched_targets() {
         let code = Hotkey { kind: HotkeyKind::Code, ..entry("*76", 2) };
         let speed = Hotkey { kind: HotkeyKind::SpeedDial, ..entry("*46", 3) };
         let title = Hotkey { kind: HotkeyKind::Separator, ..entry("", 4) };
         let blf = vec![entry("9902", 0), entry("9903", 5), entry(" ", 1), code, speed, title];
-        assert_eq!(bare_extensions(&blf), ["9902", "9903", "*76"]);
+        assert_eq!(watched_targets(&blf), ["9902", "9903", "*76"]);
     }
 
     #[test]

@@ -39,7 +39,6 @@ function submit() {
     if (store.error) return;
     const account = {
         ...toRaw(a),
-        hotkeys: a.hotkeys.map((e) => ({ ...toRaw(e) })),
         displayName: a.displayName.trim(),
         extension: a.extension.trim(),
         authUser: auth.value.trim() || null,

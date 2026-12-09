@@ -31,9 +31,9 @@ export interface CallView {
 
 export type BlfState = "unknown" | "idle" | "ringing" | "busy" | "unavailable";
 
-/** A hotkey: a supervised extension and its cell on the 4-column grid (row-major, 0-based, gaps allowed). */
 export type HotkeyKind = "blf" | "speedDial" | "code" | "separator";
 
+/** A button of the account's 4-column grid, at its cell (row-major, 0-based, gaps allowed). */
 export interface Hotkey {
     kind: HotkeyKind;
     /** Extension (blf), number or feature code (speedDial, code); empty for a separator. */
@@ -73,7 +73,6 @@ export interface Account {
     server: string;
     pickupPrefix: string;
     voicemailNumber: string;
-    /** "ext" or "ext|name". */
     hotkeys: Hotkey[];
     isDefault: boolean;
 }

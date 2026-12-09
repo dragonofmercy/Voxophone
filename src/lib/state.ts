@@ -124,12 +124,12 @@ class Store {
         store.error = String(e);
     };
 
-    /** Runs a command, clearing the previous error and showing a new one. */
     /** Subscription state of a hotkey target (blf and code kinds) on an account. */
     blfState(key: string, target: string): BlfState {
-        return this.app.blf.find((b) => b.key === key && b.extension === target.trim())?.state ?? "unknown";
+        return this.app.blf.find((b) => b.key === key && b.extension === target)?.state ?? "unknown";
     }
 
+    /** Runs a command, clearing the previous error and showing a new one. */
     run(p: Promise<unknown>) {
         this.error = null;
         p.catch(this.fail);

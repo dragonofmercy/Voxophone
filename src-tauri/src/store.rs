@@ -48,6 +48,20 @@ pub struct Hotkey {
     pub show_target: bool,
 }
 
+impl Hotkey {
+    /// A supervised extension with the defaults of the other fields.
+    pub fn blf(target: &str, name: &str, position: u32) -> Hotkey {
+        Hotkey {
+            kind: HotkeyKind::Blf,
+            target: target.into(),
+            name: name.into(),
+            position,
+            in_call: InCall::Nothing,
+            show_target: true,
+        }
+    }
+}
+
 fn yes() -> bool {
     true
 }
@@ -100,14 +114,7 @@ fn hotkeys_compat<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Hotkey>, D::Err
             Raw::New(e) => e,
             Raw::Old(s) => {
                 let (ext, name) = s.split_once('|').unwrap_or((&s, ""));
-                Hotkey {
-                    kind: HotkeyKind::Blf,
-                    target: ext.trim().into(),
-                    name: name.trim().into(),
-                    position: i as u32,
-                    in_call: InCall::Nothing,
-                    show_target: true,
-                }
+                Hotkey::blf(ext.trim(), name.trim(), i as u32)
             }
         })
         .collect())

@@ -2,9 +2,8 @@
 import type { Hotkey } from "../../lib/types";
 import SectionTitle from "../ui/SectionTitle.vue";
 
-// A title cell, not clickable. The grid also passes accountKey, unused here: not set as an attribute on the heading.
-defineOptions({ inheritAttrs: false });
-defineProps<{ hotkey: Hotkey }>();
+// A title cell, not clickable (accountKey: passed to every kind by the grid, unused here).
+defineProps<{ hotkey: Hotkey; accountKey: string }>();
 </script>
 
 <template>

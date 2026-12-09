@@ -13,20 +13,16 @@ import SectionTitle from "../ui/SectionTitle.vue";
 import Select from "../ui/Select.vue";
 import Toggle from "../ui/Toggle.vue";
 import LinkButton from "../ui/LinkButton.vue";
+import { COLS, gridCells } from "./cells";
 import HotkeyText from "./HotkeyText.vue";
 
 // The 4-column grid of the main window, edited in place (the array belongs to the account form's copy, saved with it).
 // At rest it shows the used rows only (what the main window shows). A drag adds an empty row below, and one more each time the last empty row is hovered.
 const hotkeys = defineModel<Hotkey[]>("hotkeys", { required: true });
-const COLS = 4;
 
 const extra = ref(0);
-const rows = computed(() => (hotkeys.value.length ? Math.floor(Math.max(...hotkeys.value.map((e) => e.position)) / COLS) + 1 : 0) + extra.value);
-const cells = computed(() => {
-    const out: (Hotkey | undefined)[] = Array(rows.value * COLS).fill(undefined);
-    for (const e of hotkeys.value) out[e.position] = e;
-    return out;
-});
+const cells = computed(() => gridCells(hotkeys.value, extra.value));
+const rows = computed(() => cells.value.length / COLS);
 
 // Onto an empty cell: moves there; onto another entry: swaps the two.
 function moveTo(e: Hotkey, position: number) {
@@ -84,7 +80,7 @@ const inCallOptions = [
     { value: "dtmf", label: t("hotkeys.editor.inCallDtmf") },
     { value: "none", label: t("hotkeys.editor.inCallNone") },
 ];
-// Kinds with a dialog subscription (app.rs bare_extensions): one button per target among them.
+// Kinds with a dialog subscription (app.rs watched_targets): one button per target among them.
 const watched = (k: HotkeyKind) => k === "blf" || k === "code";
 
 // Add (null target) or edit dialog. A new entry takes the first free cell.
@@ -110,7 +106,7 @@ function check(k: HotkeyKind, x: string, n: string) {
     if (k === "separator") return n ? "" : t("hotkeys.editor.titleRequired");
     if (k === "blf" && !/^\d+$/.test(x)) return t("hotkeys.editor.digitsOnly");
     if (!/^[\d*#]+$/.test(x)) return t("hotkeys.editor.targetInvalid");
-    if (watched(k) && hotkeys.value.some((b) => b !== editing.value && watched(b.kind) && b.target.trim() === x)) return t("hotkeys.editor.duplicate", { target: x });
+    if (watched(k) && hotkeys.value.some((b) => b !== editing.value && watched(b.kind) && b.target === x)) return t("hotkeys.editor.duplicate", { target: x });
     return "";
 }
 function saveEntry() {
@@ -164,10 +160,8 @@ function remove() {
                     >
                         <span class="inline-flex flex-none cursor-grab text-muted active:cursor-grabbing" draggable="true" :title="t('hotkeys.editor.drag')" @dragstart="start($event, e)" @dragend="end"><GripVertical :size="14" aria-hidden="true" /></span>
                         <component :is="KIND_ICON[e.kind]" v-if="KIND_ICON[e.kind]" :size="14" class="flex-none text-muted" aria-hidden="true" />
-                        <span v-if="e.kind === 'separator'" class="min-w-0 truncate text-2xs uppercase tracking-[0.06em] text-muted">{{ e.name }}</span>
-                        <template v-else>
-                            <HotkeyText :hotkey="e" />
-                        </template>
+                        <SectionTitle v-if="e.kind === 'separator'" class="m-0 min-w-0 truncate">{{ e.name }}</SectionTitle>
+                        <HotkeyText v-else :hotkey="e" />
                     </div>
                     <Button
                         variant="ghost"
@@ -183,41 +177,38 @@ function remove() {
             </div>
         </div>
 
-        <!-- Teleported: a dialog form must not sit inside the account form. -->
-        <Teleport to="body">
-            <Dialog v-if="open" @cancel="open = false">
-                <form class="flex flex-col gap-2.5" novalidate @submit.prevent="saveEntry">
-                    <SectionTitle>{{ editing ? t("hotkeys.editor.editTitle") : t("hotkeys.editor.addTitle") }}</SectionTitle>
-                    <div>
-                        <FieldLabel>{{ t("hotkeys.editor.kind") }}</FieldLabel>
-                        <Select v-model="kind" :options="kindOptions" :label="t('hotkeys.editor.kind')" />
-                    </div>
+        <Dialog v-if="open" @cancel="open = false">
+            <form class="flex flex-col gap-2.5" novalidate @submit.prevent="saveEntry">
+                <SectionTitle>{{ editing ? t("hotkeys.editor.editTitle") : t("hotkeys.editor.addTitle") }}</SectionTitle>
+                <div>
+                    <FieldLabel>{{ t("hotkeys.editor.kind") }}</FieldLabel>
+                    <Select v-model="kind" :options="kindOptions" :label="t('hotkeys.editor.kind')" />
+                </div>
+                <label>
+                    <FieldLabel>{{ kind === "separator" ? t("hotkeys.editor.title") : t("hotkeys.editor.label") }}</FieldLabel>
+                    <Input v-model="name" class="w-full" :placeholder="kind === 'separator' ? '' : t('hotkeys.editor.namePlaceholder')" autocomplete="off" :required="kind === 'separator'" />
+                </label>
+                <div class="grid grid-cols-2 gap-4" v-if="kind !== 'separator'">
                     <label>
-                        <FieldLabel>{{ kind === "separator" ? t("hotkeys.editor.title") : t("hotkeys.editor.label") }}</FieldLabel>
-                        <Input v-model="name" class="w-full" :placeholder="kind === 'separator' ? '' : t('hotkeys.editor.namePlaceholder')" autocomplete="off" :required="kind === 'separator'" />
+                        <FieldLabel>{{ kind === "blf" ? t("common.extension") : t("hotkeys.editor.target") }}</FieldLabel>
+                        <Input v-model="target" class="w-full" :inputmode="kind === 'blf' ? 'numeric' : 'text'" autocomplete="off" autofocus required />
                     </label>
-                    <div class="grid grid-cols-2 gap-4" v-if="kind !== 'separator'">
-                        <label>
-                            <FieldLabel>{{ kind === "blf" ? t("common.extension") : t("hotkeys.editor.target") }}</FieldLabel>
-                            <Input v-model="target" class="w-full" :inputmode="kind === 'blf' ? 'numeric' : 'text'" autocomplete="off" autofocus required />
-                        </label>
-                        <div>
-                            <FieldLabel>{{ t("hotkeys.editor.showTarget") }}</FieldLabel>
-                            <Toggle v-model="showTarget" class="w-full" :label="t('hotkeys.editor.showTarget')" :on="t('common.yes')" :off="t('common.no')" />
-                        </div>
+                    <div>
+                        <FieldLabel>{{ t("hotkeys.editor.showTarget") }}</FieldLabel>
+                        <Toggle v-model="showTarget" class="w-full" :label="t('hotkeys.editor.showTarget')" :on="t('common.yes')" :off="t('common.no')" />
                     </div>
-                    <div v-if="kind === 'speedDial'">
-                        <FieldLabel>{{ t("hotkeys.editor.inCall") }}</FieldLabel>
-                        <Select v-model="inCall" :options="inCallOptions" :label="t('hotkeys.editor.inCall')" />
-                    </div>
-                    <ErrorMessage v-if="error">{{ error }}</ErrorMessage>
-                    <div class="mt-4 flex justify-between gap-2">
-                        <Button @click="open = false">{{ t("common.cancel") }}</Button>
-                        <Button type="submit" variant="primary">{{ t("common.save") }}</Button>
-                    </div>
-                </form>
-            </Dialog>
-            <ConfirmDialog v-if="removing" :message="t('hotkeys.editor.removeMessage', { target: removing.target || removing.name })" :confirm-label="t('hotkeys.editor.remove')" @confirm="remove" @cancel="removing = null" />
-        </Teleport>
+                </div>
+                <div v-if="kind === 'speedDial'">
+                    <FieldLabel>{{ t("hotkeys.editor.inCall") }}</FieldLabel>
+                    <Select v-model="inCall" :options="inCallOptions" :label="t('hotkeys.editor.inCall')" />
+                </div>
+                <ErrorMessage v-if="error">{{ error }}</ErrorMessage>
+                <div class="mt-4 flex justify-between gap-2">
+                    <Button @click="open = false">{{ t("common.cancel") }}</Button>
+                    <Button type="submit" variant="primary">{{ t("common.save") }}</Button>
+                </div>
+            </form>
+        </Dialog>
+        <ConfirmDialog v-if="removing" :message="t('hotkeys.editor.removeMessage', { target: removing.target || removing.name })" :confirm-label="t('hotkeys.editor.remove')" @confirm="remove" @cancel="removing = null" />
     </div>
 </template>

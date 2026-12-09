@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="O extends { value: string; label: string }">
-import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, type HTMLAttributes } from "vue";
+import { computed, nextTick, onUnmounted, ref, useTemplateRef, watch, type HTMLAttributes } from "vue";
 import { cn } from "../../lib/utils";
 
 // Wallo's Select: a native select does not follow the dark theme. Slots `value` (closed field) and `option` get the option object, for richer content than the label.
@@ -35,29 +35,33 @@ function pick(v: string) {
 }
 
 function click(e: MouseEvent) {
-    if (open.value && !root.value!.contains(e.target as Node)) open.value = false;
+    if (!root.value!.contains(e.target as Node)) open.value = false;
 }
 
 // Escape closes the list only, not the dialog around it.
 function key(e: KeyboardEvent) {
-    if (open.value && e.key === "Escape") {
+    if (e.key === "Escape") {
         e.preventDefault();
         open.value = false;
     }
 }
 
-onMounted(() => {
-    window.addEventListener("click", click);
-    window.addEventListener("keydown", key);
-    window.addEventListener("scroll", close, true);
-    window.addEventListener("resize", close);
-});
-onUnmounted(() => {
-    window.removeEventListener("click", click);
-    window.removeEventListener("keydown", key);
-    window.removeEventListener("scroll", close, true);
-    window.removeEventListener("resize", close);
-});
+// Window listeners only while the list is open: a closed Select costs nothing.
+function listen(on: boolean) {
+    if (on) {
+        window.addEventListener("click", click);
+        window.addEventListener("keydown", key);
+        window.addEventListener("scroll", close, true);
+        window.addEventListener("resize", close);
+    } else {
+        window.removeEventListener("click", click);
+        window.removeEventListener("keydown", key);
+        window.removeEventListener("scroll", close, true);
+        window.removeEventListener("resize", close);
+    }
+}
+watch(open, listen);
+onUnmounted(() => listen(false));
 </script>
 
 <template>

@@ -20,7 +20,7 @@ const enabled = computed(() => (store.call ? store.call.phase === "confirmed" : 
 const label = computed(() => t("hotkeys.item", { target: props.hotkey.target, name: props.hotkey.name, state: t(`hotkeys.state.${state.value}`) }));
 
 function act() {
-    const target = props.hotkey.target.trim();
+    const target = props.hotkey.target;
     if (store.call) store.transferTo(target);
     else if (state.value === "ringing") store.run(pickup(props.accountKey, target));
     else store.run(dial(props.accountKey, target));
@@ -28,7 +28,7 @@ function act() {
 </script>
 
 <template>
-    <Button size="tile" class="min-w-0" :class="{ 'animate-blink motion-reduce:animate-none motion-reduce:border-warn': state === 'ringing' }" :disabled="!enabled" :aria-label="label" :title="label" @click="act">
+    <Button size="tile" :class="{ 'animate-blink motion-reduce:animate-none motion-reduce:border-warn': state === 'ringing' }" :disabled="!enabled" :aria-label="label" :title="label" @click="act">
         <component :is="ICON[state]" :size="14" class="flex-none" :class="ICON_COLOR[state]" aria-hidden="true" />
         <HotkeyText :hotkey="hotkey" />
     </Button>

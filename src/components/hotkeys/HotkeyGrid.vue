@@ -2,7 +2,7 @@
 import { computed } from "vue";
 import { t } from "../../lib/i18n";
 import { store } from "../../lib/state";
-import type { Hotkey } from "../../lib/types";
+import { gridCells } from "./cells";
 import KeyBlf from "./KeyBlf.vue";
 import KeyCode from "./KeyCode.vue";
 import KeySeparator from "./KeySeparator.vue";
@@ -13,14 +13,7 @@ const BY_KIND = { blf: KeyBlf, speedDial: KeySpeedDial, code: KeyCode, separator
 
 // The grid of the account picked in the account bar (the default one), each hotkey at its own cell; gaps stay empty.
 const account = computed(() => store.config.accounts.find((a) => a.isDefault) ?? store.config.accounts[0]);
-const cells = computed(() => {
-    const hotkeys = account.value?.hotkeys ?? [];
-    if (!hotkeys.length) return [];
-    const count = (Math.floor(Math.max(...hotkeys.map((e) => e.position)) / 4) + 1) * 4;
-    const out: (Hotkey | undefined)[] = Array(count).fill(undefined);
-    for (const e of hotkeys) out[e.position] = e;
-    return out;
-});
+const cells = computed(() => gridCells(account.value?.hotkeys ?? []));
 </script>
 
 <template>

@@ -18,7 +18,7 @@ const label = computed(() => t("hotkeys.item", { target: props.hotkey.target, na
 
 <template>
     <!-- Background and border follow the state (merged over the Button variant by cn). -->
-    <Button size="tile" :class="['min-w-0', on && 'border-warn/50 bg-warn/15']" :disabled="!!store.call" :aria-label="label" :title="label" @click="store.run(dial(accountKey, hotkey.target.trim()))">
+    <Button size="tile" :class="{ 'border-warn/50 bg-warn/15': on }" :disabled="!!store.call" :aria-label="label" :title="label" @click="store.run(dial(accountKey, hotkey.target))">
         <component :is="on ? Lightbulb : LightbulbOff" :size="14" class="flex-none" :class="on ? 'text-warn' : 'text-muted'" aria-hidden="true" />
         <HotkeyText :hotkey="hotkey" />
     </Button>

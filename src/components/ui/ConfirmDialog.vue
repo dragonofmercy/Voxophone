@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import Button from "./Button.vue";
 import Dialog from "./Dialog.vue";
-import SectionTitle from "./SectionTitle.vue";
 import { t } from "../../lib/i18n";
 
 // Always titled "Demande de confirmation": `message` is the question, `detail` (optional) its consequences, muted below.

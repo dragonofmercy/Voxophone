@@ -248,11 +248,13 @@ function remove() {
                 <Button :disabled="!store.loaded" @click="store.editAccount()"><Plus :size="16" aria-hidden="true" />{{ t("settings.accounts.add") }}</Button>
             </template>
 
-            <img v-if="store.section === 'about'" :src="logo" alt="Voxophone" class="mb-6 block h-10 w-auto" />
-            <SettingsGroup v-if="store.section === 'about'">
-                <SettingsRow :icon="Info" title="Voxophone" :description="version && t('settings.about.version', { version })" />
-                <SettingsRow :icon="Scale" :title="t('settings.about.license')" description="GPL-3.0" />
-            </SettingsGroup>
+            <template v-if="store.section === 'about'">
+                <img :src="logo" alt="Voxophone" class="mb-2 block h-10 w-auto" />
+                <SettingsGroup>
+                    <SettingsRow :icon="Info" title="Voxophone" :description="version && t('settings.about.version', { version })" />
+                    <SettingsRow :icon="Scale" :title="t('settings.about.license')" description="GPL-3.0" />
+                </SettingsGroup>
+            </template>
         </SettingsPane>
     </div>
 
