@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { GripVertical, Lightbulb, Phone, Plus, X, Zap } from "@lucide/vue";
+import { GripVertical, Lightbulb, Phone, X, Zap } from "@lucide/vue";
 import { computed, nextTick, ref } from "vue";
 import { t } from "../lib/i18n";
 import type { Hotkey, HotkeyKind } from "../lib/types";
@@ -139,7 +139,7 @@ function remove() {
     <div ref="root" class="flex flex-col">
         <div class="flex justify-between items-start">
             <FieldLabel>{{ t("hotkeys.title") }}</FieldLabel>
-            <LinkButton size="tight" @click="edit(null)">{{ t("hotkeys.editor.add") }}</LinkButton>
+            <LinkButton @click="edit(null)">{{ t("hotkeys.editor.add") }}</LinkButton>
         </div>
         <div class="grid grid-cols-4 gap-1">
             <div

@@ -8,7 +8,6 @@ import Button from "./ui/Button.vue";
 import ErrorMessage from "./ui/ErrorMessage.vue";
 import FieldLabel from "./ui/FieldLabel.vue";
 import Input from "./ui/Input.vue";
-import SectionTitle from "./ui/SectionTitle.vue";
 import SettingsPane from "./ui/SettingsPane.vue";
 import Card from "./ui/Card.vue";
 import Collapse from "./ui/Collapse.vue";
