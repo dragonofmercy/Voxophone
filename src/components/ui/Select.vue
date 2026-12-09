@@ -64,7 +64,7 @@ onUnmounted(() => {
     <div ref="root" :class="cn('relative min-w-0', props.class)">
         <button
             type="button"
-            class="flex h-8.5 w-full cursor-pointer items-center gap-2.5 rounded-md border border-input bg-input pr-2.5 pl-3 text-left font-sans text-base font-medium text-text focus-visible:border-cyan focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-cyan/15"
+            class="flex h-8.5 w-full cursor-pointer items-center gap-2.5 rounded-md border border-input bg-input pr-2.5 pl-3 text-left font-sans text-base font-medium text-text focus-visible:border-accent/50 focus-visible:outline-none aria-expanded:border-accent/50"
             :aria-label="label"
             aria-haspopup="listbox"
             :aria-expanded="open"

@@ -10,6 +10,6 @@ const props = defineProps<{ class?: HTMLAttributes["class"] }>();
 <template>
     <input
         v-model="model"
-        :class="cn('h-8.5 rounded-md border border-input bg-input px-3 font-sans text-base font-medium text-text focus-visible:border-cyan focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-cyan/15 disabled:text-muted', props.class)"
+        :class="cn('h-8.5 rounded-md border border-input bg-input px-3 font-sans text-base font-medium text-text focus-visible:border-accent/50 focus-visible:outline-none disabled:text-muted', props.class)"
     />
 </template>
