@@ -65,6 +65,12 @@ pub fn show_window(app: &AppHandle) {
 
 const SETTINGS_SIZE: (f64, f64) = (760.0, 520.0);
 
+/// Logical inner height of the main window.
+fn main_height(app: &AppHandle) -> Option<f64> {
+    let main = app.get_webview_window("main")?;
+    Some(main.inner_size().ok()?.height as f64 / main.scale_factor().ok()?)
+}
+
 /// Logical position of a window of logical `size` next to the main window, inside its monitor's work area.
 // shortcut: uses the inner size, so the frame can overhang the work area by a few pixels; fine for a dialog-like window.
 fn beside_main(app: &AppHandle, size: (f64, f64)) -> Option<(f64, f64)> {
@@ -122,13 +128,15 @@ pub fn open_window(app: &AppHandle, section: &str) {
         }
         None => {
             let builder = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App(format!("index.html#{section}").into()));
-            let builder = match beside_main(app, SETTINGS_SIZE) {
+            // Same height as the main window (never under the minimum), beside it.
+            let height = main_height(app).map_or(SETTINGS_SIZE.1, |h| h.max(SETTINGS_SIZE.1));
+            let builder = match beside_main(app, (SETTINGS_SIZE.0, height)) {
                 Some((x, y)) => builder.position(x, y),
                 None => builder.center(),
             };
             let built = builder
                 .title(t("tray.settingsWindow"))
-                .inner_size(SETTINGS_SIZE.0, SETTINGS_SIZE.1)
+                .inner_size(SETTINGS_SIZE.0, height)
                 .min_inner_size(SETTINGS_SIZE.0, SETTINGS_SIZE.1)
                 // The BLF grid uses HTML drag and drop, which Tauri's file drop handler would swallow on Windows.
                 .disable_drag_drop_handler()
