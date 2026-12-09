@@ -12,6 +12,7 @@ import Input from "../components/ui/Input.vue";
 import NavItem from "../components/ui/NavItem.vue";
 import Select from "../components/ui/Select.vue";
 import SettingsGroup from "../components/ui/SettingsGroup.vue";
+import SettingsPane from "../components/ui/SettingsPane.vue";
 import SettingsRow from "../components/ui/SettingsRow.vue";
 import Slider from "../components/ui/Slider.vue";
 import Switch from "../components/ui/Switch.vue";
@@ -162,11 +163,8 @@ function remove() {
       <NavItem :icon="ABOUT.icon" :label="sectionLabel(ABOUT.id)" :active="store.section === ABOUT.id" @click="store.section = ABOUT.id" />
     </nav>
 
-    <main v-if="store.form && store.section === 'accounts'" class="min-w-0 flex-1">
-      <AccountForm />
-    </main>
-    <main v-else class="min-w-0 flex-1 overflow-y-auto p-4">
-      <h1 class="m-0 mb-5 text-[22px] font-semibold">{{ title() }}</h1>
+    <AccountForm v-if="store.form && store.section === 'accounts'" />
+    <SettingsPane v-else :title="title()">
       <ErrorMessage v-if="store.error" class="selectable mb-4">{{ store.error }}</ErrorMessage>
 
       <template v-if="settings && saved">
@@ -240,7 +238,7 @@ function remove() {
         <SettingsRow :icon="Info" title="Voxophone" :description="version && t('settings.about.version', { version })" />
         <SettingsRow :icon="Scale" :title="t('settings.about.license')" description="GPL-3.0" />
       </SettingsGroup>
-    </main>
+    </SettingsPane>
   </div>
 
   <ConfirmDialog v-if="removing" :title="t('settings.accounts.removeTitle')" :message="t('settings.accounts.removeMessage', { name: label(removing) })" :confirm-label="t('common.remove')" @confirm="remove" @cancel="removing = null" />

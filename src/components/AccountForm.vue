@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { ArrowLeft } from "@lucide/vue";
 import { ref, toRaw } from "vue";
 import { saveAccount } from "../lib/api";
 import { t } from "../lib/i18n";
@@ -10,6 +9,7 @@ import ErrorMessage from "./ui/ErrorMessage.vue";
 import FieldLabel from "./ui/FieldLabel.vue";
 import Input from "./ui/Input.vue";
 import SectionTitle from "./ui/SectionTitle.vue";
+import SettingsPane from "./ui/SettingsPane.vue";
 
 // store.form is already a copy: edits stay local until saved.
 const a = store.form!;
@@ -61,13 +61,9 @@ function submit() {
 </script>
 
 <template>
-  <!-- Replaces the Comptes pane content: form fields scroll, the header and the action bar stay put. -->
-  <form class="flex h-full flex-col" novalidate @submit.prevent="submit" @keydown.esc="close">
-    <div class="flex items-center gap-2 px-7.5 pt-7.5 pb-5">
-      <Button variant="ghost" size="icon" class="border-transparent" :title="t('common.back')" :aria-label="t('common.back')" @click="close"><ArrowLeft :size="18" aria-hidden="true" /></Button>
-      <h1 class="m-0 text-[22px] font-semibold">{{ isNew ? t("accountForm.titleNew") : t("accountForm.titleEdit") }}</h1>
-    </div>
-    <div class="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-7.5 pb-5">
+  <!-- Replaces the Comptes pane content. The submit button sits in the footer, outside the form: linked by its id. -->
+  <SettingsPane :title="isNew ? t('accountForm.titleNew') : t('accountForm.titleEdit')" :back-label="t('common.back')" @back="close" @keydown.esc="close">
+    <form id="account-form" class="flex flex-col gap-2.5" novalidate @submit.prevent="submit">
       <label>
         <FieldLabel>{{ t("accountForm.displayName") }}</FieldLabel>
         <Input v-model="a.displayName" class="w-full" autocomplete="off" />
@@ -103,13 +99,13 @@ function submit() {
         <SectionTitle>{{ t("accountForm.blf") }}</SectionTitle>
         <BlfEditor v-model:blf="a.blf" />
       </section>
-    </div>
-    <div class="flex flex-none items-center gap-2 border-t border-line px-7.5 py-3">
+    </form>
+    <template #footer>
       <ErrorMessage v-if="store.error" class="selectable min-w-0 flex-1">{{ store.error }}</ErrorMessage>
       <div class="ml-auto flex gap-2">
         <Button variant="ghost" @click="close">{{ t("common.back") }}</Button>
-        <Button type="submit" variant="primary">{{ t("common.save") }}</Button>
+        <Button type="submit" form="account-form" variant="primary">{{ t("common.save") }}</Button>
       </div>
-    </div>
-  </form>
+    </template>
+  </SettingsPane>
 </template>
