@@ -4,6 +4,7 @@ import { computed, nextTick, ref } from "vue";
 import { t } from "../lib/i18n";
 import type { Hotkey, HotkeyKind } from "../lib/types";
 import Button from "./ui/Button.vue";
+import Checkbox from "./ui/Checkbox.vue";
 import ConfirmDialog from "./ui/ConfirmDialog.vue";
 import Dialog from "./ui/Dialog.vue";
 import ErrorMessage from "./ui/ErrorMessage.vue";
@@ -11,7 +12,6 @@ import FieldLabel from "./ui/FieldLabel.vue";
 import Input from "./ui/Input.vue";
 import SectionTitle from "./ui/SectionTitle.vue";
 import Select from "./ui/Select.vue";
-import Switch from "./ui/Switch.vue";
 
 // The 4-column grid of the main window, edited in place (the array belongs to the account form's copy, saved with it).
 // At rest it shows the used rows only (what the main window shows). A drag adds an empty row below, and one more each time the last empty row is hovered.
@@ -190,21 +190,20 @@ function remove() {
                         <FieldLabel>{{ t("hotkeys.editor.kind") }}</FieldLabel>
                         <Select v-model="kind" :options="kindOptions" :label="t('hotkeys.editor.kind')" />
                     </div>
-                    <label v-if="kind !== 'separator'">
-                        <FieldLabel>{{ kind === "blf" ? t("common.extension") : t("hotkeys.editor.target") }}</FieldLabel>
-                        <Input v-model="target" class="w-full" :inputmode="kind === 'blf' ? 'numeric' : 'text'" autocomplete="off" autofocus required />
-                    </label>
-                    <label>
-                        <FieldLabel>{{ kind === "separator" ? t("hotkeys.editor.title") : t("hotkeys.editor.name") }}</FieldLabel>
-                        <Input v-model="name" class="w-full" :placeholder="kind === 'separator' ? '' : t('hotkeys.editor.namePlaceholder')" autocomplete="off" :required="kind === 'separator'" />
-                    </label>
-                    <label v-if="kind !== 'separator'" class="flex cursor-pointer items-center justify-between gap-2">
-                        <span>{{ t("hotkeys.editor.showTarget") }}</span>
-                        <Switch v-model="showTarget" :aria-label="t('hotkeys.editor.showTarget')" />
-                    </label>
-                    <div v-if="kind === 'speedDial'">
-                        <FieldLabel>{{ t("hotkeys.editor.inCall") }}</FieldLabel>
-                        <Select v-model="inCall" :options="inCallOptions" :label="t('hotkeys.editor.inCall')" />
+                    <div class="grid grid-cols-2 gap-4">
+                        <label v-if="kind !== 'separator'">
+                            <FieldLabel>{{ kind === "blf" ? t("common.extension") : t("hotkeys.editor.target") }}</FieldLabel>
+                            <Input v-model="target" class="w-full" :inputmode="kind === 'blf' ? 'numeric' : 'text'" autocomplete="off" autofocus required />
+                        </label>
+                        <Checkbox v-if="kind !== 'separator'" v-model="showTarget">{{ t("hotkeys.editor.showTarget") }}</Checkbox>
+                        <label>
+                            <FieldLabel>{{ kind === "separator" ? t("hotkeys.editor.title") : t("hotkeys.editor.name") }}</FieldLabel>
+                            <Input v-model="name" class="w-full" :placeholder="kind === 'separator' ? '' : t('hotkeys.editor.namePlaceholder')" autocomplete="off" :required="kind === 'separator'" />
+                        </label>
+                        <div v-if="kind === 'speedDial'">
+                            <FieldLabel>{{ t("hotkeys.editor.inCall") }}</FieldLabel>
+                            <Select v-model="inCall" :options="inCallOptions" :label="t('hotkeys.editor.inCall')" />
+                        </div>
                     </div>
                     <ErrorMessage v-if="error">{{ error }}</ErrorMessage>
                     <div class="mt-1 flex justify-end gap-2">
