@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AudioLines, Bug, PanelBottom, Info, Mic, Music, Network, Play, Plus, Square, Power, Scale, SlidersHorizontal, Speaker, UserRound, Volume2, Wrench } from "@lucide/vue";
+import { AudioLines, Bug, PanelBottom, Info, Mic, Music, Network, Play, Plus, Square, Power, Scale, SlidersHorizontal, Speaker, UserRound, Volume2, Wrench, Star, Trash, UserPen } from "@lucide/vue";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -227,10 +227,16 @@ function remove() {
                 <SettingsGroup v-if="store.config.accounts.length">
                     <SettingsRow v-for="a in store.config.accounts" :key="a.key" :icon="UserRound" :title="label(a)" :description="t('settings.accounts.extension', { extension: a.extension })">
                         <div class="flex shrink-0 gap-1">
-                            <Button size="sm" @click="store.editAccount(a)">{{ t("common.edit") }}</Button>
-                            <Button variant="danger" size="sm" :disabled="busy(a.key)" :title="busy(a.key) ? t('settings.accounts.busy') : undefined" @click="removing = a">{{ t("common.remove") }}</Button>
                             <!-- Never "no default": the current default cannot be unset, only another account picked. -->
-                            <Button :variant="a.isDefault ? 'primary' : 'default'" size="sm" :aria-pressed="a.isDefault" :disabled="a.isDefault" @click="store.run(setDefaultAccount(a.key))">{{ t("common.default") }}</Button>
+                            <Button size="icon" :aria-pressed="a.isDefault" :disabled="a.isDefault" :class="{ 'text-warn': a.isDefault }" @click="store.run(setDefaultAccount(a.key))" :title="t('common.default')">
+                                <Star size="16" aria-hidden="true" />
+                            </Button>
+                            <Button size="icon" @click="store.editAccount(a)" :title="t('common.edit')">
+                                <UserPen size="16" aria-hidden="true" />
+                            </Button>
+                            <Button variant="danger" size="icon" :disabled="busy(a.key)" :title="busy(a.key) ? t('settings.accounts.busy') : t('common.remove')" @click="removing = a">
+                                <Trash size="16" aria-hidden="true" />
+                            </Button>
                         </div>
                     </SettingsRow>
                 </SettingsGroup>
