@@ -200,7 +200,7 @@ function remove() {
                             <Input v-model="target" class="w-full" :inputmode="kind === 'blf' ? 'numeric' : 'text'" autocomplete="off" autofocus required />
                         </label>
                         <div class="self-end flex h-8.5" v-if="kind !== 'separator'">
-                            <Checkbox class="self-center"  v-model="showTarget">{{ t("hotkeys.editor.showTarget") }}</Checkbox>
+                            <Checkbox class="self-center" v-model="showTarget">{{ t("hotkeys.editor.showTarget") }}</Checkbox>
                         </div>
                         <div v-if="kind === 'speedDial'">
                             <FieldLabel>{{ t("hotkeys.editor.inCall") }}</FieldLabel>
