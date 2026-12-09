@@ -49,6 +49,15 @@ onUnmounted(() => {
     if (testing.value) stopRingTest().catch(() => {});
 });
 
+// Comptes always opens on the list: an account form left open is discarded (it saves explicitly).
+function go(id: string) {
+    if (id === "accounts" && store.form) {
+        store.form = null;
+        store.error = null;
+    }
+    store.section = id;
+}
+
 const title = () => {
     const s = [...SECTIONS, ABOUT, DEBUG].find((s) => s.id === store.section);
     return s && sectionLabel(s.id);
@@ -162,7 +171,7 @@ function remove() {
 <template>
     <div class="flex h-full text-base">
         <nav class="flex w-50 shrink-0 flex-col gap-0.5 border-r bg-card p-2.5" :aria-label="t('common.settings')">
-            <NavItem v-for="s in SECTIONS" :key="s.id" :icon="s.icon" :label="sectionLabel(s.id)" :active="store.section === s.id" @click="store.section = s.id" />
+            <NavItem v-for="s in SECTIONS" :key="s.id" :icon="s.icon" :label="sectionLabel(s.id)" :active="store.section === s.id" @click="go(s.id)" />
             <hr class="mx-1 my-1.5 border-0 border-t" />
             <NavItem :icon="ABOUT.icon" :label="sectionLabel(ABOUT.id)" :active="store.section === ABOUT.id" @click="store.section = ABOUT.id" />
             <NavItem v-if="DEV" :icon="DEBUG.icon" :label="sectionLabel(DEBUG.id)" :active="store.section === DEBUG.id" @click="store.section = DEBUG.id" />
