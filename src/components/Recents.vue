@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { PhoneIncoming, PhoneMissed, PhoneOutgoing } from "@lucide/vue";
+import { Coffee, PhoneIncoming, PhoneMissed, PhoneOutgoing } from "@lucide/vue";
 import { computed, ref } from "vue";
 import { clearHistory, dial } from "../lib/api";
 import { i18n, t } from "../lib/i18n";
@@ -59,7 +59,10 @@ function callBack(e: HistoryEntry) {
                     </thead>
                 </table>
             </div>
-            <p v-if="!recent.length" class="m-0 flex flex-1 items-center justify-center text-dim">{{ t("recents.empty") }}</p>
+            <p v-if="!recent.length" class="m-0 flex flex-1 flex-col items-center justify-center gap-2 text-dim">
+                <Coffee :size="24" aria-hidden="true" />
+                {{ t("recents.empty") }}
+            </p>
             <div v-else :class="['min-h-0 flex-1 overflow-y-auto', GUTTER]">
                 <table class="w-full table-fixed border-collapse text-sm">
                     <colgroup>

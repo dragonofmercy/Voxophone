@@ -139,7 +139,7 @@
         "incoming": "Appel entrant",
         "missed": "Appel manqué",
         "item": "{kind} : {name}, {when}",
-        "empty": "Aucun appel",
+        "empty": "Silence radio, le téléphone fait la sieste.",
         "count": "Aucun appel | {count} appel | {count} appels",
         "clear": "Effacer l'historique",
         "clearConfirm": "Effacer tout l'historique des appels ?",
