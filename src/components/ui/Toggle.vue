@@ -2,7 +2,7 @@
 import type { HTMLAttributes } from "vue";
 import { cn } from "../../lib/utils";
 
-// Two-segment toggle for a boolean (`on` | `off` texts), the height of an Input. `label` is the group's accessible name.
+// Two-segment toggle for a boolean (`on` | `off` texts; off shows in red), the height of an Input. `label` is the group's accessible name.
 // The segments share the width: `class="w-full"` stretches them.
 const model = defineModel<boolean>({ required: true });
 const props = defineProps<{ label: string; on: string; off: string; class?: HTMLAttributes["class"] }>();
@@ -11,7 +11,7 @@ const props = defineProps<{ label: string; on: string; off: string; class?: HTML
 <template>
     <div role="radiogroup" :aria-label="label" :class="cn('relative inline-flex h-8.5 gap-0.5 rounded-md border border-input bg-input p-0.5', props.class)">
         <!-- The highlight slides under the picked segment (each one is half the width less the 2px padding and gap). -->
-        <span class="absolute top-0.5 bottom-0.5 left-0.5 w-[calc(50%-3px)] rounded-sm bg-accent/50 transition-transform duration-200 motion-reduce:transition-none" :class="{ 'translate-x-[calc(100%+2px)]': !model }" aria-hidden="true"></span>
+        <span class="absolute top-0.5 bottom-0.5 left-0.5 w-[calc(50%-3px)] rounded-sm transition-all duration-200 motion-reduce:transition-none" :class="model ? 'bg-accent/50' : 'translate-x-[calc(100%+2px)] bg-danger/50'" aria-hidden="true"></span>
         <button
             v-for="c in [
                 { value: true, text: on },
