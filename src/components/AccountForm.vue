@@ -3,7 +3,7 @@ import { ref, toRaw } from "vue";
 import { saveAccount } from "../lib/api";
 import { t } from "../lib/i18n";
 import { store } from "../lib/state";
-import HotkeyEditor from "./HotkeyEditor.vue";
+import HotkeyEditor from "./hotkeys/HotkeyEditor.vue";
 import Button from "./ui/Button.vue";
 import ErrorMessage from "./ui/ErrorMessage.vue";
 import FieldLabel from "./ui/FieldLabel.vue";

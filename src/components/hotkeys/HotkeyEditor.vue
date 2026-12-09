@@ -1,18 +1,19 @@
 <script setup lang="ts">
 import { GripVertical, Lightbulb, Phone, X, Zap } from "@lucide/vue";
 import { computed, nextTick, ref } from "vue";
-import { t } from "../lib/i18n";
-import type { Hotkey, HotkeyKind } from "../lib/types";
-import Button from "./ui/Button.vue";
-import ConfirmDialog from "./ui/ConfirmDialog.vue";
-import Dialog from "./ui/Dialog.vue";
-import ErrorMessage from "./ui/ErrorMessage.vue";
-import FieldLabel from "./ui/FieldLabel.vue";
-import Input from "./ui/Input.vue";
-import SectionTitle from "./ui/SectionTitle.vue";
-import Select from "./ui/Select.vue";
-import Toggle from "./ui/Toggle.vue";
-import LinkButton from "./ui/LinkButton.vue";
+import { t } from "../../lib/i18n";
+import type { Hotkey, HotkeyKind } from "../../lib/types";
+import Button from "../ui/Button.vue";
+import ConfirmDialog from "../ui/ConfirmDialog.vue";
+import Dialog from "../ui/Dialog.vue";
+import ErrorMessage from "../ui/ErrorMessage.vue";
+import FieldLabel from "../ui/FieldLabel.vue";
+import Input from "../ui/Input.vue";
+import SectionTitle from "../ui/SectionTitle.vue";
+import Select from "../ui/Select.vue";
+import Toggle from "../ui/Toggle.vue";
+import LinkButton from "../ui/LinkButton.vue";
+import HotkeyText from "./HotkeyText.vue";
 
 // The 4-column grid of the main window, edited in place (the array belongs to the account form's copy, saved with it).
 // At rest it shows the used rows only (what the main window shows). A drag adds an empty row below, and one more each time the last empty row is hovered.
@@ -165,8 +166,7 @@ function remove() {
                         <component :is="KIND_ICON[e.kind]" v-if="KIND_ICON[e.kind]" :size="14" class="flex-none text-muted" aria-hidden="true" />
                         <span v-if="e.kind === 'separator'" class="min-w-0 truncate text-2xs uppercase tracking-[0.06em] text-muted">{{ e.name }}</span>
                         <template v-else>
-                            <span v-if="e.showTarget || !e.name">{{ e.target }}</span>
-                            <span v-if="e.name" class="min-w-0 truncate" :class="{ 'text-muted': e.showTarget }">{{ e.name }}</span>
+                            <HotkeyText :hotkey="e" />
                         </template>
                     </div>
                     <Button

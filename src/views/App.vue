@@ -2,7 +2,7 @@
 import { Settings } from "@lucide/vue";
 import { onMounted, onUnmounted } from "vue";
 import AccountBar from "../components/AccountBar.vue";
-import HotkeyGrid from "../components/HotkeyGrid.vue";
+import HotkeyGrid from "../components/hotkeys/HotkeyGrid.vue";
 import CallPanel from "../components/CallPanel.vue";
 import DialPad from "../components/DialPad.vue";
 import TransferDialog from "../components/TransferDialog.vue";

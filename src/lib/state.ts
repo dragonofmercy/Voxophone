@@ -4,7 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { markRaw, reactive } from "vue";
 import { getConfig, getHistory, getState, openWindow } from "./api";
 import { t } from "./i18n";
-import type { Account, AppState, Config, HistoryEntry } from "./types";
+import type { Account, AppState, BlfState, Config, HistoryEntry } from "./types";
 
 /** Label of a call or history entry: name, else number, never a host. */
 export const who = (c: { name: string; remote: string }) => c.name || c.remote || t("common.unknown");
@@ -125,6 +125,11 @@ class Store {
     };
 
     /** Runs a command, clearing the previous error and showing a new one. */
+    /** Subscription state of a hotkey target (blf and code kinds) on an account. */
+    blfState(key: string, target: string): BlfState {
+        return this.app.blf.find((b) => b.key === key && b.extension === target.trim())?.state ?? "unknown";
+    }
+
     run(p: Promise<unknown>) {
         this.error = null;
         p.catch(this.fail);
