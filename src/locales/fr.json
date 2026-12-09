@@ -69,7 +69,7 @@
             "addTitle": "Ajouter un bouton",
             "editTitle": "Modifier le bouton",
             "namePlaceholder": "Facultatif",
-            "label": "Nom",
+            "label": "Label",
             "digitsOnly": "Le poste ne doit contenir que des chiffres.",
             "duplicate": "{target} a déjà un bouton supervisé.",
             "drag": "Glisser pour déplacer",
