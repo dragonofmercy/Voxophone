@@ -1,233 +1,233 @@
 {
-  "common": {
-    "back": "Retour",
-    "cancel": "Annuler",
-    "close": "Fermer",
-    "default": "Par défaut",
-    "edit": "Modifier",
-    "extension": "Poste",
-    "keypad": "Clavier",
-    "noAccount": "Aucun compte configuré",
-    "remove": "Supprimer",
-    "save": "Enregistrer",
-    "settings": "Paramètres",
-    "unknown": "Inconnu"
-  },
-  "main": {
-    "held": "{name} - en attente",
-    "waiting": "Appel en attente : {name}",
-    "showKeypad": "Afficher le clavier",
-    "hideKeypad": "Masquer le clavier"
-  },
-  "accounts": {
-    "picker": "Compte par défaut",
-    "count": "{count} comptes",
-    "failed": "Compte {name} : {reason}",
-    "reg": {
-      "off": "Non enregistré",
-      "registering": "Enregistrement en cours",
-      "ok": "Enregistré",
-      "failed": "Échec d'enregistrement"
-    }
-  },
-  "accountForm": {
-    "titleNew": "Nouveau compte",
-    "titleEdit": "Modifier le compte",
-    "displayName": "Nom affiché",
-    "password": "Mot de passe",
-    "passwordUnchanged": "Inchangé",
-    "server": "Serveur",
-    "advanced": "Avancé",
-    "authUser": "Identifiant d'authentification",
-    "pickupPrefix": "Préfixe d'interception",
-    "voicemailNumber": "Numéro de la messagerie vocale",
-    "blf": "Postes supervisés",
-    "errors": {
-      "extension": "Le poste est obligatoire et ne doit contenir que des chiffres.",
-      "password": "Le mot de passe est obligatoire.",
-      "server": "Le serveur est obligatoire.",
-      "pickupPrefix": "Le préfixe d'interception est obligatoire.",
-      "voicemailNumber": "Le numéro de la messagerie vocale est obligatoire."
-    }
-  },
-  "blf": {
-    "title": "Postes",
-    "item": "{extension} {name}, {state}",
-    "state": {
-      "idle": "libre",
-      "busy": "occupé",
-      "ringing": "sonne",
-      "unavailable": "indisponible",
-      "unknown": "inconnu"
+    "common": {
+        "back": "Retour",
+        "cancel": "Annuler",
+        "close": "Fermer",
+        "default": "Par défaut",
+        "edit": "Modifier",
+        "extension": "Poste",
+        "keypad": "Clavier",
+        "noAccount": "Aucun compte configuré",
+        "remove": "Supprimer",
+        "save": "Enregistrer",
+        "settings": "Paramètres",
+        "unknown": "Inconnu"
     },
-    "editor": {
-      "moveUp": "Monter",
-      "moveUpItem": "Monter {extension}",
-      "moveDown": "Descendre",
-      "moveDownItem": "Descendre {extension}",
-      "remove": "Retirer",
-      "removeItem": "Retirer {extension}",
-      "empty": "Aucun poste supervisé",
-      "extensionLabel": "Poste à superviser",
-      "namePlaceholder": "Nom (facultatif)",
-      "nameLabel": "Nom du poste",
-      "add": "Ajouter",
-      "addLabel": "Ajouter le poste",
-      "digitsOnly": "Le poste ne doit contenir que des chiffres.",
-      "duplicate": "Le poste {extension} est déjà dans la liste."
-    }
-  },
-  "call": {
-    "panel": "Appel en cours",
-    "incoming": "Appel entrant",
-    "calling": "Appel...",
-    "ringing": "Sonnerie...",
-    "connecting": "Connexion...",
-    "connected": "En communication",
-    "held": "En attente",
-    "via": "via {account}",
-    "answer": "Répondre",
-    "decline": "Rejeter",
-    "hold": "Attente",
-    "mute": "Muet",
-    "transfer": "Transférer",
-    "hangup": "Raccrocher",
-    "transferRefused": "Transfert refusé",
-    "holdFailed": "Mise en attente impossible",
-    "muteFailed": "Coupure du micro impossible",
-    "unmuteFailed": "Réactivation du micro impossible",
-    "transferFailed": "Transfert impossible",
-    "audioUnavailable": "Audio indisponible",
-    "audioError": "Erreur audio"
-  },
-  "dial": {
-    "placeholder": "Numéro",
-    "label": "Numéro à appeler",
-    "call": "Composer",
-    "voicemailLabel": "Messagerie vocale | Messagerie vocale, {count} nouveau message | Messagerie vocale, {count} nouveaux messages"
-  },
-  "recents": {
-    "title": "Journal",
-    "direction": "Sens",
-    "date": "Date",
-    "name": "Nom",
-    "number": "Numéro",
-    "account": "Compte",
-    "duration": "Durée",
-    "outgoing": "Appel sortant",
-    "incoming": "Appel entrant",
-    "missed": "Appel manqué",
-    "item": "{kind} : {name}, {when}",
-    "empty": "Aucun appel",
-    "count": "Aucun appel | {count} appel | {count} appels",
-    "clear": "Effacer l'historique",
-    "clearTitle": "Effacer l'historique",
-    "clearConfirm": "Effacer tout l'historique des appels ? Cette action est définitive.",
-    "clearAction": "Effacer"
-  },
-  "transfer": {
-    "title": "Transfert",
-    "placeholder": "Numéro ou poste",
-    "label": "Numéro de destination",
-    "blind": "Transfert direct",
-    "attended": "Transfert supervisé",
-    "completing": "Transfert en cours...",
-    "consulting": "Consultation : {status}",
-    "online": "en ligne",
-    "dialing": "appel...",
-    "complete": "Terminer le transfert"
-  },
-  "update": {
-    "available": "Voxophone {version} est disponible",
-    "current": "Version actuelle : {version}. Voxophone redémarre pour terminer la mise à jour.",
-    "later": "Plus tard",
-    "busy": "Impossible pendant un appel",
-    "downloading": "Téléchargement {progress} %",
-    "installNow": "Installer maintenant",
-    "install": "Installer",
-    "failed": "Mise à jour impossible : {error}"
-  },
-  "settings": {
-    "sections": {
-      "general": "Général",
-      "audio": "Audio",
-      "accounts": "Comptes",
-      "advanced": "Avancé",
-      "about": "À propos",
-      "debug": "Debug"
-    },
-    "general": {
-      "startup": "Démarrage",
-      "autostart": "Lancer au démarrage de Windows",
-      "keepInTray": "Minimiser dans la barre des tâches",
-      "keepInTrayHint": "Faites en sorte que Voxophone continue de fonctionner après avoir fermé la fenêtre de l'application"
-    },
-    "audio": {
-      "microphone": "Microphone",
-      "micVolume": "Volume du microphone",
-      "speaker": "Haut-parleur",
-      "speakerVolume": "Volume du haut-parleur",
-      "ring": "Sonnerie",
-      "ringtone": "Son de sonnerie",
-      "change": "Changer...",
-      "stopTest": "Arrêter la sonnerie",
-      "test": "Jouer la sonnerie quelques secondes",
-      "stop": "Stop",
-      "try": "Tester",
-      "ringVolume": "Volume de la sonnerie",
-      "defaultDevice": "Par défaut (Windows)",
-      "absentDevice": "{name} (absent)",
-      "audioFiles": "Audio"
-    },
-    "advanced": {
-      "network": "Réseau",
-      "sipPort": "Port SIP local (0 = automatique)",
-      "sipPortHint": "Pris en compte au prochain démarrage.",
-      "sipPortInvalid": "Le port SIP doit être un nombre entre 0 et 65535."
+    "main": {
+        "held": "{name} - en attente",
+        "waiting": "Appel en attente : {name}",
+        "showKeypad": "Afficher le clavier",
+        "hideKeypad": "Masquer le clavier"
     },
     "accounts": {
-      "extension": "Poste {extension}",
-      "busy": "Impossible pendant un appel sur ce compte",
-      "add": "Ajouter un compte",
-      "removeTitle": "Supprimer le compte",
-      "removeMessage": "Supprimer le compte {name} ? Son mot de passe enregistré sera aussi supprimé."
+        "picker": "Compte par défaut",
+        "count": "{count} comptes",
+        "failed": "Compte {name} : {reason}",
+        "reg": {
+            "off": "Non enregistré",
+            "registering": "Enregistrement en cours",
+            "ok": "Enregistré",
+            "failed": "Échec d'enregistrement"
+        }
     },
-    "about": {
-      "version": "Version {version}",
-      "license": "Licence"
+    "accountForm": {
+        "titleNew": "Nouveau compte",
+        "titleEdit": "Modifier le compte",
+        "displayName": "Nom affiché",
+        "password": "Mot de passe",
+        "passwordUnchanged": "Inchangé",
+        "server": "Serveur",
+        "advanced": "Avancé",
+        "authUser": "Identifiant d'authentification",
+        "pickupPrefix": "Préfixe d'interception",
+        "voicemailNumber": "Numéro de la messagerie vocale",
+        "blf": "Postes supervisés",
+        "errors": {
+            "extension": "Le poste est obligatoire et ne doit contenir que des chiffres.",
+            "password": "Le mot de passe est obligatoire.",
+            "server": "Le serveur est obligatoire.",
+            "pickupPrefix": "Le préfixe d'interception est obligatoire.",
+            "voicemailNumber": "Le numéro de la messagerie vocale est obligatoire."
+        }
+    },
+    "blf": {
+        "title": "Postes",
+        "item": "{extension} {name}, {state}",
+        "state": {
+            "idle": "libre",
+            "busy": "occupé",
+            "ringing": "sonne",
+            "unavailable": "indisponible",
+            "unknown": "inconnu"
+        },
+        "editor": {
+            "moveUp": "Monter",
+            "moveUpItem": "Monter {extension}",
+            "moveDown": "Descendre",
+            "moveDownItem": "Descendre {extension}",
+            "remove": "Retirer",
+            "removeItem": "Retirer {extension}",
+            "empty": "Aucun poste supervisé",
+            "extensionLabel": "Poste à superviser",
+            "namePlaceholder": "Nom (facultatif)",
+            "nameLabel": "Nom du poste",
+            "add": "Ajouter",
+            "addLabel": "Ajouter le poste",
+            "digitsOnly": "Le poste ne doit contenir que des chiffres.",
+            "duplicate": "Le poste {extension} est déjà dans la liste."
+        }
+    },
+    "call": {
+        "panel": "Appel en cours",
+        "incoming": "Appel entrant",
+        "calling": "Appel...",
+        "ringing": "Sonnerie...",
+        "connecting": "Connexion...",
+        "connected": "En communication",
+        "held": "En attente",
+        "via": "via {account}",
+        "answer": "Répondre",
+        "decline": "Rejeter",
+        "hold": "Attente",
+        "mute": "Muet",
+        "transfer": "Transférer",
+        "hangup": "Raccrocher",
+        "transferRefused": "Transfert refusé",
+        "holdFailed": "Mise en attente impossible",
+        "muteFailed": "Coupure du micro impossible",
+        "unmuteFailed": "Réactivation du micro impossible",
+        "transferFailed": "Transfert impossible",
+        "audioUnavailable": "Audio indisponible",
+        "audioError": "Erreur audio"
+    },
+    "dial": {
+        "placeholder": "Numéro",
+        "label": "Numéro à appeler",
+        "call": "Composer",
+        "voicemailLabel": "Messagerie vocale | Messagerie vocale, {count} nouveau message | Messagerie vocale, {count} nouveaux messages"
+    },
+    "recents": {
+        "title": "Journal",
+        "direction": "Sens",
+        "date": "Date",
+        "name": "Nom",
+        "number": "Numéro",
+        "account": "Compte",
+        "duration": "Durée",
+        "outgoing": "Appel sortant",
+        "incoming": "Appel entrant",
+        "missed": "Appel manqué",
+        "item": "{kind} : {name}, {when}",
+        "empty": "Aucun appel",
+        "count": "Aucun appel | {count} appel | {count} appels",
+        "clear": "Effacer l'historique",
+        "clearTitle": "Effacer l'historique",
+        "clearConfirm": "Effacer tout l'historique des appels ? Cette action est définitive.",
+        "clearAction": "Effacer"
+    },
+    "transfer": {
+        "title": "Transfert",
+        "placeholder": "Numéro ou poste",
+        "label": "Numéro de destination",
+        "blind": "Transfert direct",
+        "attended": "Transfert supervisé",
+        "completing": "Transfert en cours...",
+        "consulting": "Consultation : {status}",
+        "online": "en ligne",
+        "dialing": "appel...",
+        "complete": "Terminer le transfert"
+    },
+    "update": {
+        "available": "Voxophone {version} est disponible",
+        "current": "Version actuelle : {version}. Voxophone redémarre pour terminer la mise à jour.",
+        "later": "Plus tard",
+        "busy": "Impossible pendant un appel",
+        "downloading": "Téléchargement {progress} %",
+        "installNow": "Installer maintenant",
+        "install": "Installer",
+        "failed": "Mise à jour impossible : {error}"
+    },
+    "settings": {
+        "sections": {
+            "general": "Général",
+            "audio": "Audio",
+            "accounts": "Comptes",
+            "advanced": "Avancé",
+            "about": "À propos",
+            "debug": "Debug"
+        },
+        "general": {
+            "startup": "Démarrage",
+            "autostart": "Lancer au démarrage de Windows",
+            "keepInTray": "Minimiser dans la barre des tâches",
+            "keepInTrayHint": "Faites en sorte que Voxophone continue de fonctionner après avoir fermé la fenêtre de l'application"
+        },
+        "audio": {
+            "microphone": "Microphone",
+            "micVolume": "Volume du microphone",
+            "speaker": "Haut-parleur",
+            "speakerVolume": "Volume du haut-parleur",
+            "ring": "Sonnerie",
+            "ringtone": "Son de sonnerie",
+            "change": "Changer...",
+            "stopTest": "Arrêter la sonnerie",
+            "test": "Jouer la sonnerie quelques secondes",
+            "stop": "Stop",
+            "try": "Tester",
+            "ringVolume": "Volume de la sonnerie",
+            "defaultDevice": "Par défaut (Windows)",
+            "absentDevice": "{name} (absent)",
+            "audioFiles": "Audio"
+        },
+        "advanced": {
+            "network": "Réseau",
+            "sipPort": "Port SIP local (0 = automatique)",
+            "sipPortHint": "Pris en compte au prochain démarrage.",
+            "sipPortInvalid": "Le port SIP doit être un nombre entre 0 et 65535."
+        },
+        "accounts": {
+            "extension": "Poste {extension}",
+            "busy": "Impossible pendant un appel sur ce compte",
+            "add": "Ajouter un compte",
+            "removeTitle": "Supprimer le compte",
+            "removeMessage": "Supprimer le compte {name} ? Son mot de passe enregistré sera aussi supprimé."
+        },
+        "about": {
+            "version": "Version {version}",
+            "license": "Licence"
+        }
+    },
+    "tray": {
+        "open": "Ouvrir",
+        "settings": "Paramètres",
+        "quit": "Quitter",
+        "settingsWindow": "Paramètres - Voxophone"
+    },
+    "notifications": {
+        "incomingCall": "Appel entrant",
+        "callFrom": "Appel de {name}"
+    },
+    "registration": {
+        "missingPassword": "Mot de passe manquant",
+        "badCredentials": "Mot de passe ou identifiant incorrect",
+        "unreachable": "Serveur injoignable",
+        "error": "Erreur d'enregistrement ({code})"
+    },
+    "errors": {
+        "saveConfig": "Impossible d'enregistrer la configuration",
+        "savePassword": "Impossible d'enregistrer le mot de passe",
+        "unknownAccount": "Compte inconnu",
+        "sipEngineUnavailable": "Moteur SIP indisponible",
+        "ringtoneRefused": "Sonnerie refusée : {reason}.",
+        "autostartDev": "Le démarrage avec Windows ne peut pas être modifié depuis une version de développement",
+        "autostartHklm": "Voxophone est encore lancé pour tous les utilisateurs (registre HKLM) : supprimez cette entrée en administrateur",
+        "clearHistory": "Impossible d'effacer l'historique"
+    },
+    "ring": {
+        "unreadable": "Sonnerie personnalisée illisible, sonnerie par défaut utilisée.",
+        "notFound": "fichier introuvable",
+        "tooLarge": "fichier trop volumineux (20 Mo au maximum)",
+        "readFailed": "fichier illisible",
+        "unknownFormat": "format audio non reconnu"
     }
-  },
-  "tray": {
-    "open": "Ouvrir",
-    "settings": "Paramètres",
-    "quit": "Quitter",
-    "settingsWindow": "Paramètres - Voxophone"
-  },
-  "notifications": {
-    "incomingCall": "Appel entrant",
-    "callFrom": "Appel de {name}"
-  },
-  "registration": {
-    "missingPassword": "Mot de passe manquant",
-    "badCredentials": "Mot de passe ou identifiant incorrect",
-    "unreachable": "Serveur injoignable",
-    "error": "Erreur d'enregistrement ({code})"
-  },
-  "errors": {
-    "saveConfig": "Impossible d'enregistrer la configuration",
-    "savePassword": "Impossible d'enregistrer le mot de passe",
-    "unknownAccount": "Compte inconnu",
-    "sipEngineUnavailable": "Moteur SIP indisponible",
-    "ringtoneRefused": "Sonnerie refusée : {reason}.",
-    "autostartDev": "Le démarrage avec Windows ne peut pas être modifié depuis une version de développement",
-    "autostartHklm": "Voxophone est encore lancé pour tous les utilisateurs (registre HKLM) : supprimez cette entrée en administrateur",
-    "clearHistory": "Impossible d'effacer l'historique"
-  },
-  "ring": {
-    "unreadable": "Sonnerie personnalisée illisible, sonnerie par défaut utilisée.",
-    "notFound": "fichier introuvable",
-    "tooLarge": "fichier trop volumineux (20 Mo au maximum)",
-    "readFailed": "fichier illisible",
-    "unknownFormat": "format audio non reconnu"
-  }
 }

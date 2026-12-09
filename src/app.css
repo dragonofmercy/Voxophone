@@ -8,93 +8,93 @@
 
 /* Static: every token stays available as a CSS variable (var(--color-muted)...), used or not. */
 @theme static {
-  --color-background: #091629;
-  --color-surface: #0a1a2f;
-  --color-card: var(--color-surface);
-  --color-border: #1c3557;
-  --color-lt: #27486f;
-  --color-dr: #142942;
-  --color-text: #e2e8f0;
-  --color-muted: #8da2bf;
-  --color-dim: #5d7391;
-  --color-accent: #3b82f6;
-  --color-accent-hi: #5b9bff;
-  --color-cyan: #22d3ee;
-  --color-ok: #3ecf6e;
-  --color-danger: #f87171;
-  --color-warn: #fbbf24;
-  --color-grey: #5b6b80;
+    --color-background: #091629;
+    --color-surface: #0a1a2f;
+    --color-card: var(--color-surface);
+    --color-border: #1c3557;
+    --color-lt: #27486f;
+    --color-dr: #142942;
+    --color-text: #e2e8f0;
+    --color-muted: #8da2bf;
+    --color-dim: #5d7391;
+    --color-accent: #3b82f6;
+    --color-accent-hi: #5b9bff;
+    --color-cyan: #22d3ee;
+    --color-ok: #3ecf6e;
+    --color-danger: #f87171;
+    --color-warn: #fbbf24;
+    --color-grey: #5b6b80;
 
-  --background-color-input: var(--color-background);
-  --border-color-input: var(--color-border);
+    --background-color-input: var(--color-background);
+    --border-color-input: var(--color-border);
 
-  --font-sans: Inter, system-ui, sans-serif;
+    --font-sans: Inter, system-ui, sans-serif;
 
-  /* The root font size is 13px, so rem-based defaults would shrink: spacing, sizes and radii are in px. p-3 = 12px. */
-  --spacing: 4px;
-  --text-*: initial;
-  --text-2xs: 11px;
-  --text-2xs--line-height: normal;
-  --text-sm: 12px;
-  --text-sm--line-height: normal;
-  --text-base: 13px;
-  --text-base--line-height: normal;
-  --text-md: 15px;
-  --text-md--line-height: normal;
-  --text-lg: 16px;
-  --text-lg--line-height: normal;
-  --default-transition-timing-function: ease;
+    /* The root font size is 13px, so rem-based defaults would shrink: spacing, sizes and radii are in px. p-3 = 12px. */
+    --spacing: 4px;
+    --text-*: initial;
+    --text-2xs: 11px;
+    --text-2xs--line-height: normal;
+    --text-sm: 12px;
+    --text-sm--line-height: normal;
+    --text-base: 13px;
+    --text-base--line-height: normal;
+    --text-md: 15px;
+    --text-md--line-height: normal;
+    --text-lg: 16px;
+    --text-lg--line-height: normal;
+    --default-transition-timing-function: ease;
 
-  /* BLF ringing. */
-  --animate-blink: blink 1s step-end infinite;
-  @keyframes blink {
-    50% {
-      border-color: var(--color-warn);
-      box-shadow: 0 0 0 1px var(--color-warn);
+    /* BLF ringing. */
+    --animate-blink: blink 1s step-end infinite;
+    @keyframes blink {
+        50% {
+            border-color: var(--color-warn);
+            box-shadow: 0 0 0 1px var(--color-warn);
+        }
     }
-  }
 }
 
 @layer base {
-  :root {
-    color-scheme: dark;
-    font-family: var(--font-sans);
-    font-size: 13px;
-    color: var(--color-text);
-    background: var(--color-background);
-  }
+    :root {
+        color-scheme: dark;
+        font-family: var(--font-sans);
+        font-size: 13px;
+        color: var(--color-text);
+        background: var(--color-background);
+    }
 
-  *,
-  *::before,
-  *::after {
-    box-sizing: border-box;
-    user-select: none;
-    border-color: var(--color-border);
-  }
+    *,
+    *::before,
+    *::after {
+        box-sizing: border-box;
+        user-select: none;
+        border-color: var(--color-border);
+    }
 
-  /* main.ts also keeps the context menu on these. */
-  input,
-  .selectable {
-    user-select: text;
-  }
+    /* main.ts also keeps the context menu on these. */
+    input,
+    .selectable {
+        user-select: text;
+    }
 
-  html,
-  body {
-    margin: 0;
-    height: 100%;
-    overflow: hidden;
-  }
+    html,
+    body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+    }
 
-  #app {
-    height: 100%;
-  }
+    #app {
+        height: 100%;
+    }
 
-  /* Every scrollable area (journal, settings, lists): thin, theme-coloured, no grey Windows track. */
-  * {
-    scrollbar-width: thin;
-    scrollbar-color: var(--color-line2) transparent;
-  }
-  *:hover {
-    scrollbar-color: var(--color-dim) transparent;
-  }
+    /* Every scrollable area (journal, settings, lists): thin, theme-coloured, no grey Windows track. */
+    * {
+        scrollbar-width: thin;
+        scrollbar-color: var(--color-line2) transparent;
+    }
+    *:hover {
+        scrollbar-color: var(--color-dim) transparent;
+    }
 }

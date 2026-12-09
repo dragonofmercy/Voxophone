@@ -27,58 +27,58 @@ const account = computed(() => (store.app.accounts.length > 1 ? store.app.accoun
 const time = computed(() => (call.sinceMs === null ? "" : duration((now.value - call.sinceMs) / 1000)));
 
 const status = computed(() => {
-  if (ringingIn.value) return t("call.incoming");
-  if (call.phase === "calling") return t("call.calling");
-  if (call.phase === "ringing" || call.phase === "early") return t("call.ringing");
-  if (call.phase === "connecting") return t("call.connecting");
-  return call.held ? t("call.held") : t("call.connected");
+    if (ringingIn.value) return t("call.incoming");
+    if (call.phase === "calling") return t("call.calling");
+    if (call.phase === "ringing" || call.phase === "early") return t("call.ringing");
+    if (call.phase === "connecting") return t("call.connecting");
+    return call.held ? t("call.held") : t("call.connected");
 });
 const dot = computed(() => (!up.value ? "bg-grey" : call.held ? "bg-warn" : "bg-ok"));
 </script>
 
 <template>
-  <Card as="section" :aria-label="t('call.panel')">
-    <!-- Same fixed height as DialPad: the strip does not move between call states or with the keypad hidden. -->
-    <div class="flex h-25 items-center gap-3.5">
-      <!-- Full height, action row at the bottom: the buttons sit at the same place as DialPad's in every state. -->
-      <div class="flex min-w-0 flex-1 flex-col justify-between gap-1.5 self-stretch">
-        <div class="flex items-baseline gap-2">
-          <span class="selectable min-w-0 truncate text-lg font-semibold">{{ who(call) }}</span>
-          <span v-if="call.name && call.remote && call.name !== call.remote" class="selectable text-muted">{{ call.remote }}</span>
-          <span v-if="time" class="ml-auto font-medium tabular-nums">{{ time }}</span>
-        </div>
-        <div class="flex items-center gap-1.5 text-sm text-muted">
-          <span class="size-1.5 flex-none rounded-full" :class="dot" aria-hidden="true"></span>
-          <span>{{ status }}</span>
-          <span v-if="account" class="text-dim">- {{ t("call.via", { account }) }}</span>
-        </div>
-        <div class="flex gap-1.5">
-          <!-- Text buttons: an icon-only answer and decline pair was too easy to mix up. -->
-          <template v-if="ringingIn">
-            <Button size="compact" @click="store.run(answer(call.call))"><Phone :size="16" aria-hidden="true" />{{ t("call.answer") }}</Button>
-            <Button variant="danger" size="compact" @click="store.run(hangup(call.call))"><PhoneOff :size="16" aria-hidden="true" />{{ t("call.decline") }}</Button>
-          </template>
-          <template v-else>
-            <Button variant="danger" size="compact" @click="store.run(hangup(call.call))"><PhoneOff :size="16" aria-hidden="true" />{{ t("call.hangup") }}</Button>
-            <!-- Hold and mute reflect the backend state only, never toggled locally. -->
-            <Button :variant="call.held ? 'on' : 'default'" size="icon" :aria-pressed="call.held" :aria-label="t('call.hold')" :title="t('call.hold')" :disabled="!up" @click="store.run(hold(call.call, !call.held))"
-              ><Pause :size="16" aria-hidden="true"
-            /></Button>
-            <Button :variant="call.muted ? 'on' : 'default'" size="icon" :aria-pressed="call.muted" :aria-label="t('call.mute')" :title="t('call.mute')" :disabled="!up" @click="store.run(mute(call.call, !call.muted))"
-              ><MicOff :size="16" aria-hidden="true"
-            /></Button>
-            <Button :variant="store.transfer ? 'on' : 'default'" size="icon" :aria-pressed="!!store.transfer" :aria-label="t('call.transfer')" :title="t('call.transfer')" :disabled="!up" @click="store.transfer || store.transferTo('')"
-              ><ArrowRightLeft :size="16" aria-hidden="true"
-            /></Button>
-            <Vr />
-            <KeypadToggle :disabled="!up" />
-          </template>
-        </div>
-      </div>
+    <Card as="section" :aria-label="t('call.panel')">
+        <!-- Same fixed height as DialPad: the strip does not move between call states or with the keypad hidden. -->
+        <div class="flex h-25 items-center gap-3.5">
+            <!-- Full height, action row at the bottom: the buttons sit at the same place as DialPad's in every state. -->
+            <div class="flex min-w-0 flex-1 flex-col justify-between gap-1.5 self-stretch">
+                <div class="flex items-baseline gap-2">
+                    <span class="selectable min-w-0 truncate text-lg font-semibold">{{ who(call) }}</span>
+                    <span v-if="call.name && call.remote && call.name !== call.remote" class="selectable text-muted">{{ call.remote }}</span>
+                    <span v-if="time" class="ml-auto font-medium tabular-nums">{{ time }}</span>
+                </div>
+                <div class="flex items-center gap-1.5 text-sm text-muted">
+                    <span class="size-1.5 flex-none rounded-full" :class="dot" aria-hidden="true"></span>
+                    <span>{{ status }}</span>
+                    <span v-if="account" class="text-dim">- {{ t("call.via", { account }) }}</span>
+                </div>
+                <div class="flex gap-1.5">
+                    <!-- Text buttons: an icon-only answer and decline pair was too easy to mix up. -->
+                    <template v-if="ringingIn">
+                        <Button size="compact" @click="store.run(answer(call.call))"><Phone :size="16" aria-hidden="true" />{{ t("call.answer") }}</Button>
+                        <Button variant="danger" size="compact" @click="store.run(hangup(call.call))"><PhoneOff :size="16" aria-hidden="true" />{{ t("call.decline") }}</Button>
+                    </template>
+                    <template v-else>
+                        <Button variant="danger" size="compact" @click="store.run(hangup(call.call))"><PhoneOff :size="16" aria-hidden="true" />{{ t("call.hangup") }}</Button>
+                        <!-- Hold and mute reflect the backend state only, never toggled locally. -->
+                        <Button :variant="call.held ? 'on' : 'default'" size="icon" :aria-pressed="call.held" :aria-label="t('call.hold')" :title="t('call.hold')" :disabled="!up" @click="store.run(hold(call.call, !call.held))"
+                            ><Pause :size="16" aria-hidden="true"
+                        /></Button>
+                        <Button :variant="call.muted ? 'on' : 'default'" size="icon" :aria-pressed="call.muted" :aria-label="t('call.mute')" :title="t('call.mute')" :disabled="!up" @click="store.run(mute(call.call, !call.muted))"
+                            ><MicOff :size="16" aria-hidden="true"
+                        /></Button>
+                        <Button :variant="store.transfer ? 'on' : 'default'" size="icon" :aria-pressed="!!store.transfer" :aria-label="t('call.transfer')" :title="t('call.transfer')" :disabled="!up" @click="store.transfer || store.transferTo('')"
+                            ><ArrowRightLeft :size="16" aria-hidden="true"
+                        /></Button>
+                        <Vr />
+                        <KeypadToggle :disabled="!up" />
+                    </template>
+                </div>
+            </div>
 
-      <Keypad v-if="store.keypad && up" class="border-l pl-3.5" @key="(k) => (store.run(dtmf(call.call, k)), store.run(keyTone(k)))" />
-    </div>
+            <Keypad v-if="store.keypad && up" class="border-l pl-3.5" @key="(k) => (store.run(dtmf(call.call, k)), store.run(keyTone(k)))" />
+        </div>
 
-    <ErrorMessage v-if="call.error" class="selectable mt-2">{{ call.error }}</ErrorMessage>
-  </Card>
+        <ErrorMessage v-if="call.error" class="selectable mt-2">{{ call.error }}</ErrorMessage>
+    </Card>
 </template>

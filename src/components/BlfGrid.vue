@@ -19,31 +19,31 @@ const enabled = (b: BlfView) => (store.call ? inCall.value : b.state === "ringin
 const name = (b: BlfView) => store.blfName(b.key, b.extension);
 
 function act(b: BlfView) {
-  if (store.call) store.transferTo(b.extension);
-  else if (b.state === "ringing") store.run(pickup(b.key, b.extension));
-  else store.run(dial(b.key, b.extension));
+    if (store.call) store.transferTo(b.extension);
+    else if (b.state === "ringing") store.run(pickup(b.key, b.extension));
+    else store.run(dial(b.key, b.extension));
 }
 </script>
 
 <template>
-  <section>
-    <SectionTitle>{{ t("blf.title") }}</SectionTitle>
-    <div class="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-1">
-      <Button
-        v-for="(b, i) in store.app.blf"
-        :key="i"
-        size="tile"
-        class="min-w-0"
-        :class="{ 'animate-blink motion-reduce:animate-none motion-reduce:border-warn': b.state === 'ringing' }"
-        :disabled="!enabled(b)"
-        :aria-label="t('blf.item', { extension: b.extension, name: name(b), state: stateText(b.state) })"
-        :title="stateText(b.state)"
-        @click="act(b)"
-      >
-        <span class="inline-flex flex-none" :class="ICON_COLOR[b.state]"><component :is="ICON[b.state]" :size="14" aria-hidden="true" /></span>
-        <span>{{ b.extension }}</span>
-        <span v-if="name(b)" class="min-w-0 truncate text-muted">{{ name(b) }}</span>
-      </Button>
-    </div>
-  </section>
+    <section>
+        <SectionTitle>{{ t("blf.title") }}</SectionTitle>
+        <div class="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-1">
+            <Button
+                v-for="(b, i) in store.app.blf"
+                :key="i"
+                size="tile"
+                class="min-w-0"
+                :class="{ 'animate-blink motion-reduce:animate-none motion-reduce:border-warn': b.state === 'ringing' }"
+                :disabled="!enabled(b)"
+                :aria-label="t('blf.item', { extension: b.extension, name: name(b), state: stateText(b.state) })"
+                :title="stateText(b.state)"
+                @click="act(b)"
+            >
+                <span class="inline-flex flex-none" :class="ICON_COLOR[b.state]"><component :is="ICON[b.state]" :size="14" aria-hidden="true" /></span>
+                <span>{{ b.extension }}</span>
+                <span v-if="name(b)" class="min-w-0 truncate text-muted">{{ name(b) }}</span>
+            </Button>
+        </div>
+    </section>
 </template>

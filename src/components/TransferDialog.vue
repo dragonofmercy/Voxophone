@@ -25,93 +25,93 @@ const completing = ref(false);
 const consult = computed(() => store.consult);
 
 watchEffect(() => {
-  const t = store.transfer;
-  if (!t?.consulting) return;
-  if (completing.value) {
-    // Refused: back to the consult, both calls stay controllable and the error shows below.
-    if (call.error) completing.value = false;
-  } else if (consult.value) seen = true;
-  else if (seen) {
-    // Consult call gone (refused, hung up): back to choosing a target, the first call stays held.
-    seen = false;
-    t.consulting = false;
-  } else if (store.app.failedDials !== failedAt) {
-    // The consult call could not be placed: leave consult mode and resume the first call.
-    t.consulting = false;
-    store.run(hold(call.call, false));
-  }
+    const t = store.transfer;
+    if (!t?.consulting) return;
+    if (completing.value) {
+        // Refused: back to the consult, both calls stay controllable and the error shows below.
+        if (call.error) completing.value = false;
+    } else if (consult.value) seen = true;
+    else if (seen) {
+        // Consult call gone (refused, hung up): back to choosing a target, the first call stays held.
+        seen = false;
+        t.consulting = false;
+    } else if (store.app.failedDials !== failedAt) {
+        // The consult call could not be placed: leave consult mode and resume the first call.
+        t.consulting = false;
+        store.run(hold(call.call, false));
+    }
 });
 
 const target = computed(() => store.transfer?.target.trim() ?? "");
 
 function direct() {
-  store.run(blindTransfer(call.call, target.value));
-  store.transfer = null;
+    store.run(blindTransfer(call.call, target.value));
+    store.transfer = null;
 }
 
 function supervised() {
-  const t = store.transfer;
-  if (!t) return;
-  const first = call.call;
-  failedAt = store.app.failedDials;
-  seen = false;
-  t.consulting = true;
-  store.error = null;
-  // A rejected hold or dial: leave consult mode and resume the first call.
-  hold(first, true)
-    .then(() => dial(call.key, target.value))
-    .catch((e) => {
-      store.fail(e);
-      t.consulting = false;
-      hold(first, false).catch(store.fail);
-    });
+    const t = store.transfer;
+    if (!t) return;
+    const first = call.call;
+    failedAt = store.app.failedDials;
+    seen = false;
+    t.consulting = true;
+    store.error = null;
+    // A rejected hold or dial: leave consult mode and resume the first call.
+    hold(first, true)
+        .then(() => dial(call.key, target.value))
+        .catch((e) => {
+            store.fail(e);
+            t.consulting = false;
+            hold(first, false).catch(store.fail);
+        });
 }
 
 function complete() {
-  const c = consult.value;
-  if (!c) return;
-  // The backend clears it too, but a stale "Transfert refusé" must not end the wait before that state arrives.
-  const first = store.app.calls.find((x) => x.call === call.call);
-  if (first) first.error = null;
-  completing.value = true;
-  store.error = null;
-  completeAttended(call.call, c.call).catch((e) => {
-    store.fail(e);
-    completing.value = false;
-  });
+    const c = consult.value;
+    if (!c) return;
+    // The backend clears it too, but a stale "Transfert refusé" must not end the wait before that state arrives.
+    const first = store.app.calls.find((x) => x.call === call.call);
+    if (first) first.error = null;
+    completing.value = true;
+    store.error = null;
+    completeAttended(call.call, c.call).catch((e) => {
+        store.fail(e);
+        completing.value = false;
+    });
 }
 
 // Back to the first call: drop the consult call and resume.
 function cancel() {
-  if (store.transfer?.consulting) {
-    if (consult.value) store.run(hangup(consult.value.call));
-    store.run(hold(call.call, false));
-  }
-  store.transfer = null;
+    if (store.transfer?.consulting) {
+        if (consult.value) store.run(hangup(consult.value.call));
+        store.run(hold(call.call, false));
+    }
+    store.transfer = null;
 }
 </script>
 
 <template>
-  <!-- Escape only when focus is inside the panel. -->
-  <Card v-if="store.transfer" role="dialog" :aria-label="t('transfer.title')" tabindex="-1" @keydown="(e: KeyboardEvent) => e.key === 'Escape' && !completing && cancel()">
-    <SectionTitle>{{ t("transfer.title") }}</SectionTitle>
-    <template v-if="!store.transfer.consulting">
-      <Input v-model="store.transfer.target" v-focus class="w-full" :placeholder="t('transfer.placeholder')" :aria-label="t('transfer.label')" autocomplete="off" />
-      <div class="mt-2 flex gap-1.5">
-        <Button variant="primary" size="tight" class="flex-1 justify-center" :disabled="!target" @click="direct">{{ t("transfer.blind") }}</Button>
-        <Button size="tight" class="flex-1 justify-center" :disabled="!target" @click="supervised">{{ t("transfer.attended") }}</Button>
-      </div>
-      <Button class="mt-1.5 w-full justify-center" @click="cancel">{{ t("common.close") }}</Button>
-    </template>
-    <p v-else-if="completing" class="m-0 text-muted">{{ t("transfer.completing") }}</p>
-    <template v-else>
-      <p class="m-0 text-muted">{{ t("transfer.consulting", { status: consult ? `${who(consult)} - ${consult.phase === "confirmed" ? t("transfer.online") : t("transfer.dialing")}` : t("transfer.dialing") }) }}</p>
-      <div class="mt-2 flex gap-1.5">
-        <Button v-if="consult?.phase === 'confirmed'" variant="primary" size="tight" class="flex-1 justify-center" @click="complete">{{ t("transfer.complete") }}</Button>
-        <Button size="tight" class="flex-1 justify-center" @click="cancel">{{ t("common.cancel") }}</Button>
-      </div>
-    </template>
-    <!-- While consulting, the call panel shows the consult call: errors of the held call (e.g. a refused transfer) show here. -->
-    <ErrorMessage v-if="store.transfer.consulting && call.error" class="selectable mt-2">{{ call.error }}</ErrorMessage>
-  </Card>
+    <!-- Escape only when focus is inside the panel. -->
+    <Card v-if="store.transfer" role="dialog" :aria-label="t('transfer.title')" tabindex="-1" @keydown="(e: KeyboardEvent) => e.key === 'Escape' && !completing && cancel()">
+        <SectionTitle>{{ t("transfer.title") }}</SectionTitle>
+        <template v-if="!store.transfer.consulting">
+            <Input v-model="store.transfer.target" v-focus class="w-full" :placeholder="t('transfer.placeholder')" :aria-label="t('transfer.label')" autocomplete="off" />
+            <div class="mt-2 flex gap-1.5">
+                <Button variant="primary" size="tight" class="flex-1 justify-center" :disabled="!target" @click="direct">{{ t("transfer.blind") }}</Button>
+                <Button size="tight" class="flex-1 justify-center" :disabled="!target" @click="supervised">{{ t("transfer.attended") }}</Button>
+            </div>
+            <Button class="mt-1.5 w-full justify-center" @click="cancel">{{ t("common.close") }}</Button>
+        </template>
+        <p v-else-if="completing" class="m-0 text-muted">{{ t("transfer.completing") }}</p>
+        <template v-else>
+            <p class="m-0 text-muted">{{ t("transfer.consulting", { status: consult ? `${who(consult)} - ${consult.phase === "confirmed" ? t("transfer.online") : t("transfer.dialing")}` : t("transfer.dialing") }) }}</p>
+            <div class="mt-2 flex gap-1.5">
+                <Button v-if="consult?.phase === 'confirmed'" variant="primary" size="tight" class="flex-1 justify-center" @click="complete">{{ t("transfer.complete") }}</Button>
+                <Button size="tight" class="flex-1 justify-center" @click="cancel">{{ t("common.cancel") }}</Button>
+            </div>
+        </template>
+        <!-- While consulting, the call panel shows the consult call: errors of the held call (e.g. a refused transfer) show here. -->
+        <ErrorMessage v-if="store.transfer.consulting && call.error" class="selectable mt-2">{{ call.error }}</ErrorMessage>
+    </Card>
 </template>

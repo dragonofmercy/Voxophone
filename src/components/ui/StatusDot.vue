@@ -7,5 +7,5 @@ const TONES = { ok: "bg-ok", warn: "bg-warn", danger: "bg-danger", grey: "bg-gre
 </script>
 
 <template>
-  <span class="size-2.25 shrink-0 rounded-full" :class="TONES[tone]" role="img" :aria-label="label" :title="label"></span>
+    <span class="size-2.25 shrink-0 rounded-full" :class="TONES[tone]" role="img" :aria-label="label" :title="label"></span>
 </template>

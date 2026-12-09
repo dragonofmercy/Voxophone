@@ -16,35 +16,35 @@ import { store, who } from "../lib/state";
 
 let unlisten: Promise<() => void>;
 onMounted(() => {
-  unlisten = store.init();
-  unlisten.catch(store.fail);
-  store.checkUpdate();
+    unlisten = store.init();
+    unlisten.catch(store.fail);
+    store.checkUpdate();
 });
 onUnmounted(() =>
-  unlisten.then(
-    (f) => f(),
-    () => {},
-  ),
+    unlisten.then(
+        (f) => f(),
+        () => {},
+    ),
 );
 </script>
 
 <template>
-  <main class="flex h-full flex-col gap-3 overflow-y-auto p-3">
-    <div class="flex items-start gap-1.5">
-      <div class="min-w-0 flex-1"><AccountBar /></div>
-      <Button size="icon" :aria-label="t('common.settings')" :title="t('common.settings')" @click="store.run(openWindow('general'))"><Settings :size="16" aria-hidden="true" /></Button>
-    </div>
-    <UpdateBanner v-if="store.update" :update="store.update" />
-    <ErrorMessage v-if="store.error" class="selectable">{{ store.error }}</ErrorMessage>
+    <main class="flex h-full flex-col gap-3 overflow-y-auto p-3">
+        <div class="flex items-start gap-1.5">
+            <div class="min-w-0 flex-1"><AccountBar /></div>
+            <Button size="icon" :aria-label="t('common.settings')" :title="t('common.settings')" @click="store.run(openWindow('general'))"><Settings :size="16" aria-hidden="true" /></Button>
+        </div>
+        <UpdateBanner v-if="store.update" :update="store.update" />
+        <ErrorMessage v-if="store.error" class="selectable">{{ store.error }}</ErrorMessage>
 
-    <CallPanel v-if="store.call" :key="store.call.call" :call="store.call" />
-    <DialPad v-else-if="store.app.accounts.length" />
-    <p v-if="store.held" class="selectable m-0 text-sm text-muted">{{ t("main.held", { name: who(store.held) }) }}</p>
-    <p v-if="store.app.waiting" class="m-0 text-sm text-warn">{{ t("main.waiting", { name: who(store.app.waiting) }) }}</p>
-    <!-- The panel transfers the first call, also while the call panel controls the consult call. -->
-    <TransferDialog v-if="store.call && store.transfer" :call="store.app.calls[0]" />
+        <CallPanel v-if="store.call" :key="store.call.call" :call="store.call" />
+        <DialPad v-else-if="store.app.accounts.length" />
+        <p v-if="store.held" class="selectable m-0 text-sm text-muted">{{ t("main.held", { name: who(store.held) }) }}</p>
+        <p v-if="store.app.waiting" class="m-0 text-sm text-warn">{{ t("main.waiting", { name: who(store.app.waiting) }) }}</p>
+        <!-- The panel transfers the first call, also while the call panel controls the consult call. -->
+        <TransferDialog v-if="store.call && store.transfer" :call="store.app.calls[0]" />
 
-    <BlfGrid v-if="store.app.blf.length" />
-    <Recents />
-  </main>
+        <BlfGrid v-if="store.app.blf.length" />
+        <Recents />
+    </main>
 </template>
