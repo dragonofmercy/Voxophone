@@ -1,13 +1,16 @@
 <script setup lang="ts">
+import type { HTMLAttributes } from "vue";
+import { cn } from "../../lib/utils";
+
 // Native range with its value as "NN %". The model follows the drag (input); listen to `change` to act on release.
-// Other attributes (change, disabled...) fall through to the input.
+// `class` goes to the wrapper (width), other attributes (change, disabled...) to the input.
 defineOptions({ inheritAttrs: false });
 const value = defineModel<number>({ required: true });
-const { min = 0, max = 100, step = 1, label } = defineProps<{ min?: number; max?: number; step?: number; label: string }>();
+const props = withDefaults(defineProps<{ min?: number; max?: number; step?: number; label: string; class?: HTMLAttributes["class"] }>(), { min: 0, max: 100, step: 1 });
 </script>
 
 <template>
-    <span class="flex w-64 shrink-0 items-center gap-3">
+    <span :class="cn('flex w-64 shrink-0 items-center gap-3', props.class)">
         <input
             v-bind="$attrs"
             v-model.number="value"
