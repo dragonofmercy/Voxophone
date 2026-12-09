@@ -28,11 +28,11 @@ const state = (e: Hotkey) => store.app.blf.find((b) => b.key === account.value!.
 const codeOn = (e: Hotkey) => state(e) === "busy" || state(e) === "ringing";
 
 // blf, in a call: any extension is a transfer target; otherwise: pick up a ringing one, call a free one.
-// speedDial: dials, or in a call transfers to its target or sends it as DTMF. code: dials, never during a call.
+// speedDial: dials, or in a call transfers to its target, sends it as DTMF or is disabled. code: dials, never during a call.
 const inCall = computed(() => store.call?.phase === "confirmed");
 function enabled(e: Hotkey) {
     if (e.kind === "blf") return store.call ? inCall.value : state(e) === "ringing" || state(e) === "idle";
-    if (e.kind === "speedDial") return !store.call || inCall.value;
+    if (e.kind === "speedDial") return !store.call || (inCall.value && e.inCall !== "none");
     return !store.call;
 }
 

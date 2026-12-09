@@ -79,6 +79,7 @@ const kindOptions = KINDS.map((k) => ({ value: k, label: t(`hotkeys.kinds.${k}`)
 const inCallOptions = [
     { value: "transfer", label: t("hotkeys.editor.inCallTransfer") },
     { value: "dtmf", label: t("hotkeys.editor.inCallDtmf") },
+    { value: "none", label: t("hotkeys.editor.inCallNone") },
 ];
 // Kinds with a dialog subscription (app.rs bare_extensions): one button per target among them.
 const watched = (k: HotkeyKind) => k === "blf" || k === "code";

@@ -42,7 +42,7 @@ export interface Hotkey {
     name: string;
     position: number;
     /** What a speedDial does during a call. */
-    inCall: "transfer" | "dtmf";
+    inCall: "transfer" | "dtmf" | "none";
 }
 
 export interface BlfView {

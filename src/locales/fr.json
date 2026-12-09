@@ -79,6 +79,7 @@
             "inCall": "Pendant un appel",
             "inCallTransfer": "Transférer l'appel",
             "inCallDtmf": "Envoyer en DTMF",
+            "inCallNone": "Ne rien faire",
             "targetInvalid": "Seuls les chiffres, * et # sont acceptés.",
             "titleRequired": "Le titre est obligatoire."
         },

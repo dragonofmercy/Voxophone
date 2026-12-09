@@ -72,6 +72,9 @@ pub enum InCall {
     #[default]
     Transfer,
     Dtmf,
+    /// The button is disabled during a call.
+    #[serde(rename = "none")]
+    Nothing,
 }
 
 /// Reads both formats: entries, and the older "<ext>|<name>" strings (placed in list order).
