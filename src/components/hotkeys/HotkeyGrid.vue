@@ -3,13 +3,13 @@ import { computed } from "vue";
 import { t } from "../../lib/i18n";
 import { store } from "../../lib/state";
 import type { Hotkey } from "../../lib/types";
-import Blf from "./Blf.vue";
-import Code from "./Code.vue";
-import Separator from "./Separator.vue";
-import SpeedDial from "./SpeedDial.vue";
+import KeyBlf from "./KeyBlf.vue";
+import KeyCode from "./KeyCode.vue";
+import KeySeparator from "./KeySeparator.vue";
+import KeySpeedDial from "./KeySpeedDial.vue";
 
 // One component per kind: each owns its look, state and action.
-const BY_KIND = { blf: Blf, speedDial: SpeedDial, code: Code, separator: Separator };
+const BY_KIND = { blf: KeyBlf, speedDial: KeySpeedDial, code: KeyCode, separator: KeySeparator };
 
 // The grid of the account picked in the account bar (the default one), each hotkey at its own cell; gaps stay empty.
 const account = computed(() => store.config.accounts.find((a) => a.isDefault) ?? store.config.accounts[0]);
