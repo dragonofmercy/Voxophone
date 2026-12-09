@@ -217,14 +217,7 @@ function remove() {
                     </div>
                 </form>
             </Dialog>
-            <ConfirmDialog
-                v-if="removing"
-                :title="t('hotkeys.editor.removeTitle')"
-                :message="t('hotkeys.editor.removeMessage', { target: removing.target || removing.name })"
-                :confirm-label="t('hotkeys.editor.remove')"
-                @confirm="remove"
-                @cancel="removing = null"
-            />
+            <ConfirmDialog v-if="removing" :message="t('hotkeys.editor.removeMessage', { target: removing.target || removing.name })" :confirm-label="t('hotkeys.editor.remove')" @confirm="remove" @cancel="removing = null" />
         </Teleport>
     </div>
 </template>

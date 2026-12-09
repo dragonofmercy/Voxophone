@@ -253,5 +253,5 @@ function remove() {
         </SettingsPane>
     </div>
 
-    <ConfirmDialog v-if="removing" :title="t('settings.accounts.removeTitle')" :message="t('settings.accounts.removeMessage', { name: label(removing) })" :confirm-label="t('common.remove')" @confirm="remove" @cancel="removing = null" />
+    <ConfirmDialog v-if="removing" :message="t('settings.accounts.removeMessage', { name: label(removing) })" :detail="t('settings.accounts.removeDetail')" :confirm-label="t('common.remove')" @confirm="remove" @cancel="removing = null" />
 </template>

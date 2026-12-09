@@ -112,6 +112,6 @@ function callBack(e: HistoryEntry) {
             </div>
         </div>
         <p v-else class="m-0 text-dim">{{ t("recents.empty") }}</p>
-        <ConfirmDialog v-if="confirming" :title="t('recents.clearTitle')" :message="t('recents.clearConfirm')" :confirm-label="t('recents.clearAction')" @confirm="clear" @cancel="confirming = false" />
+        <ConfirmDialog v-if="confirming" :message="t('recents.clearConfirm')" :detail="t('recents.clearDetail')" :confirm-label="t('recents.clearAction')" @confirm="clear" @cancel="confirming = false" />
     </section>
 </template>

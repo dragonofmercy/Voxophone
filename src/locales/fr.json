@@ -3,6 +3,7 @@
         "back": "Retour",
         "cancel": "Annuler",
         "close": "Fermer",
+        "confirmTitle": "Demande de confirmation",
         "default": "Par défaut",
         "edit": "Modifier",
         "extension": "Poste",
@@ -65,7 +66,6 @@
             "cellLabel": "{target} {name}, case {position}. Entrée pour modifier, Alt + flèches pour déplacer.",
             "remove": "Retirer",
             "removeItem": "Retirer {target}",
-            "removeTitle": "Retirer le bouton",
             "removeMessage": "Retirer le bouton {target} ?",
             "add": "Ajouter un bouton",
             "addTitle": "Ajouter un bouton",
@@ -142,8 +142,8 @@
         "empty": "Aucun appel",
         "count": "Aucun appel | {count} appel | {count} appels",
         "clear": "Effacer l'historique",
-        "clearTitle": "Effacer l'historique",
-        "clearConfirm": "Effacer tout l'historique des appels ? Cette action est définitive.",
+        "clearConfirm": "Effacer tout l'historique des appels ?",
+        "clearDetail": "Cette action est définitive.",
         "clearAction": "Effacer"
     },
     "transfer": {
@@ -210,8 +210,8 @@
             "extension": "Poste {extension}",
             "busy": "Impossible pendant un appel sur ce compte",
             "add": "Ajouter un compte",
-            "removeTitle": "Supprimer le compte",
-            "removeMessage": "Supprimer le compte {name} ? Son mot de passe enregistré sera aussi supprimé."
+            "removeMessage": "Supprimer le compte {name} ?",
+            "removeDetail": "Son mot de passe enregistré sera aussi supprimé."
         },
         "about": {
             "version": "Version {version}",
