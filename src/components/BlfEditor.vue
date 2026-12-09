@@ -132,14 +132,7 @@ function remove() {
                         <span>{{ e.extension }}</span>
                         <span v-if="e.name" class="min-w-0 truncate text-muted">{{ e.name }}</span>
                     </div>
-                    <Button
-                        variant="danger"
-                        size="key"
-                        class="absolute top-1.25 right-1 justify-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-                        :aria-label="t('blf.editor.removeItem', { extension: e.extension })"
-                        :title="t('blf.editor.remove')"
-                        @click="removing = e"
-                    >
+                    <Button variant="ghost" size="key" class="absolute top-1.25 right-1 justify-center hover:enabled:bg-danger/50" :aria-label="t('blf.editor.removeItem', { extension: e.extension })" :title="t('blf.editor.remove')" @click="removing = e">
                         <X :size="12" aria-hidden="true" />
                     </Button>
                 </template>
