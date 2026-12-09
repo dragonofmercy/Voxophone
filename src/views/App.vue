@@ -5,7 +5,6 @@ import AccountBar from "../components/AccountBar.vue";
 import BlfGrid from "../components/BlfGrid.vue";
 import CallPanel from "../components/CallPanel.vue";
 import DialPad from "../components/DialPad.vue";
-import Recents from "../components/Recents.vue";
 import TransferDialog from "../components/TransferDialog.vue";
 import Button from "../components/ui/Button.vue";
 import ErrorMessage from "../components/ui/ErrorMessage.vue";
@@ -29,7 +28,7 @@ onUnmounted(() =>
 </script>
 
 <template>
-    <main class="flex h-full flex-col gap-3 overflow-y-auto p-3">
+    <main class="flex h-full flex-col gap-3 overflow-hidden p-3">
         <div class="flex items-start gap-1.5">
             <div class="min-w-0 flex-1"><AccountBar /></div>
             <Button size="icon" :aria-label="t('common.settings')" :title="t('common.settings')" @click="store.run(openWindow('general'))"><Settings :size="16" aria-hidden="true" /></Button>
@@ -45,6 +44,6 @@ onUnmounted(() =>
         <TransferDialog v-if="store.call && store.transfer" :call="store.app.calls[0]" />
 
         <BlfGrid />
-        <Recents />
+        <!-- Recents is hidden until its new place is decided. -->
     </main>
 </template>

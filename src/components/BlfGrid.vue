@@ -6,7 +6,6 @@ import { t } from "../lib/i18n";
 import { store } from "../lib/state";
 import type { BlfEntry, BlfState } from "../lib/types";
 import Button from "./ui/Button.vue";
-import SectionTitle from "./ui/SectionTitle.vue";
 
 // Icon and colour together: the state stays readable without colour.
 const ICON = { idle: Phone, ringing: PhoneCall, busy: PhoneOutgoing, unavailable: PhoneOff, unknown: PhoneOff };
@@ -38,8 +37,7 @@ function act(e: BlfEntry) {
 </script>
 
 <template>
-    <section v-if="cells.length">
-        <SectionTitle>{{ t("blf.title") }}</SectionTitle>
+    <section v-if="cells.length" :aria-label="t('blf.title')">
         <div class="grid grid-cols-4 gap-1">
             <template v-for="(e, i) in cells" :key="i">
                 <Button

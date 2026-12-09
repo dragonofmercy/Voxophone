@@ -12,13 +12,14 @@ import Input from "./ui/Input.vue";
 import SectionTitle from "./ui/SectionTitle.vue";
 
 // The 4-column grid of the main window, edited in place (the array belongs to the account form's copy, saved with it).
-// Shows the used rows plus an empty one, so an entry can be dragged below the last row.
+// At rest it shows the used rows only (what the main window shows). A drag adds an empty row below, and one more each time the last empty row is hovered.
 const blf = defineModel<BlfEntry[]>("blf", { required: true });
 const COLS = 4;
 
+const extra = ref(0);
+const rows = computed(() => (blf.value.length ? Math.floor(Math.max(...blf.value.map((e) => e.position)) / COLS) + 1 : 0) + extra.value);
 const cells = computed(() => {
-    const rows = blf.value.length ? Math.floor(Math.max(...blf.value.map((e) => e.position)) / COLS) + 2 : 1;
-    const out: (BlfEntry | undefined)[] = Array(rows * COLS).fill(undefined);
+    const out: (BlfEntry | undefined)[] = Array(rows.value * COLS).fill(undefined);
     for (const e of blf.value) out[e.position] = e;
     return out;
 });
@@ -36,14 +37,24 @@ const over = ref<number | null>(null);
 // Dragged by its grip; the drag image is the whole cell.
 function start(ev: DragEvent, e: BlfEntry) {
     dragged.value = e;
+    // Deferred: changing the DOM inside dragstart can cancel the drag in Chromium.
+    setTimeout(() => (extra.value = 1));
     const dt = ev.dataTransfer!;
     dt.effectAllowed = "move";
     dt.setData("text/plain", e.extension);
     dt.setDragImage((ev.target as HTMLElement).closest("[data-position]")!, 12, 16);
 }
+function hover(i: number) {
+    over.value = i;
+    if (Math.floor(i / COLS) === rows.value - 1 && !blf.value.some((e) => Math.floor(e.position / COLS) === rows.value - 1)) extra.value++;
+}
+function end() {
+    dragged.value = over.value = null;
+    extra.value = 0;
+}
 function drop(position: number) {
     if (dragged.value) moveTo(dragged.value, position);
-    dragged.value = over.value = null;
+    end();
 }
 
 // Keyboard: Enter edits (the mouse double-clicks), Alt + arrows moves the focused entry to the next cell (the mouse drags).
@@ -104,7 +115,7 @@ function remove() {
                 :data-position="i"
                 class="group relative h-8 rounded-md"
                 :class="[e ? '' : 'border border-dashed', over === i ? 'outline-2 outline-accent' : '']"
-                @dragover.prevent="over = i"
+                @dragover.prevent="hover(i)"
                 @dragleave="over === i && (over = null)"
                 @drop.prevent="drop(i)"
             >
@@ -117,9 +128,7 @@ function remove() {
                         @dblclick="edit(e)"
                         @keydown="key($event, e)"
                     >
-                        <span class="inline-flex flex-none cursor-grab text-muted active:cursor-grabbing" draggable="true" :title="t('blf.editor.drag')" @dragstart="start($event, e)" @dragend="dragged = over = null"
-                            ><GripVertical :size="14" aria-hidden="true"
-                        /></span>
+                        <span class="inline-flex flex-none cursor-grab text-muted active:cursor-grabbing" draggable="true" :title="t('blf.editor.drag')" @dragstart="start($event, e)" @dragend="end"><GripVertical :size="14" aria-hidden="true" /></span>
                         <span>{{ e.extension }}</span>
                         <span v-if="e.name" class="min-w-0 truncate text-muted">{{ e.name }}</span>
                     </div>

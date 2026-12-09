@@ -41,7 +41,7 @@
         "authUser": "Identifiant d'authentification",
         "pickupPrefix": "Préfixe d'interception",
         "voicemailNumber": "Numéro de la messagerie vocale",
-        "blf": "Postes supervisés",
+        "blf": "Hotkeys",
         "errors": {
             "extension": "Le poste est obligatoire et ne doit contenir que des chiffres.",
             "password": "Le mot de passe est obligatoire.",
