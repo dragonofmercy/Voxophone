@@ -45,6 +45,8 @@ export interface Hotkey {
     inCall: "transfer" | "dtmf" | "none";
     /** The tile shows the target next to the name (always when there is no name). */
     showTarget: boolean;
+    /** Calls to or from the target go to the history. */
+    inHistory: boolean;
 }
 
 export interface BlfView {

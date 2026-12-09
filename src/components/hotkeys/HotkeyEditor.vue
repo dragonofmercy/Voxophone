@@ -91,6 +91,7 @@ const target = ref("");
 const name = ref("");
 const inCall = ref<Hotkey["inCall"]>("none");
 const showTarget = ref(true);
+const inHistory = ref(true);
 const error = ref("");
 function edit(e: Hotkey | null) {
     editing.value = e;
@@ -99,6 +100,7 @@ function edit(e: Hotkey | null) {
     name.value = e?.name ?? "";
     inCall.value = e?.inCall ?? "none";
     showTarget.value = e?.showTarget ?? true;
+    inHistory.value = e?.inHistory ?? true;
     error.value = "";
     open.value = true;
 }
@@ -115,7 +117,7 @@ function saveEntry() {
     const n = name.value.trim();
     error.value = check(k, x, n);
     if (error.value) return;
-    const fields = { kind: k, target: x, name: n, inCall: inCall.value, showTarget: showTarget.value };
+    const fields = { kind: k, target: x, name: n, inCall: inCall.value, showTarget: showTarget.value, inHistory: inHistory.value };
     if (editing.value) Object.assign(editing.value, fields);
     else {
         let position = 0;
@@ -196,6 +198,10 @@ function remove() {
                     <div>
                         <FieldLabel>{{ t("hotkeys.editor.showTarget") }}</FieldLabel>
                         <Toggle v-model="showTarget" class="w-full" :label="t('hotkeys.editor.showTarget')" :on="t('common.yes')" :off="t('common.no')" />
+                    </div>
+                    <div>
+                        <FieldLabel>{{ t("hotkeys.editor.inHistory") }}</FieldLabel>
+                        <Toggle v-model="inHistory" class="w-full" :label="t('hotkeys.editor.inHistory')" :on="t('common.yes')" :off="t('common.no')" />
                     </div>
                 </div>
                 <div v-if="kind === 'speedDial'">

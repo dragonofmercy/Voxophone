@@ -1,6 +1,6 @@
 //! Glue between the SIP engine, the UI state and the store, kept by Tauri as managed state.
 use crate::i18n::{t, t_args};
-use crate::model::state::{AppState, Effect, RegView};
+use crate::model::state::{AppState, Effect, HistoryEntry, RegView};
 use crate::ring::Ringer;
 use crate::sip::{AccountCfg, SipCommand, SipEngine, SipEvent};
 use crate::store::{self, Account, Config, Hotkey, KeyringSecrets, Secrets, Settings};
@@ -339,6 +339,9 @@ fn run_events(handle: AppHandle, rx: Receiver<SipEvent>) {
                 // The engine already plays the beep.
                 Effect::WaitingBeep => {}
                 Effect::History(entry) => {
+                    if hidden_from_history(&app.cfg.lock().unwrap().accounts, &entry) {
+                        continue;
+                    }
                     if let Err(e) = store::append_history(&app.dir, &entry) {
                         eprintln!("store: history append failed: {e}");
                     }
@@ -347,6 +350,11 @@ fn run_events(handle: AppHandle, rx: Receiver<SipEvent>) {
         }
         app.emit_state(&handle);
     }
+}
+
+/// True when a hotkey of the entry's account keeps calls with its target out of the history.
+pub fn hidden_from_history(accounts: &[Account], entry: &HistoryEntry) -> bool {
+    accounts.iter().filter(|a| a.key == entry.key).flat_map(|a| &a.hotkeys).any(|h| !h.in_history && h.target == entry.remote)
 }
 
 /// Local address used to reach each account server; no packet is sent (UDP connect only picks a route).
@@ -395,6 +403,27 @@ mod tests {
         b.key = "b".into();
         b.is_default = true;
         Config { accounts: vec![a, b], ..Config::default() }
+    }
+
+    #[test]
+    fn hotkey_can_keep_its_calls_out_of_the_history() {
+        let mut c = cfg();
+        let mut dnd = entry("*76101", 0);
+        dnd.in_history = false;
+        c.accounts[0].hotkeys = vec![dnd, entry("20", 1)];
+        let call = |key: &str, remote: &str| HistoryEntry {
+            key: key.into(),
+            remote: remote.into(),
+            name: String::new(),
+            incoming: false,
+            answered: true,
+            at_ms: 0,
+            duration_s: 0,
+        };
+        assert!(hidden_from_history(&c.accounts, &call("a", "*76101")));
+        assert!(!hidden_from_history(&c.accounts, &call("a", "20")));
+        // Only the account that owns the hotkey.
+        assert!(!hidden_from_history(&c.accounts, &call("b", "*76101")));
     }
 
     #[test]

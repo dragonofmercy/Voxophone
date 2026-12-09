@@ -46,6 +46,9 @@ pub struct Hotkey {
     /// The tile shows the target next to the name (always when there is no name).
     #[serde(default = "yes")]
     pub show_target: bool,
+    /// Calls to or from the target go to the history.
+    #[serde(default = "yes")]
+    pub in_history: bool,
 }
 
 impl Hotkey {
@@ -58,6 +61,7 @@ impl Hotkey {
             position,
             in_call: InCall::Nothing,
             show_target: true,
+            in_history: true,
         }
     }
 }

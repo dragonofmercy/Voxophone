@@ -84,7 +84,8 @@
             "inCallNone": "Ne rien faire",
             "targetInvalid": "Seuls les chiffres, * et # sont acceptés.",
             "titleRequired": "Le titre est obligatoire.",
-            "showTarget": "Afficher le numéro"
+            "showTarget": "Afficher le numéro",
+            "inHistory": "Afficher dans le journal"
         },
         "speedDialItem": "{target} {name}, numéro rapide",
         "codeState": {
