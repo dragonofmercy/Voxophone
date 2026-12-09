@@ -39,7 +39,7 @@ function submit() {
     if (store.error) return;
     const account = {
         ...toRaw(a),
-        blf: [...a.blf],
+        blf: a.blf.map((e) => ({ ...toRaw(e) })),
         displayName: a.displayName.trim(),
         extension: a.extension.trim(),
         authUser: auth.value.trim() || null,

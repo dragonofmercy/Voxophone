@@ -130,6 +130,8 @@ pub fn open_window(app: &AppHandle, section: &str) {
                 .title(t("tray.settingsWindow"))
                 .inner_size(SETTINGS_SIZE.0, SETTINGS_SIZE.1)
                 .min_inner_size(SETTINGS_SIZE.0, SETTINGS_SIZE.1)
+                // The BLF grid uses HTML drag and drop, which Tauri's file drop handler would swallow on Windows.
+                .disable_drag_drop_handler()
                 .theme(Some(Theme::Dark))
                 .background_color(tauri::window::Color(0x0a, 0x16, 0x28, 0xff))
                 .build();

@@ -1,62 +1,155 @@
 <script setup lang="ts">
-import { ChevronDown, ChevronUp, Plus, X } from "@lucide/vue";
-import { ref } from "vue";
+import { Plus, X } from "@lucide/vue";
+import { computed, nextTick, ref } from "vue";
 import { t } from "../lib/i18n";
+import type { BlfEntry } from "../lib/types";
 import Button from "./ui/Button.vue";
+import ConfirmDialog from "./ui/ConfirmDialog.vue";
+import Dialog from "./ui/Dialog.vue";
 import ErrorMessage from "./ui/ErrorMessage.vue";
+import FieldLabel from "./ui/FieldLabel.vue";
 import Input from "./ui/Input.vue";
+import SectionTitle from "./ui/SectionTitle.vue";
 
-// shortcut: the name is stored inline as "<ext>|<name>"; move to a struct if more fields come.
-// Edited in place: the array belongs to the account form's copy.
-const blf = defineModel<string[]>("blf", { required: true });
+// The 4-column grid of the main window, edited in place (the array belongs to the account form's copy, saved with it).
+// Shows the used rows plus an empty one, so an entry can be dragged below the last row.
+const blf = defineModel<BlfEntry[]>("blf", { required: true });
+const COLS = 4;
 
+const cells = computed(() => {
+    const rows = blf.value.length ? Math.floor(Math.max(...blf.value.map((e) => e.position)) / COLS) + 2 : 1;
+    const out: (BlfEntry | undefined)[] = Array(rows * COLS).fill(undefined);
+    for (const e of blf.value) out[e.position] = e;
+    return out;
+});
+
+// Onto an empty cell: moves there; onto another entry: swaps the two.
+function moveTo(e: BlfEntry, position: number) {
+    const other = blf.value.find((o) => o.position === position);
+    if (other) other.position = e.position;
+    e.position = position;
+}
+
+// Native drag and drop (the settings window has Tauri's file drop handler off, which would swallow it on Windows).
+const dragged = ref<BlfEntry | null>(null);
+const over = ref<number | null>(null);
+function start(ev: DragEvent, e: BlfEntry) {
+    dragged.value = e;
+    ev.dataTransfer!.effectAllowed = "move";
+    ev.dataTransfer!.setData("text/plain", e.extension);
+}
+function drop(position: number) {
+    if (dragged.value) moveTo(dragged.value, position);
+    dragged.value = over.value = null;
+}
+
+// Keyboard equivalent of the drag: Alt + arrows moves the focused entry to the next cell.
+const STEP: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -COLS, ArrowDown: COLS };
+const root = ref<HTMLElement | null>(null);
+function key(ev: KeyboardEvent, e: BlfEntry) {
+    const step = STEP[ev.key];
+    if (!ev.altKey || !step) return;
+    ev.preventDefault();
+    const to = e.position + step;
+    const sameRow = Math.abs(step) !== 1 || Math.floor(to / COLS) === Math.floor(e.position / COLS);
+    if (to < 0 || !sameRow) return;
+    moveTo(e, to);
+    nextTick(() => root.value?.querySelector<HTMLElement>(`[data-position="${to}"] button`)?.focus());
+}
+
+// Add (null target) or edit dialog. A new entry takes the first free cell.
+const editing = ref<BlfEntry | null>(null);
+const open = ref(false);
 const ext = ref("");
 const name = ref("");
 const error = ref("");
-
-const extOf = (entry: string) => entry.split("|")[0].trim();
-const nameOf = (entry: string) => entry.split("|")[1]?.trim() ?? "";
-
-function add() {
-    const e = ext.value.trim();
-    // A "|" in the name would cut it at the next read.
-    const n = name.value.trim().replaceAll("|", " ");
-    if (!/^\d+$/.test(e)) error.value = t("blf.editor.digitsOnly");
-    else if (blf.value.some((b) => extOf(b) === e)) error.value = t("blf.editor.duplicate", { extension: e });
+function edit(e: BlfEntry | null) {
+    editing.value = e;
+    ext.value = e?.extension ?? "";
+    name.value = e?.name ?? "";
+    error.value = "";
+    open.value = true;
+}
+function saveEntry() {
+    const x = ext.value.trim();
+    const n = name.value.trim();
+    if (!/^\d+$/.test(x)) return void (error.value = t("blf.editor.digitsOnly"));
+    if (blf.value.some((b) => b !== editing.value && b.extension.trim() === x)) return void (error.value = t("blf.editor.duplicate", { extension: x }));
+    if (editing.value) Object.assign(editing.value, { extension: x, name: n });
     else {
-        blf.value.push(n ? `${e}|${n}` : e);
-        ext.value = name.value = error.value = "";
+        let position = 0;
+        while (blf.value.some((b) => b.position === position)) position++;
+        blf.value.push({ extension: x, name: n, position });
     }
+    open.value = false;
 }
 
-function move(i: number, by: number) {
-    const list = blf.value;
-    [list[i], list[i + by]] = [list[i + by], list[i]];
-}
-
-// Enter in the fields adds the line instead of submitting the account form.
-function enter(e: KeyboardEvent) {
-    if (e.key === "Enter") {
-        e.preventDefault();
-        add();
-    }
+const removing = ref<BlfEntry | null>(null);
+function remove() {
+    blf.value.splice(blf.value.indexOf(removing.value!), 1);
+    removing.value = null;
 }
 </script>
 
 <template>
-    <div class="flex flex-col gap-1">
-        <div v-for="(entry, i) in blf" :key="i" class="flex items-center gap-1">
-            <span class="min-w-0 flex-1 truncate"><strong>{{ extOf(entry) }}</strong> {{ nameOf(entry) }}</span>
-            <Button size="sm" :disabled="i === 0" :aria-label="t('blf.editor.moveUpItem', { extension: extOf(entry) })" :title="t('blf.editor.moveUp')" @click="move(i, -1)"><ChevronUp :size="14" aria-hidden="true" /></Button>
-            <Button size="sm" :disabled="i === blf.length - 1" :aria-label="t('blf.editor.moveDownItem', { extension: extOf(entry) })" :title="t('blf.editor.moveDown')" @click="move(i, 1)"><ChevronDown :size="14" aria-hidden="true" /></Button>
-            <Button variant="danger" size="sm" :aria-label="t('blf.editor.removeItem', { extension: extOf(entry) })" :title="t('blf.editor.remove')" @click="blf.splice(i, 1)"><X :size="14" aria-hidden="true" /></Button>
+    <div ref="root" class="flex flex-col gap-2">
+        <div class="grid grid-cols-4 gap-1">
+            <div
+                v-for="(e, i) in cells"
+                :key="i"
+                :data-position="i"
+                class="group relative h-8 rounded-md"
+                :class="[e ? '' : 'border border-dashed', over === i ? 'outline-2 outline-accent' : '']"
+                :draggable="!!e"
+                @dragstart="e && start($event, e)"
+                @dragend="dragged = over = null"
+                @dragover.prevent="over = i"
+                @dragleave="over === i && (over = null)"
+                @drop.prevent="drop(i)"
+            >
+                <template v-if="e">
+                    <Button size="tile" class="w-full min-w-0 pr-9" :aria-label="t('blf.editor.cellLabel', { extension: e.extension, name: e.name, position: i + 1 })" @click="edit(e)" @keydown="key($event, e)">
+                        <span>{{ e.extension }}</span>
+                        <span v-if="e.name" class="min-w-0 truncate text-muted">{{ e.name }}</span>
+                    </Button>
+                    <Button
+                        variant="danger"
+                        size="key"
+                        class="absolute top-1.25 right-1 justify-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                        :aria-label="t('blf.editor.removeItem', { extension: e.extension })"
+                        :title="t('blf.editor.remove')"
+                        @click="removing = e"
+                    >
+                        <X :size="12" aria-hidden="true" />
+                    </Button>
+                </template>
+            </div>
         </div>
-        <p v-if="!blf.length" class="m-0 text-muted">{{ t("blf.editor.empty") }}</p>
-        <div class="flex items-center gap-1">
-            <Input v-model="ext" class="w-17.5" :placeholder="t('common.extension')" :aria-label="t('blf.editor.extensionLabel')" inputmode="numeric" autocomplete="off" @keydown="enter" />
-            <Input v-model="name" class="min-w-0 flex-1" :placeholder="t('blf.editor.namePlaceholder')" :aria-label="t('blf.editor.nameLabel')" autocomplete="off" @keydown="enter" />
-            <Button size="tight" :disabled="!ext.trim()" :aria-label="t('blf.editor.addLabel')" :title="t('blf.editor.add')" @click="add"><Plus :size="14" aria-hidden="true" /></Button>
+        <div>
+            <Button size="sm" @click="edit(null)"><Plus :size="14" aria-hidden="true" />{{ t("blf.editor.add") }}</Button>
         </div>
-        <ErrorMessage v-if="error" class="mt-2.5">{{ error }}</ErrorMessage>
+
+        <!-- Teleported: a dialog form must not sit inside the account form. -->
+        <Teleport to="body">
+            <Dialog v-if="open" @cancel="open = false">
+                <form class="flex flex-col gap-2.5" novalidate @submit.prevent="saveEntry">
+                    <SectionTitle>{{ editing ? t("blf.editor.editTitle") : t("blf.editor.addTitle") }}</SectionTitle>
+                    <label>
+                        <FieldLabel>{{ t("common.extension") }}</FieldLabel>
+                        <Input v-model="ext" class="w-full" inputmode="numeric" autocomplete="off" autofocus required />
+                    </label>
+                    <label>
+                        <FieldLabel>{{ t("blf.editor.name") }}</FieldLabel>
+                        <Input v-model="name" class="w-full" :placeholder="t('blf.editor.namePlaceholder')" autocomplete="off" />
+                    </label>
+                    <ErrorMessage v-if="error">{{ error }}</ErrorMessage>
+                    <div class="mt-1 flex justify-end gap-2">
+                        <Button @click="open = false">{{ t("common.cancel") }}</Button>
+                        <Button type="submit" variant="primary">{{ t("common.save") }}</Button>
+                    </div>
+                </form>
+            </Dialog>
+            <ConfirmDialog v-if="removing" :title="t('blf.editor.removeTitle')" :message="t('blf.editor.removeMessage', { extension: removing.extension })" :confirm-label="t('blf.editor.remove')" @confirm="remove" @cancel="removing = null" />
+        </Teleport>
     </div>
 </template>

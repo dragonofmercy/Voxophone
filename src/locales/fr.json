@@ -61,18 +61,16 @@
             "unknown": "inconnu"
         },
         "editor": {
-            "moveUp": "Monter",
-            "moveUpItem": "Monter {extension}",
-            "moveDown": "Descendre",
-            "moveDownItem": "Descendre {extension}",
+            "cellLabel": "{extension} {name}, case {position}. Alt + flèches pour déplacer.",
             "remove": "Retirer",
             "removeItem": "Retirer {extension}",
-            "empty": "Aucun poste supervisé",
-            "extensionLabel": "Poste à superviser",
-            "namePlaceholder": "Nom (facultatif)",
-            "nameLabel": "Nom du poste",
-            "add": "Ajouter",
-            "addLabel": "Ajouter le poste",
+            "removeTitle": "Retirer le poste",
+            "removeMessage": "Retirer le poste {extension} de la supervision ?",
+            "add": "Ajouter un poste",
+            "addTitle": "Ajouter un poste",
+            "editTitle": "Modifier le poste",
+            "namePlaceholder": "Facultatif",
+            "name": "Nom",
             "digitsOnly": "Le poste ne doit contenir que des chiffres.",
             "duplicate": "Le poste {extension} est déjà dans la liste."
         }

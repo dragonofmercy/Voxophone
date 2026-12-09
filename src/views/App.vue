@@ -44,7 +44,7 @@ onUnmounted(() =>
         <!-- The panel transfers the first call, also while the call panel controls the consult call. -->
         <TransferDialog v-if="store.call && store.transfer" :call="store.app.calls[0]" />
 
-        <BlfGrid v-if="store.app.blf.length" />
+        <BlfGrid />
         <Recents />
     </main>
 </template>

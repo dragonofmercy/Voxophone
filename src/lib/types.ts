@@ -31,9 +31,16 @@ export interface CallView {
 
 export type BlfState = "unknown" | "idle" | "ringing" | "busy" | "unavailable";
 
+/** A supervised extension and its cell on the 4-column grid (row-major, 0-based, gaps allowed). */
+export interface BlfEntry {
+    extension: string;
+    name: string;
+    position: number;
+}
+
 export interface BlfView {
     key: string;
-    /** Bare extension (the "name" part of a stored "ext|name" entry is only in Config). */
+    /** Extension only: the name and grid position are in the account's BlfEntry (Config). */
     extension: string;
     state: BlfState;
 }
@@ -58,7 +65,7 @@ export interface Account {
     pickupPrefix: string;
     voicemailNumber: string;
     /** "ext" or "ext|name". */
-    blf: string[];
+    blf: BlfEntry[];
     isDefault: boolean;
 }
 

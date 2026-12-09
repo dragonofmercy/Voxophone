@@ -1,6 +1,6 @@
 //! Accounts, settings and call history as JSON in the app data dir; passwords only in Windows Credential Manager.
 use crate::model::state::HistoryEntry;
-use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use serde::{de::DeserializeOwned, Deserialize, Deserializer, Serialize};
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -21,8 +21,45 @@ pub struct Account {
     pub pickup_prefix: String,
     /// Dialed by the voicemail button (`*97` = the caller's own box on FreePBX).
     pub voicemail_number: String,
-    pub blf: Vec<String>,
+    #[serde(deserialize_with = "blf_compat")]
+    pub blf: Vec<BlfEntry>,
     pub is_default: bool,
+}
+
+/// A supervised extension and its cell on the 4-column BLF grid (row-major, 0-based; gaps allowed).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct BlfEntry {
+    pub extension: String,
+    #[serde(default)]
+    pub name: String,
+    pub position: u32,
+}
+
+/// Reads both formats: entries, and the older "<ext>|<name>" strings (placed in list order).
+fn blf_compat<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<BlfEntry>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Raw {
+        Old(String),
+        New(BlfEntry),
+    }
+    let raw = Vec::<Raw>::deserialize(d)?;
+    Ok(raw
+        .into_iter()
+        .enumerate()
+        .map(|(i, r)| match r {
+            Raw::New(e) => e,
+            Raw::Old(s) => {
+                let (ext, name) = s.split_once('|').unwrap_or((&s, ""));
+                BlfEntry {
+                    extension: ext.trim().into(),
+                    name: name.trim().into(),
+                    position: i as u32,
+                }
+            }
+        })
+        .collect())
 }
 
 impl Default for Account {
@@ -349,6 +386,16 @@ mod tests {
         assert_eq!((a.key.as_str(), a.server.as_str(), a.pickup_prefix.as_str(), a.voicemail_number.as_str()), ("k", "10.0.0.1", "**", "*97"));
         assert!(a.blf.is_empty() && a.auth_user.is_none());
         assert!(d.path().join("accounts.json").exists(), "not moved to .bak");
+    }
+
+    #[test]
+    fn old_blf_strings_load_as_placed_entries() {
+        let d = tempfile::tempdir().unwrap();
+        let json = r#"{"accounts":[{"key":"k","blf":["9902","9903| Accueil ",{"extension":"9904","position":9}]}]}"#;
+        fs::write(d.path().join("accounts.json"), json).unwrap();
+        let blf = &load(d.path()).accounts[0].blf;
+        let got: Vec<_> = blf.iter().map(|e| (e.extension.as_str(), e.name.as_str(), e.position)).collect();
+        assert_eq!(got, [("9902", "", 0), ("9903", "Accueil", 1), ("9904", "", 9)]);
     }
 
     #[test]

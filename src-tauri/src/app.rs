@@ -3,7 +3,7 @@ use crate::i18n::{t, t_args};
 use crate::model::state::{AppState, Effect, RegView};
 use crate::ring::Ringer;
 use crate::sip::{AccountCfg, SipCommand, SipEngine, SipEvent};
-use crate::store::{self, Account, Config, KeyringSecrets, Secrets, Settings};
+use crate::store::{self, Account, BlfEntry, Config, KeyringSecrets, Secrets, Settings};
 use crate::tray;
 use std::net::{IpAddr, UdpSocket};
 use std::path::PathBuf;
@@ -297,8 +297,8 @@ fn set_default(cfg: &mut Config, key: Option<&str>) {
 }
 
 /// BLF entries are `"<ext>"` or `"<ext>|<name>"`: the engine only gets the extension.
-pub fn bare_extensions(blf: &[String]) -> Vec<String> {
-    blf.iter().map(|e| e.split('|').next().unwrap_or_default().trim().to_string()).filter(|e| !e.is_empty()).collect()
+pub fn bare_extensions(blf: &[BlfEntry]) -> Vec<String> {
+    blf.iter().map(|e| e.extension.trim().to_string()).filter(|e| !e.is_empty()).collect()
 }
 
 /// True when the local addresses differ from the previous sample (the first sample only records).
@@ -383,6 +383,14 @@ fn run_watchdog(handle: AppHandle) {
 mod tests {
     use super::*;
     use crate::store::MemSecrets;
+
+    fn entry(extension: &str, position: u32) -> BlfEntry {
+        BlfEntry {
+            extension: extension.into(),
+            name: String::new(),
+            position,
+        }
+    }
 
     fn cfg() -> Config {
         let mut a = Account::new("A", "101");
@@ -509,7 +517,7 @@ mod tests {
         assert!(needs_readd(Some(&a), &moved, false));
         // A BLF-only edit leaves the AccountCfg as is.
         let mut blf = cfg().accounts[0].clone();
-        blf.blf = vec!["9902".into()];
+        blf.blf = vec![entry("9902", 0)];
         assert!(!needs_readd(Some(&a), &account_cfg(&blf), false));
     }
 
@@ -542,7 +550,7 @@ mod tests {
 
     #[test]
     fn blf_entries_send_bare_extensions() {
-        let blf = vec!["9902".to_string(), "9903|Accueil".into(), " |x".into()];
+        let blf = vec![entry("9902", 0), entry("9903", 5), entry(" ", 1)];
         assert_eq!(bare_extensions(&blf), ["9902", "9903"]);
     }
 
