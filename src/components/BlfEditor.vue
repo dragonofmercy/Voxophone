@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Plus, X } from "@lucide/vue";
+import { GripVertical, Plus, X } from "@lucide/vue";
 import { computed, nextTick, ref } from "vue";
 import { t } from "../lib/i18n";
 import type { BlfEntry } from "../lib/types";
@@ -33,20 +33,24 @@ function moveTo(e: BlfEntry, position: number) {
 // Native drag and drop (the settings window has Tauri's file drop handler off, which would swallow it on Windows).
 const dragged = ref<BlfEntry | null>(null);
 const over = ref<number | null>(null);
+// Dragged by its grip; the drag image is the whole cell.
 function start(ev: DragEvent, e: BlfEntry) {
     dragged.value = e;
-    ev.dataTransfer!.effectAllowed = "move";
-    ev.dataTransfer!.setData("text/plain", e.extension);
+    const dt = ev.dataTransfer!;
+    dt.effectAllowed = "move";
+    dt.setData("text/plain", e.extension);
+    dt.setDragImage((ev.target as HTMLElement).closest("[data-position]")!, 12, 16);
 }
 function drop(position: number) {
     if (dragged.value) moveTo(dragged.value, position);
     dragged.value = over.value = null;
 }
 
-// Keyboard equivalent of the drag: Alt + arrows moves the focused entry to the next cell.
+// Keyboard: Enter edits (the mouse double-clicks), Alt + arrows moves the focused entry to the next cell (the mouse drags).
 const STEP: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -COLS, ArrowDown: COLS };
 const root = ref<HTMLElement | null>(null);
 function key(ev: KeyboardEvent, e: BlfEntry) {
+    if (ev.key === "Enter") return void (ev.preventDefault(), edit(e));
     const step = STEP[ev.key];
     if (!ev.altKey || !step) return;
     ev.preventDefault();
@@ -54,7 +58,7 @@ function key(ev: KeyboardEvent, e: BlfEntry) {
     const sameRow = Math.abs(step) !== 1 || Math.floor(to / COLS) === Math.floor(e.position / COLS);
     if (to < 0 || !sameRow) return;
     moveTo(e, to);
-    nextTick(() => root.value?.querySelector<HTMLElement>(`[data-position="${to}"] button`)?.focus());
+    nextTick(() => root.value?.querySelector<HTMLElement>(`[data-position="${to}"] [tabindex]`)?.focus());
 }
 
 // Add (null target) or edit dialog. A new entry takes the first free cell.
@@ -100,18 +104,25 @@ function remove() {
                 :data-position="i"
                 class="group relative h-8 rounded-md"
                 :class="[e ? '' : 'border border-dashed', over === i ? 'outline-2 outline-accent' : '']"
-                :draggable="!!e"
-                @dragstart="e && start($event, e)"
-                @dragend="dragged = over = null"
                 @dragover.prevent="over = i"
                 @dragleave="over === i && (over = null)"
                 @drop.prevent="drop(i)"
             >
                 <template v-if="e">
-                    <Button size="tile" class="w-full min-w-0 pr-9" :aria-label="t('blf.editor.cellLabel', { extension: e.extension, name: e.name, position: i + 1 })" @click="edit(e)" @keydown="key($event, e)">
+                    <!-- Not a Button: a single click does nothing, so no hover colour. -->
+                    <div
+                        tabindex="0"
+                        class="flex h-full min-w-0 items-center gap-1.5 rounded-md border bg-card pr-9 pl-1 font-semibold text-text focus-visible:border-accent/50 focus-visible:outline-none"
+                        :aria-label="t('blf.editor.cellLabel', { extension: e.extension, name: e.name, position: i + 1 })"
+                        @dblclick="edit(e)"
+                        @keydown="key($event, e)"
+                    >
+                        <span class="inline-flex flex-none cursor-grab text-muted active:cursor-grabbing" draggable="true" :title="t('blf.editor.drag')" @dragstart="start($event, e)" @dragend="dragged = over = null"
+                            ><GripVertical :size="14" aria-hidden="true"
+                        /></span>
                         <span>{{ e.extension }}</span>
                         <span v-if="e.name" class="min-w-0 truncate text-muted">{{ e.name }}</span>
-                    </Button>
+                    </div>
                     <Button
                         variant="danger"
                         size="key"

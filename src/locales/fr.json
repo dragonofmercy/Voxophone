@@ -61,7 +61,7 @@
             "unknown": "inconnu"
         },
         "editor": {
-            "cellLabel": "{extension} {name}, case {position}. Alt + flèches pour déplacer.",
+            "cellLabel": "{extension} {name}, case {position}. Entrée pour modifier, Alt + flèches pour déplacer.",
             "remove": "Retirer",
             "removeItem": "Retirer {extension}",
             "removeTitle": "Retirer le poste",
@@ -72,7 +72,8 @@
             "namePlaceholder": "Facultatif",
             "name": "Nom",
             "digitsOnly": "Le poste ne doit contenir que des chiffres.",
-            "duplicate": "Le poste {extension} est déjà dans la liste."
+            "duplicate": "Le poste {extension} est déjà dans la liste.",
+            "drag": "Glisser pour déplacer"
         }
     },
     "call": {
