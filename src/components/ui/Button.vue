@@ -32,7 +32,7 @@ export const buttonVariants = cva(
                 /** Dial pad row. */
                 compact: "h-8.5 px-3 text-base",
                 /** Transfer buttons. */
-                tight: "h-8.5 px-2 text-base",
+                tight: "h-8.5 ps-2 pe-3 text-base",
                 /** Hotkey tiles. */
                 tile: "h-8 px-2 text-base",
                 /** Compact keypad digits of the call strip (30x24 with the border), hotkey remove cross. */

@@ -103,13 +103,10 @@ function submit() {
                             </label>
                         </div>
                     </Collapse>
-                    <section>
-                        <SectionTitle>{{ t("hotkeys.title") }}</SectionTitle>
-                        <HotkeyEditor v-model:hotkeys="a.hotkeys" />
-                    </section>
+                    <HotkeyEditor v-model:hotkeys="a.hotkeys" />
                     <ErrorMessage v-if="store.error" class="selectable mt-2.5">{{ store.error }}</ErrorMessage>
                 </div>
-                <div class="flex justify-end gap-2">
+                <div class="flex justify-between gap-2">
                     <Button @click="close">{{ t("common.back") }}</Button>
                     <Button type="submit" variant="primary">{{ t("common.save") }}</Button>
                 </div>

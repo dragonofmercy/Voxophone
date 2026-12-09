@@ -12,6 +12,7 @@ import Input from "./ui/Input.vue";
 import SectionTitle from "./ui/SectionTitle.vue";
 import Select from "./ui/Select.vue";
 import Toggle from "./ui/Toggle.vue";
+import LinkButton from "./ui/LinkButton.vue";
 
 // The 4-column grid of the main window, edited in place (the array belongs to the account form's copy, saved with it).
 // At rest it shows the used rows only (what the main window shows). A drag adds an empty row below, and one more each time the last empty row is hovered.
@@ -135,7 +136,11 @@ function remove() {
 </script>
 
 <template>
-    <div ref="root" class="flex flex-col gap-2">
+    <div ref="root" class="flex flex-col">
+        <div class="flex justify-between items-start">
+            <FieldLabel>{{ t("hotkeys.title") }}</FieldLabel>
+            <LinkButton size="tight" @click="edit(null)">{{ t("hotkeys.editor.add") }}</LinkButton>
+        </div>
         <div class="grid grid-cols-4 gap-1">
             <div
                 v-for="(e, i) in cells"
@@ -177,9 +182,6 @@ function remove() {
                 </template>
             </div>
         </div>
-        <div>
-            <Button size="sm" @click="edit(null)"><Plus :size="14" aria-hidden="true" />{{ t("hotkeys.editor.add") }}</Button>
-        </div>
 
         <!-- Teleported: a dialog form must not sit inside the account form. -->
         <Teleport to="body">
@@ -209,7 +211,7 @@ function remove() {
                         <Select v-model="inCall" :options="inCallOptions" :label="t('hotkeys.editor.inCall')" />
                     </div>
                     <ErrorMessage v-if="error">{{ error }}</ErrorMessage>
-                    <div class="mt-1 flex justify-end gap-2">
+                    <div class="mt-4 flex justify-between gap-2">
                         <Button @click="open = false">{{ t("common.cancel") }}</Button>
                         <Button type="submit" variant="primary">{{ t("common.save") }}</Button>
                     </div>
