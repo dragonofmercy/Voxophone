@@ -11,6 +11,7 @@ import FieldLabel from "./ui/FieldLabel.vue";
 import Input from "./ui/Input.vue";
 import SectionTitle from "./ui/SectionTitle.vue";
 import Select from "./ui/Select.vue";
+import Switch from "./ui/Switch.vue";
 
 // The 4-column grid of the main window, edited in place (the array belongs to the account form's copy, saved with it).
 // At rest it shows the used rows only (what the main window shows). A drag adds an empty row below, and one more each time the last empty row is hovered.
@@ -90,14 +91,16 @@ const open = ref(false);
 const kind = ref<HotkeyKind>("blf");
 const target = ref("");
 const name = ref("");
-const inCall = ref<Hotkey["inCall"]>("transfer");
+const inCall = ref<Hotkey["inCall"]>("none");
+const showTarget = ref(true);
 const error = ref("");
 function edit(e: Hotkey | null) {
     editing.value = e;
     kind.value = e?.kind ?? "blf";
     target.value = e?.target ?? "";
     name.value = e?.name ?? "";
-    inCall.value = e?.inCall ?? "transfer";
+    inCall.value = e?.inCall ?? "none";
+    showTarget.value = e?.showTarget ?? true;
     error.value = "";
     open.value = true;
 }
@@ -114,7 +117,7 @@ function saveEntry() {
     const n = name.value.trim();
     error.value = check(k, x, n);
     if (error.value) return;
-    const fields = { kind: k, target: x, name: n, inCall: inCall.value };
+    const fields = { kind: k, target: x, name: n, inCall: inCall.value, showTarget: showTarget.value };
     if (editing.value) Object.assign(editing.value, fields);
     else {
         let position = 0;
@@ -157,8 +160,8 @@ function remove() {
                         <component :is="KIND_ICON[e.kind]" v-if="KIND_ICON[e.kind]" :size="14" class="flex-none text-muted" aria-hidden="true" />
                         <span v-if="e.kind === 'separator'" class="min-w-0 truncate text-2xs uppercase tracking-[0.06em] text-muted">{{ e.name }}</span>
                         <template v-else>
-                            <span>{{ e.target }}</span>
-                            <span v-if="e.name" class="min-w-0 truncate text-muted">{{ e.name }}</span>
+                            <span v-if="e.showTarget || !e.name">{{ e.target }}</span>
+                            <span v-if="e.name" class="min-w-0 truncate" :class="{ 'text-muted': e.showTarget }">{{ e.name }}</span>
                         </template>
                     </div>
                     <Button
@@ -194,6 +197,10 @@ function remove() {
                     <label>
                         <FieldLabel>{{ kind === "separator" ? t("hotkeys.editor.title") : t("hotkeys.editor.name") }}</FieldLabel>
                         <Input v-model="name" class="w-full" :placeholder="kind === 'separator' ? '' : t('hotkeys.editor.namePlaceholder')" autocomplete="off" :required="kind === 'separator'" />
+                    </label>
+                    <label v-if="kind !== 'separator'" class="flex cursor-pointer items-center justify-between gap-2">
+                        <span>{{ t("hotkeys.editor.showTarget") }}</span>
+                        <Switch v-model="showTarget" :aria-label="t('hotkeys.editor.showTarget')" />
                     </label>
                     <div v-if="kind === 'speedDial'">
                         <FieldLabel>{{ t("hotkeys.editor.inCall") }}</FieldLabel>

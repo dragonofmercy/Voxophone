@@ -72,8 +72,8 @@ function label(e: Hotkey) {
                     <span v-if="e.kind === 'blf'" class="inline-flex flex-none" :class="ICON_COLOR[state(e)]"><component :is="ICON[state(e)]" :size="14" aria-hidden="true" /></span>
                     <span v-else-if="e.kind === 'code'" class="inline-flex flex-none" :class="codeOn(e) ? 'text-warn' : 'text-muted'"><component :is="codeOn(e) ? Lightbulb : LightbulbOff" :size="14" aria-hidden="true" /></span>
                     <Zap v-else :size="14" class="flex-none text-muted" aria-hidden="true" />
-                    <span>{{ e.target }}</span>
-                    <span v-if="e.name" class="min-w-0 truncate text-muted">{{ e.name }}</span>
+                    <span v-if="e.showTarget || !e.name">{{ e.target }}</span>
+                    <span v-if="e.name" class="min-w-0 truncate" :class="{ 'text-muted': e.showTarget }">{{ e.name }}</span>
                 </Button>
                 <div v-else aria-hidden="true" class="h-8 border border-dashed border-dr rounded-md"></div>
             </template>

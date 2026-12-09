@@ -43,6 +43,8 @@ export interface Hotkey {
     position: number;
     /** What a speedDial does during a call. */
     inCall: "transfer" | "dtmf" | "none";
+    /** The tile shows the target next to the name (always when there is no name). */
+    showTarget: boolean;
 }
 
 export interface BlfView {

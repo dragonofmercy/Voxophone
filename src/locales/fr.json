@@ -81,7 +81,8 @@
             "inCallDtmf": "Envoyer en DTMF",
             "inCallNone": "Ne rien faire",
             "targetInvalid": "Seuls les chiffres, * et # sont acceptés.",
-            "titleRequired": "Le titre est obligatoire."
+            "titleRequired": "Le titre est obligatoire.",
+            "showTarget": "Afficher le numéro"
         },
         "speedDialItem": "{target} {name}, numéro rapide",
         "codeState": {

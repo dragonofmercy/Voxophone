@@ -391,7 +391,8 @@ mod tests {
             target: target.into(),
             name: String::new(),
             position,
-            in_call: InCall::Transfer,
+            in_call: InCall::Nothing,
+            show_target: true,
         }
     }
 

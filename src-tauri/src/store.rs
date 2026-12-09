@@ -43,6 +43,13 @@ pub struct Hotkey {
     /// What a SpeedDial does during a call.
     #[serde(default)]
     pub in_call: InCall,
+    /// The tile shows the target next to the name (always when there is no name).
+    #[serde(default = "yes")]
+    pub show_target: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Default)]
@@ -69,10 +76,10 @@ impl HotkeyKind {
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub enum InCall {
-    #[default]
     Transfer,
     Dtmf,
     /// The button is disabled during a call.
+    #[default]
     #[serde(rename = "none")]
     Nothing,
 }
@@ -98,7 +105,8 @@ fn hotkeys_compat<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Hotkey>, D::Err
                     target: ext.trim().into(),
                     name: name.trim().into(),
                     position: i as u32,
-                    in_call: InCall::Transfer,
+                    in_call: InCall::Nothing,
+                    show_target: true,
                 }
             }
         })
@@ -441,6 +449,8 @@ mod tests {
         let blf = HotkeyKind::Blf;
         assert_eq!(got, [(blf, "9902", "", 0), (blf, "9903", "Accueil", 1), (blf, "9904", "", 9), (HotkeyKind::SpeedDial, "*46", "", 2)]);
         assert_eq!(hotkeys[3].in_call, InCall::Dtmf);
+        assert!(hotkeys.iter().all(|h| h.show_target));
+        assert_eq!(hotkeys[0].in_call, InCall::Nothing);
     }
 
     #[test]
