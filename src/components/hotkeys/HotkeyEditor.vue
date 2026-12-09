@@ -186,10 +186,16 @@ function remove() {
                     <FieldLabel>{{ t("hotkeys.editor.kind") }}</FieldLabel>
                     <Select v-model="kind" :options="kindOptions" :label="t('hotkeys.editor.kind')" />
                 </div>
-                <label>
-                    <FieldLabel>{{ kind === "separator" ? t("hotkeys.editor.title") : t("hotkeys.editor.label") }}</FieldLabel>
-                    <Input v-model="name" class="w-full" :placeholder="kind === 'separator' ? '' : t('hotkeys.editor.namePlaceholder')" autocomplete="off" :required="kind === 'separator'" />
-                </label>
+                <div class="grid gap-4" :class="{ 'grid-cols-2': kind !== 'separator' }">
+                    <label>
+                        <FieldLabel>{{ kind === "separator" ? t("hotkeys.editor.title") : t("hotkeys.editor.label") }}</FieldLabel>
+                        <Input v-model="name" class="w-full" :placeholder="kind === 'separator' ? '' : t('hotkeys.editor.namePlaceholder')" autocomplete="off" :required="kind === 'separator'" />
+                    </label>
+                    <div v-if="kind !== 'separator'">
+                        <FieldLabel>{{ t("hotkeys.editor.inHistory") }}</FieldLabel>
+                        <Toggle v-model="inHistory" class="w-full" :label="t('hotkeys.editor.inHistory')" :on="t('common.yes')" :off="t('common.no')" />
+                    </div>
+                </div>
                 <div class="grid grid-cols-2 gap-4" v-if="kind !== 'separator'">
                     <label>
                         <FieldLabel>{{ kind === "blf" ? t("common.extension") : t("hotkeys.editor.target") }}</FieldLabel>
@@ -198,10 +204,6 @@ function remove() {
                     <div>
                         <FieldLabel>{{ t("hotkeys.editor.showTarget") }}</FieldLabel>
                         <Toggle v-model="showTarget" class="w-full" :label="t('hotkeys.editor.showTarget')" :on="t('common.yes')" :off="t('common.no')" />
-                    </div>
-                    <div>
-                        <FieldLabel>{{ t("hotkeys.editor.inHistory") }}</FieldLabel>
-                        <Toggle v-model="inHistory" class="w-full" :label="t('hotkeys.editor.inHistory')" :on="t('common.yes')" :off="t('common.no')" />
                     </div>
                 </div>
                 <div v-if="kind === 'speedDial'">
