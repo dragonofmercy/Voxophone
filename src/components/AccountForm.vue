@@ -3,7 +3,7 @@ import { ref, toRaw } from "vue";
 import { saveAccount } from "../lib/api";
 import { t } from "../lib/i18n";
 import { store } from "../lib/state";
-import BlfEditor from "./BlfEditor.vue";
+import HotkeyEditor from "./HotkeyEditor.vue";
 import Button from "./ui/Button.vue";
 import ErrorMessage from "./ui/ErrorMessage.vue";
 import FieldLabel from "./ui/FieldLabel.vue";
@@ -39,7 +39,7 @@ function submit() {
     if (store.error) return;
     const account = {
         ...toRaw(a),
-        blf: a.blf.map((e) => ({ ...toRaw(e) })),
+        hotkeys: a.hotkeys.map((e) => ({ ...toRaw(e) })),
         displayName: a.displayName.trim(),
         extension: a.extension.trim(),
         authUser: auth.value.trim() || null,
@@ -104,8 +104,8 @@ function submit() {
                         </div>
                     </details>
                     <section>
-                        <SectionTitle>{{ t("accountForm.blf") }}</SectionTitle>
-                        <BlfEditor v-model:blf="a.blf" />
+                        <SectionTitle>{{ t("hotkeys.title") }}</SectionTitle>
+                        <HotkeyEditor v-model:hotkeys="a.hotkeys" />
                     </section>
                     <ErrorMessage v-if="store.error" class="selectable mt-2.5">{{ store.error }}</ErrorMessage>
                 </div>

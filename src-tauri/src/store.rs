@@ -21,15 +21,16 @@ pub struct Account {
     pub pickup_prefix: String,
     /// Dialed by the voicemail button (`*97` = the caller's own box on FreePBX).
     pub voicemail_number: String,
-    #[serde(deserialize_with = "blf_compat")]
-    pub blf: Vec<BlfEntry>,
+    /// Buttons of the account's grid (BLF-supervised extensions). Stored as `blf` before.
+    #[serde(alias = "blf", deserialize_with = "hotkeys_compat")]
+    pub hotkeys: Vec<Hotkey>,
     pub is_default: bool,
 }
 
-/// A supervised extension and its cell on the 4-column BLF grid (row-major, 0-based; gaps allowed).
+/// A hotkey: a supervised extension and its cell on the 4-column grid (row-major, 0-based; gaps allowed).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct BlfEntry {
+pub struct Hotkey {
     pub extension: String,
     #[serde(default)]
     pub name: String,
@@ -37,12 +38,12 @@ pub struct BlfEntry {
 }
 
 /// Reads both formats: entries, and the older "<ext>|<name>" strings (placed in list order).
-fn blf_compat<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<BlfEntry>, D::Error> {
+fn hotkeys_compat<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Hotkey>, D::Error> {
     #[derive(Deserialize)]
     #[serde(untagged)]
     enum Raw {
         Old(String),
-        New(BlfEntry),
+        New(Hotkey),
     }
     let raw = Vec::<Raw>::deserialize(d)?;
     Ok(raw
@@ -52,7 +53,7 @@ fn blf_compat<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<BlfEntry>, D::Error
             Raw::New(e) => e,
             Raw::Old(s) => {
                 let (ext, name) = s.split_once('|').unwrap_or((&s, ""));
-                BlfEntry {
+                Hotkey {
                     extension: ext.trim().into(),
                     name: name.trim().into(),
                     position: i as u32,
@@ -78,7 +79,7 @@ impl Account {
             server: "198.51.100.250".into(),
             pickup_prefix: "**".into(),
             voicemail_number: "*97".into(),
-            blf: Vec::new(),
+            hotkeys: Vec::new(),
             is_default: false,
         }
     }
@@ -384,17 +385,17 @@ mod tests {
         fs::write(d.path().join("accounts.json"), r#"{"accounts":[{"key":"k","displayName":"A","extension":"101","server":"10.0.0.1"}]}"#).unwrap();
         let a = &load(d.path()).accounts[0];
         assert_eq!((a.key.as_str(), a.server.as_str(), a.pickup_prefix.as_str(), a.voicemail_number.as_str()), ("k", "10.0.0.1", "**", "*97"));
-        assert!(a.blf.is_empty() && a.auth_user.is_none());
+        assert!(a.hotkeys.is_empty() && a.auth_user.is_none());
         assert!(d.path().join("accounts.json").exists(), "not moved to .bak");
     }
 
     #[test]
-    fn old_blf_strings_load_as_placed_entries() {
+    fn old_blf_strings_load_as_placed_hotkeys() {
         let d = tempfile::tempdir().unwrap();
         let json = r#"{"accounts":[{"key":"k","blf":["9902","9903| Accueil ",{"extension":"9904","position":9}]}]}"#;
         fs::write(d.path().join("accounts.json"), json).unwrap();
-        let blf = &load(d.path()).accounts[0].blf;
-        let got: Vec<_> = blf.iter().map(|e| (e.extension.as_str(), e.name.as_str(), e.position)).collect();
+        let hotkeys = &load(d.path()).accounts[0].hotkeys;
+        let got: Vec<_> = hotkeys.iter().map(|e| (e.extension.as_str(), e.name.as_str(), e.position)).collect();
         assert_eq!(got, [("9902", "", 0), ("9903", "Accueil", 1), ("9904", "", 9)]);
     }
 

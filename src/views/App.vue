@@ -2,7 +2,7 @@
 import { Settings } from "@lucide/vue";
 import { onMounted, onUnmounted } from "vue";
 import AccountBar from "../components/AccountBar.vue";
-import BlfGrid from "../components/BlfGrid.vue";
+import HotkeyGrid from "../components/HotkeyGrid.vue";
 import CallPanel from "../components/CallPanel.vue";
 import DialPad from "../components/DialPad.vue";
 import TransferDialog from "../components/TransferDialog.vue";
@@ -43,7 +43,7 @@ onUnmounted(() =>
         <!-- The panel transfers the first call, also while the call panel controls the consult call. -->
         <TransferDialog v-if="store.call && store.transfer" :call="store.app.calls[0]" />
 
-        <BlfGrid />
+        <HotkeyGrid />
         <!-- Recents is hidden until its new place is decided. -->
     </main>
 </template>

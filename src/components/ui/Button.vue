@@ -25,7 +25,7 @@ export const buttonVariants = cva(
             // Height, horizontal padding and font size.
             size: {
                 md: "h-8.5 px-3.5 text-base",
-                /** Account actions, BLF add button. */
+                /** Account actions, hotkey add button. */
                 sm: "h-7 px-2 text-sm",
                 /** Icon-only buttons of the top bar. */
                 icon: "h-8.5 px-2.25 text-base",
@@ -33,9 +33,9 @@ export const buttonVariants = cva(
                 compact: "h-8.5 px-3 text-base",
                 /** Transfer buttons. */
                 tight: "h-8.5 px-2 text-base",
-                /** BLF tiles. */
+                /** Hotkey tiles. */
                 tile: "h-8 px-2 text-base",
-                /** Compact keypad digits of the call strip (30x24 with the border), BLF remove cross. */
+                /** Compact keypad digits of the call strip (30x24 with the border), hotkey remove cross. */
                 key: "h-5.5 w-7 px-0 text-sm",
             },
         },

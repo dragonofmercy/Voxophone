@@ -3,7 +3,7 @@ use crate::i18n::{t, t_args};
 use crate::model::state::{AppState, Effect, RegView};
 use crate::ring::Ringer;
 use crate::sip::{AccountCfg, SipCommand, SipEngine, SipEvent};
-use crate::store::{self, Account, BlfEntry, Config, KeyringSecrets, Secrets, Settings};
+use crate::store::{self, Account, Config, Hotkey, KeyringSecrets, Secrets, Settings};
 use crate::tray;
 use std::net::{IpAddr, UdpSocket};
 use std::path::PathBuf;
@@ -109,7 +109,7 @@ impl App {
 
     /// (Re)adds the account to the engine when `readd`, then (re)sends its BLF watch list.
     fn register(&self, a: &Account, readd: bool) {
-        let extensions = bare_extensions(&a.blf);
+        let extensions = bare_extensions(&a.hotkeys);
         self.state.lock().unwrap().set_watched(&a.key, extensions.clone());
         if readd {
             let Some(password) = self.secrets.get(&a.key) else {
@@ -297,8 +297,8 @@ fn set_default(cfg: &mut Config, key: Option<&str>) {
 }
 
 /// BLF entries are `"<ext>"` or `"<ext>|<name>"`: the engine only gets the extension.
-pub fn bare_extensions(blf: &[BlfEntry]) -> Vec<String> {
-    blf.iter().map(|e| e.extension.trim().to_string()).filter(|e| !e.is_empty()).collect()
+pub fn bare_extensions(hotkeys: &[Hotkey]) -> Vec<String> {
+    hotkeys.iter().map(|e| e.extension.trim().to_string()).filter(|e| !e.is_empty()).collect()
 }
 
 /// True when the local addresses differ from the previous sample (the first sample only records).
@@ -384,8 +384,8 @@ mod tests {
     use super::*;
     use crate::store::MemSecrets;
 
-    fn entry(extension: &str, position: u32) -> BlfEntry {
-        BlfEntry {
+    fn entry(extension: &str, position: u32) -> Hotkey {
+        Hotkey {
             extension: extension.into(),
             name: String::new(),
             position,
@@ -517,7 +517,7 @@ mod tests {
         assert!(needs_readd(Some(&a), &moved, false));
         // A BLF-only edit leaves the AccountCfg as is.
         let mut blf = cfg().accounts[0].clone();
-        blf.blf = vec![entry("9902", 0)];
+        blf.hotkeys = vec![entry("9902", 0)];
         assert!(!needs_readd(Some(&a), &account_cfg(&blf), false));
     }
 

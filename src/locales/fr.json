@@ -41,7 +41,6 @@
         "authUser": "Identifiant d'authentification",
         "pickupPrefix": "Préfixe d'interception",
         "voicemailNumber": "Numéro de la messagerie vocale",
-        "blf": "Hotkeys",
         "errors": {
             "extension": "Le poste est obligatoire et ne doit contenir que des chiffres.",
             "password": "Le mot de passe est obligatoire.",
@@ -50,8 +49,8 @@
             "voicemailNumber": "Le numéro de la messagerie vocale est obligatoire."
         }
     },
-    "blf": {
-        "title": "Postes",
+    "hotkeys": {
+        "title": "Hotkeys",
         "item": "{extension} {name}, {state}",
         "state": {
             "idle": "libre",
@@ -64,15 +63,15 @@
             "cellLabel": "{extension} {name}, case {position}. Entrée pour modifier, Alt + flèches pour déplacer.",
             "remove": "Retirer",
             "removeItem": "Retirer {extension}",
-            "removeTitle": "Retirer le poste",
-            "removeMessage": "Retirer le poste {extension} de la supervision ?",
-            "add": "Ajouter un poste",
-            "addTitle": "Ajouter un poste",
-            "editTitle": "Modifier le poste",
+            "removeTitle": "Retirer le bouton",
+            "removeMessage": "Retirer le bouton {extension} ?",
+            "add": "Ajouter un bouton",
+            "addTitle": "Ajouter un bouton",
+            "editTitle": "Modifier le bouton",
             "namePlaceholder": "Facultatif",
             "name": "Nom",
             "digitsOnly": "Le poste ne doit contenir que des chiffres.",
-            "duplicate": "Le poste {extension} est déjà dans la liste.",
+            "duplicate": "Le poste {extension} a déjà un bouton.",
             "drag": "Glisser pour déplacer"
         }
     },
