@@ -11,6 +11,7 @@ import Input from "./ui/Input.vue";
 import SectionTitle from "./ui/SectionTitle.vue";
 import SettingsPane from "./ui/SettingsPane.vue";
 import Card from "./ui/Card.vue";
+import Collapse from "./ui/Collapse.vue";
 
 // store.form is already a copy: edits stay local until saved.
 const a = store.form!;
@@ -86,8 +87,7 @@ function submit() {
                         </label>
                     </div>
 
-                    <details class="group">
-                        <summary class="cursor-pointer text-muted group-open:mb-2.5">{{ t("accountForm.advanced") }}</summary>
+                    <Collapse :title="t('accountForm.advanced')">
                         <div class="grid grid-cols-2 gap-4">
                             <label>
                                 <FieldLabel>{{ t("accountForm.authUser") }}</FieldLabel>
@@ -102,7 +102,7 @@ function submit() {
                                 <Input v-model="a.voicemailNumber" class="w-full" autocomplete="off" required />
                             </label>
                         </div>
-                    </details>
+                    </Collapse>
                     <section>
                         <SectionTitle>{{ t("hotkeys.title") }}</SectionTitle>
                         <HotkeyEditor v-model:hotkeys="a.hotkeys" />
