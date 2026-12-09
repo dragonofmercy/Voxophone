@@ -3,6 +3,7 @@ import { Settings } from "@lucide/vue";
 import { onMounted, onUnmounted } from "vue";
 import AccountBar from "../components/AccountBar.vue";
 import HotkeyGrid from "../components/hotkeys/HotkeyGrid.vue";
+import Recents from "../components/Recents.vue";
 import CallPanel from "../components/CallPanel.vue";
 import DialPad from "../components/DialPad.vue";
 import TransferDialog from "../components/TransferDialog.vue";
@@ -44,6 +45,6 @@ onUnmounted(() =>
         <TransferDialog v-if="store.call && store.transfer" :call="store.app.calls[0]" />
 
         <HotkeyGrid />
-        <!-- Recents is hidden until its new place is decided. -->
+        <Recents />
     </main>
 </template>
