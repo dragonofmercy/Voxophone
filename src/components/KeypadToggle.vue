@@ -9,5 +9,5 @@ const label = computed(() => t(store.keypad ? "main.hideKeypad" : "main.showKeyp
 </script>
 
 <template>
-  <Button :variant="store.keypad ? 'on' : 'ghost'" size="icon" :aria-pressed="store.keypad" :aria-label="label" :title="label" @click="store.toggleKeypad()"><Grid3x3 :size="16" aria-hidden="true" /></Button>
+  <Button :variant="store.keypad ? 'on' : 'default'" size="icon" :aria-pressed="store.keypad" :aria-label="label" :title="label" @click="store.toggleKeypad()"><Grid3x3 :size="16" aria-hidden="true" /></Button>
 </template>

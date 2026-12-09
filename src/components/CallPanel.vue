@@ -10,6 +10,7 @@ import KeypadToggle from "./KeypadToggle.vue";
 import Button from "./ui/Button.vue";
 import Card from "./ui/Card.vue";
 import ErrorMessage from "./ui/ErrorMessage.vue";
+import Vr from "./ui/Vr.vue";
 
 const { call } = defineProps<{ call: CallView }>();
 
@@ -60,22 +61,22 @@ const dot = computed(() => (!up.value ? "bg-grey" : call.held ? "bg-warn" : "bg-
           <template v-else>
             <Button variant="danger" size="compact" @click="store.run(hangup(call.call))"><PhoneOff :size="16" aria-hidden="true" />{{ t("call.hangup") }}</Button>
             <!-- Hold and mute reflect the backend state only, never toggled locally. -->
-            <Button :variant="call.held ? 'on' : 'ghost'" size="icon" :aria-pressed="call.held" :aria-label="t('call.hold')" :title="t('call.hold')" :disabled="!up" @click="store.run(hold(call.call, !call.held))"
+            <Button :variant="call.held ? 'on' : 'default'" size="icon" :aria-pressed="call.held" :aria-label="t('call.hold')" :title="t('call.hold')" :disabled="!up" @click="store.run(hold(call.call, !call.held))"
               ><Pause :size="16" aria-hidden="true"
             /></Button>
-            <Button :variant="call.muted ? 'on' : 'ghost'" size="icon" :aria-pressed="call.muted" :aria-label="t('call.mute')" :title="t('call.mute')" :disabled="!up" @click="store.run(mute(call.call, !call.muted))"
+            <Button :variant="call.muted ? 'on' : 'default'" size="icon" :aria-pressed="call.muted" :aria-label="t('call.mute')" :title="t('call.mute')" :disabled="!up" @click="store.run(mute(call.call, !call.muted))"
               ><MicOff :size="16" aria-hidden="true"
             /></Button>
-            <Button :variant="store.transfer ? 'on' : 'ghost'" size="icon" :aria-pressed="!!store.transfer" :aria-label="t('call.transfer')" :title="t('call.transfer')" :disabled="!up" @click="store.transfer || store.transferTo('')"
+            <Button :variant="store.transfer ? 'on' : 'default'" size="icon" :aria-pressed="!!store.transfer" :aria-label="t('call.transfer')" :title="t('call.transfer')" :disabled="!up" @click="store.transfer || store.transferTo('')"
               ><ArrowRightLeft :size="16" aria-hidden="true"
             /></Button>
-            <span class="mx-0.5 my-1 w-px self-stretch bg-line2" aria-hidden="true"></span>
+            <Vr />
             <KeypadToggle :disabled="!up" />
           </template>
         </div>
       </div>
 
-      <Keypad v-if="store.keypad && up" class="border-l border-line pl-3.5" @key="(k) => (store.run(dtmf(call.call, k)), store.run(keyTone(k)))" />
+      <Keypad v-if="store.keypad && up" class="border-l pl-3.5" @key="(k) => (store.run(dtmf(call.call, k)), store.run(keyTone(k)))" />
     </div>
 
     <ErrorMessage v-if="call.error" class="selectable mt-2">{{ call.error }}</ErrorMessage>

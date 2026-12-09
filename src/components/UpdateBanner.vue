@@ -43,7 +43,7 @@ async function install() {
     <strong class="text-base text-text">{{ t("update.available", { version: update.version }) }}</strong>
     <small class="text-sm text-muted">{{ t("update.current", { version: update.currentVersion }) }}</small>
     <div class="mt-1 flex justify-end gap-1.5">
-      <Button variant="ghost" :disabled="progress !== null" @click="store.update = null">{{ t("update.later") }}</Button>
+      <Button :disabled="progress !== null" @click="store.update = null">{{ t("update.later") }}</Button>
       <Button variant="primary" :disabled="progress !== null || busy" :title="busy ? t('update.busy') : undefined" @click="install">
         {{ progress !== null ? t("update.downloading", { progress }) : ready ? t("update.installNow") : t("update.install") }}
       </Button>

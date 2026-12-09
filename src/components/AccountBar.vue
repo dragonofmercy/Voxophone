@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, useTemplateRef } from "vue";
+import { computed } from "vue";
 import { setDefaultAccount } from "../lib/api";
 import { t } from "../lib/i18n";
 import { store } from "../lib/state";
 import type { RegView } from "../lib/types";
+import Select from "./ui/Select.vue";
 import StatusDot from "./ui/StatusDot.vue";
 
 const regText = (kind: RegView["kind"]) => t(`accounts.reg.${kind}`);
@@ -15,10 +16,8 @@ const number = (a: { key: string; label: string }) => {
   return ext && ext !== a.label ? ext : "";
 };
 
-const open = ref(false);
-const root = useTemplateRef("root");
-
 const accounts = computed(() => store.app.accounts);
+const options = computed(() => accounts.value.map((a) => ({ ...a, value: a.key })));
 const current = computed(() => accounts.value.find((a) => a.isDefault) ?? accounts.value[0]);
 const RANK: Record<RegView["kind"], number> = { ok: 0, registering: 1, off: 2, failed: 3 };
 // The closed bar shows the worst registration of all accounts: a failing non-default account must not go unnoticed.
@@ -26,57 +25,29 @@ const worst = computed(() => accounts.value.reduce<RegView>((w, a) => (RANK[a.re
 
 // Picking the current default does nothing: there is always exactly one default.
 function pick(key: string) {
-  open.value = false;
   if (key !== current.value?.key) store.run(setDefaultAccount(key));
 }
-
-const click = (e: MouseEvent) => open.value && !root.value?.contains(e.target as Node) && (open.value = false);
-const key = (e: KeyboardEvent) => e.key === "Escape" && (open.value = false);
-onMounted(() => {
-  window.addEventListener("click", click);
-  window.addEventListener("keydown", key);
-});
-onUnmounted(() => {
-  window.removeEventListener("click", click);
-  window.removeEventListener("keydown", key);
-});
 </script>
 
 <template>
-  <div v-if="current" ref="root" class="relative">
+  <div v-if="current">
     <template v-if="accounts.length > 1">
-      <button
-        type="button"
-        class="flex h-8.5 w-full cursor-pointer items-center gap-2 rounded-md border border-line bg-field px-2.5 text-left font-sans text-base font-medium text-text focus-visible:border-cyan focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-cyan/15"
-        :aria-label="t('accounts.picker')"
-        aria-haspopup="listbox"
-        :aria-expanded="open"
-        @click="open = !open"
-      >
-        <StatusDot :tone="REG_TONE[worst.kind]" :label="regText(worst.kind)" />
-        <span class="min-w-0 flex-1 truncate"
-          >{{ current.label }}<span v-if="number(current)" class="ml-1.5 font-normal text-muted">{{ number(current) }}</span></span
-        >
-        <span class="text-sm text-muted">{{ t("accounts.count", { count: accounts.length }) }}</span>
-      </button>
-      <div v-if="open" class="absolute top-9.5 right-0 left-0 z-20 rounded-lg border border-line2 bg-panel p-1.25 shadow-[0_14px_34px_rgba(0,0,0,0.55)]" role="listbox" :aria-label="t('accounts.picker')">
-        <button
-          v-for="a in accounts"
-          :key="a.key"
-          type="button"
-          role="option"
-          :aria-selected="a.key === current.key"
-          class="flex h-8 w-full cursor-pointer items-center gap-2 rounded-sm border-0 px-2.5 text-left font-sans text-base font-medium"
-          :class="a.key === current.key ? 'bg-accent/24 text-white' : 'bg-transparent text-text hover:bg-accent/16'"
-          @click="pick(a.key)"
-        >
+      <Select :model-value="current.key" :options="options" :label="t('accounts.picker')" @update:model-value="pick">
+        <template #value>
+          <StatusDot :tone="REG_TONE[worst.kind]" :label="regText(worst.kind)" />
+          <span class="min-w-0 flex-1 truncate"
+            >{{ current.label }}<span v-if="number(current)" class="ml-1.5 font-normal text-muted">{{ number(current) }}</span></span
+          >
+          <span class="text-sm text-muted">{{ t("accounts.count", { count: accounts.length }) }}</span>
+        </template>
+        <template #option="{ option: a }">
           <StatusDot :tone="REG_TONE[a.reg.kind]" :label="regText(a.reg.kind)" /><span class="min-w-0 flex-1 truncate"
             >{{ a.label }}<span v-if="number(a)" class="ml-1.5 font-normal text-muted">{{ number(a) }}</span></span
           >
-        </button>
-      </div>
+        </template>
+      </Select>
     </template>
-    <div v-else class="flex h-8.5 w-full items-center gap-2 rounded-md border border-line bg-field px-2.5 text-left font-sans text-base font-medium text-text">
+    <div v-else class="flex h-8.5 w-full items-center gap-2 rounded-md border border-input bg-input px-2.5 text-left font-sans text-base font-medium text-text">
       <StatusDot :tone="REG_TONE[worst.kind]" :label="regText(worst.kind)" /><span class="min-w-0 flex-1 truncate"
         >{{ current.label }}<span v-if="number(current)" class="ml-1.5 font-normal text-muted">{{ number(current) }}</span></span
       >

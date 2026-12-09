@@ -9,7 +9,7 @@ import SettingsGroup from "./ui/SettingsGroup.vue";
 
 // Dev-only gallery of the ui/ components and their variants (Settings > Debug). Texts are samples, not UI text.
 const VARIANTS = ["default", "primary", "ghost", "on", "danger"] as const;
-const SIZES = ["md", "sm", "icon", "compact", "tight", "key"] as const;
+const SIZES = ["md", "sm", "icon", "compact", "tight", "tile", "key"] as const;
 const text = ref("Text");
 const empty = ref("");
 const few = ref("b");

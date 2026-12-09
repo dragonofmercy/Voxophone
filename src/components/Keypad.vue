@@ -9,6 +9,6 @@ const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"];
 
 <template>
   <div class="grid flex-none grid-cols-3 gap-1" role="group" :aria-label="t('common.keypad')">
-    <Button v-for="k in KEYS" :key="k" variant="ghost" size="key" class="justify-center" @click="emit('key', k)">{{ k }}</Button>
+    <Button v-for="k in KEYS" :key="k" size="key" class="justify-center" @click="emit('key', k)">{{ k }}</Button>
   </div>
 </template>

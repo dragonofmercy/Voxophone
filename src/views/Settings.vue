@@ -161,9 +161,9 @@ function remove() {
 
 <template>
   <div class="flex h-full text-base">
-    <nav class="flex w-50 shrink-0 flex-col gap-0.5 border-r border-line bg-bg0/50 p-2.5" :aria-label="t('common.settings')">
+    <nav class="flex w-50 shrink-0 flex-col gap-0.5 border-r bg-bg0/50 p-2.5" :aria-label="t('common.settings')">
       <NavItem v-for="s in SECTIONS" :key="s.id" :icon="s.icon" :label="sectionLabel(s.id)" :active="store.section === s.id" @click="store.section = s.id" />
-      <hr class="mx-1 my-1.5 border-0 border-t border-line" />
+      <hr class="mx-1 my-1.5 border-0 border-t" />
       <NavItem :icon="ABOUT.icon" :label="sectionLabel(ABOUT.id)" :active="store.section === ABOUT.id" @click="store.section = ABOUT.id" />
       <NavItem v-if="DEV" :icon="DEBUG.icon" :label="sectionLabel(DEBUG.id)" :active="store.section === DEBUG.id" @click="store.section = DEBUG.id" />
     </nav>
@@ -202,9 +202,9 @@ function remove() {
           <SettingsGroup :heading="t('settings.audio.ring')">
             <SettingsRow :icon="Music" :title="t('settings.audio.ringtone')" :description="settings.ringtone ? fileName(settings.ringtone) : t('common.default')">
               <div class="flex shrink-0 gap-1">
-                <Button variant="ghost" size="sm" @click="pickRingtone">{{ t("settings.audio.change") }}</Button>
-                <Button variant="ghost" size="sm" :disabled="!settings.ringtone" @click="save({ ringtone: null })">{{ t("common.default") }}</Button>
-                <Button variant="ghost" size="sm" :title="testing ? t('settings.audio.stopTest') : t('settings.audio.test')" @click="toggleTest"
+                <Button size="sm" @click="pickRingtone">{{ t("settings.audio.change") }}</Button>
+                <Button size="sm" :disabled="!settings.ringtone" @click="save({ ringtone: null })">{{ t("common.default") }}</Button>
+                <Button size="sm" :title="testing ? t('settings.audio.stopTest') : t('settings.audio.test')" @click="toggleTest"
                   ><component :is="testing ? Square : Play" :size="14" aria-hidden="true" />{{ testing ? t("settings.audio.stop") : t("settings.audio.try") }}</Button
                 >
               </div>
@@ -227,7 +227,7 @@ function remove() {
         <SettingsGroup v-if="store.config.accounts.length">
           <SettingsRow v-for="a in store.config.accounts" :key="a.key" :icon="UserRound" :title="label(a)" :description="t('settings.accounts.extension', { extension: a.extension })">
             <div class="flex shrink-0 gap-1">
-              <Button variant="ghost" size="sm" @click="store.editAccount(a)">{{ t("common.edit") }}</Button>
+              <Button size="sm" @click="store.editAccount(a)">{{ t("common.edit") }}</Button>
               <Button variant="danger" size="sm" :disabled="busy(a.key)" :title="busy(a.key) ? t('settings.accounts.busy') : undefined" @click="removing = a">{{ t("common.remove") }}</Button>
               <!-- Never "no default": the current default cannot be unset, only another account picked. -->
               <Button :variant="a.isDefault ? 'primary' : 'default'" size="sm" :aria-pressed="a.isDefault" :disabled="a.isDefault" @click="store.run(setDefaultAccount(a.key))">{{ t("common.default") }}</Button>

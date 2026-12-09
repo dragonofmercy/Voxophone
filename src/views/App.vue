@@ -32,7 +32,7 @@ onUnmounted(() =>
   <main class="flex h-full flex-col gap-3 overflow-y-auto p-3">
     <div class="flex items-start gap-1.5">
       <div class="min-w-0 flex-1"><AccountBar /></div>
-      <Button variant="ghost" size="icon" :aria-label="t('common.settings')" :title="t('common.settings')" @click="store.run(openWindow('general'))"><Settings :size="16" aria-hidden="true" /></Button>
+      <Button size="icon" :aria-label="t('common.settings')" :title="t('common.settings')" @click="store.run(openWindow('general'))"><Settings :size="16" aria-hidden="true" /></Button>
     </div>
     <UpdateBanner v-if="store.update" :update="store.update" />
     <ErrorMessage v-if="store.error" class="selectable">{{ store.error }}</ErrorMessage>

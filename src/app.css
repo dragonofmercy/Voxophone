@@ -8,13 +8,12 @@
 
 /* Static: every token stays available as a CSS variable (var(--color-muted)...), used or not. */
 @theme static {
-  --color-bg0: #091629;
-  --color-bg1: #0c2340;
-  --color-bg2: #123a66;
-  --color-field: #0a1a2f;
-  --color-panel: #0d1f38;
-  --color-line: #1c3557;
-  --color-line2: #27486f;
+  --color-background: #091629;
+  --color-surface: #0a1a2f;
+  --color-card: var(--color-surface);
+  --color-border: #1c3557;
+  --color-lt: #27486f;
+  --color-dr: #142942;
   --color-text: #e2e8f0;
   --color-muted: #8da2bf;
   --color-dim: #5d7391;
@@ -25,6 +24,9 @@
   --color-danger: #f87171;
   --color-warn: #fbbf24;
   --color-grey: #5b6b80;
+
+  --background-color-input: var(--color-background);
+  --border-color-input: var(--color-border);
 
   --font-sans: Inter, system-ui, sans-serif;
 
@@ -41,11 +43,6 @@
   --text-md--line-height: normal;
   --text-lg: 16px;
   --text-lg--line-height: normal;
-  --radius-*: initial;
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 10px;
-  --radius-xl: 12px;
   --default-transition-timing-function: ease;
 
   /* BLF ringing. */
@@ -64,6 +61,7 @@
     font-family: var(--font-sans);
     font-size: 13px;
     color: var(--color-text);
+    background: var(--color-background);
   }
 
   *,
@@ -71,6 +69,7 @@
   *::after {
     box-sizing: border-box;
     user-select: none;
+    border-color: var(--color-border);
   }
 
   /* main.ts also keeps the context menu on these. */
@@ -83,7 +82,6 @@
   body {
     margin: 0;
     height: 100%;
-    background: radial-gradient(120% 90% at 85% 0%, var(--color-bg2) 0%, var(--color-bg1) 45%, var(--color-bg0) 100%);
     overflow: hidden;
   }
 

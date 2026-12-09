@@ -22,7 +22,7 @@ function clear() {
   confirming.value = false;
   store.run(clearHistory());
 }
-const TD = "h-6.5 border-0 border-b border-line px-2 whitespace-nowrap";
+const TD = "h-6.5 border-0 border-b border-dr px-2 whitespace-nowrap";
 
 const when = (ms: number) => new Date(ms).toLocaleString(i18n.global.locale.value, { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 const kind = (e: HistoryEntry) => (!e.incoming ? t("recents.outgoing") : e.answered ? t("recents.incoming") : t("recents.missed"));
@@ -41,8 +41,8 @@ function callBack(e: HistoryEntry) {
 <template>
   <section class="flex min-h-32 flex-1 flex-col">
     <SectionTitle>{{ t("recents.title") }}</SectionTitle>
-    <div v-if="recent.length" class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-line bg-field">
-      <div :class="['flex-none overflow-y-hidden border-b border-line2', GUTTER]" aria-hidden="true">
+    <div v-if="recent.length" class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border bg-card">
+      <div :class="['flex-none overflow-y-hidden border-b', GUTTER]" aria-hidden="true">
         <table class="w-full table-fixed border-collapse text-sm">
           <colgroup>
             <col v-for="(c, i) in COLS" :key="i" :class="c" />

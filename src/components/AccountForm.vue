@@ -101,7 +101,7 @@ function submit() {
       </section>
       <ErrorMessage v-if="store.error" class="selectable mt-2.5">{{ store.error }}</ErrorMessage>
       <div class="mt-3.5 flex justify-end gap-2">
-        <Button variant="ghost" @click="close">{{ t("common.back") }}</Button>
+        <Button @click="close">{{ t("common.back") }}</Button>
         <Button type="submit" variant="primary">{{ t("common.save") }}</Button>
       </div>
     </form>

@@ -99,16 +99,16 @@ function cancel() {
       <Input v-model="store.transfer.target" v-focus class="w-full" :placeholder="t('transfer.placeholder')" :aria-label="t('transfer.label')" autocomplete="off" />
       <div class="mt-2 flex gap-1.5">
         <Button variant="primary" size="tight" class="flex-1 justify-center" :disabled="!target" @click="direct">{{ t("transfer.blind") }}</Button>
-        <Button variant="ghost" size="tight" class="flex-1 justify-center" :disabled="!target" @click="supervised">{{ t("transfer.attended") }}</Button>
+        <Button size="tight" class="flex-1 justify-center" :disabled="!target" @click="supervised">{{ t("transfer.attended") }}</Button>
       </div>
-      <Button variant="ghost" class="mt-1.5 w-full justify-center" @click="cancel">{{ t("common.close") }}</Button>
+      <Button class="mt-1.5 w-full justify-center" @click="cancel">{{ t("common.close") }}</Button>
     </template>
     <p v-else-if="completing" class="m-0 text-muted">{{ t("transfer.completing") }}</p>
     <template v-else>
       <p class="m-0 text-muted">{{ t("transfer.consulting", { status: consult ? `${who(consult)} - ${consult.phase === "confirmed" ? t("transfer.online") : t("transfer.dialing")}` : t("transfer.dialing") }) }}</p>
       <div class="mt-2 flex gap-1.5">
         <Button v-if="consult?.phase === 'confirmed'" variant="primary" size="tight" class="flex-1 justify-center" @click="complete">{{ t("transfer.complete") }}</Button>
-        <Button variant="ghost" size="tight" class="flex-1 justify-center" @click="cancel">{{ t("common.cancel") }}</Button>
+        <Button size="tight" class="flex-1 justify-center" @click="cancel">{{ t("common.cancel") }}</Button>
       </div>
     </template>
     <!-- While consulting, the call panel shows the consult call: errors of the held call (e.g. a refused transfer) show here. -->

@@ -10,6 +10,7 @@ import Badge from "./ui/Badge.vue";
 import Button from "./ui/Button.vue";
 import Card from "./ui/Card.vue";
 import Input from "./ui/Input.vue";
+import Vr from "./ui/Vr.vue";
 
 const number = ref("");
 const newMessages = computed(() => store.app.accounts.find((a) => a.isDefault)?.voicemailNew ?? 0);
@@ -33,15 +34,15 @@ function submit() {
         <!-- Same layout as the in-call action row. -->
         <div class="flex gap-1.5">
           <Button type="submit" size="compact" :disabled="!number.trim()"><Phone :size="16" aria-hidden="true" />{{ t("dial.call") }}</Button>
-          <Button variant="ghost" size="icon" class="relative" :disabled="store.app.calls.length > 0" :aria-label="voicemailLabel" :title="voicemailLabel" @click="store.run(voicemail())">
+          <Button size="icon" class="relative" :disabled="store.app.calls.length > 0" :aria-label="voicemailLabel" :title="voicemailLabel" @click="store.run(voicemail())">
             <Mail :size="16" aria-hidden="true" />
             <Badge :count="newMessages" />
           </Button>
-          <span class="mx-0.5 my-1 w-px self-stretch bg-line2" aria-hidden="true"></span>
+          <Vr />
           <KeypadToggle />
         </div>
       </div>
-      <Keypad v-if="store.keypad" class="border-l border-line pl-3.5" @key="(k) => ((number += k), store.run(keyTone(k)))" />
+      <Keypad v-if="store.keypad" class="border-l pl-3.5" @key="(k) => ((number += k), store.run(keyTone(k)))" />
     </form>
   </Card>
 </template>
