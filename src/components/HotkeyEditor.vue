@@ -4,7 +4,6 @@ import { computed, nextTick, ref } from "vue";
 import { t } from "../lib/i18n";
 import type { Hotkey, HotkeyKind } from "../lib/types";
 import Button from "./ui/Button.vue";
-import Checkbox from "./ui/Checkbox.vue";
 import ConfirmDialog from "./ui/ConfirmDialog.vue";
 import Dialog from "./ui/Dialog.vue";
 import ErrorMessage from "./ui/ErrorMessage.vue";
@@ -12,6 +11,7 @@ import FieldLabel from "./ui/FieldLabel.vue";
 import Input from "./ui/Input.vue";
 import SectionTitle from "./ui/SectionTitle.vue";
 import Select from "./ui/Select.vue";
+import YesNo from "./ui/YesNo.vue";
 
 // The 4-column grid of the main window, edited in place (the array belongs to the account form's copy, saved with it).
 // At rest it shows the used rows only (what the main window shows). A drag adds an empty row below, and one more each time the last empty row is hovered.
@@ -194,18 +194,19 @@ function remove() {
                         <FieldLabel>{{ kind === "separator" ? t("hotkeys.editor.title") : t("hotkeys.editor.label") }}</FieldLabel>
                         <Input v-model="name" class="w-full" :placeholder="kind === 'separator' ? '' : t('hotkeys.editor.namePlaceholder')" autocomplete="off" :required="kind === 'separator'" />
                     </label>
-                    <div class="grid grid-cols-2 gap-4">
-                        <label v-if="kind !== 'separator'">
+                    <div class="grid grid-cols-2 gap-4" v-if="kind !== 'separator'">
+                        <label>
                             <FieldLabel>{{ kind === "blf" ? t("common.extension") : t("hotkeys.editor.target") }}</FieldLabel>
                             <Input v-model="target" class="w-full" :inputmode="kind === 'blf' ? 'numeric' : 'text'" autocomplete="off" autofocus required />
                         </label>
-                        <div class="self-end flex h-8.5" v-if="kind !== 'separator'">
-                            <Checkbox class="self-center" v-model="showTarget">{{ t("hotkeys.editor.showTarget") }}</Checkbox>
+                        <div>
+                            <FieldLabel>{{ t("hotkeys.editor.showTarget") }}</FieldLabel>
+                            <YesNo v-model="showTarget" :label="t('hotkeys.editor.showTarget')" />
                         </div>
-                        <div v-if="kind === 'speedDial'">
-                            <FieldLabel>{{ t("hotkeys.editor.inCall") }}</FieldLabel>
-                            <Select v-model="inCall" :options="inCallOptions" :label="t('hotkeys.editor.inCall')" />
-                        </div>
+                    </div>
+                    <div v-if="kind === 'speedDial'">
+                        <FieldLabel>{{ t("hotkeys.editor.inCall") }}</FieldLabel>
+                        <Select v-model="inCall" :options="inCallOptions" :label="t('hotkeys.editor.inCall')" />
                     </div>
                     <ErrorMessage v-if="error">{{ error }}</ErrorMessage>
                     <div class="mt-1 flex justify-end gap-2">

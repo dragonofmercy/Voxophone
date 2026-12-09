@@ -7,11 +7,13 @@
         "edit": "Modifier",
         "extension": "Poste",
         "keypad": "Clavier",
+        "no": "Non",
         "noAccount": "Aucun compte configuré",
         "remove": "Supprimer",
         "save": "Enregistrer",
         "settings": "Paramètres",
-        "unknown": "Inconnu"
+        "unknown": "Inconnu",
+        "yes": "Oui"
     },
     "main": {
         "held": "{name} - en attente",

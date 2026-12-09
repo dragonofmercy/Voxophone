@@ -14,7 +14,7 @@ const props = defineProps<{ class?: HTMLAttributes["class"] }>();
         <span class="relative inline-flex shrink-0">
             <input v-bind="$attrs" v-model="model" type="checkbox" class="peer absolute h-px w-px opacity-0" />
             <span
-                class="flex size-4 items-center justify-center rounded-sm border border-input bg-input text-transparent transition-colors in-[label:hover]:border-accent/50 peer-checked:border-accent peer-checked:bg-accent peer-checked:text-white peer-focus-visible:border-accent/50 peer-focus-visible:ring-3 peer-focus-visible:ring-accent/25"
+                class="flex size-4 items-center justify-center rounded-sm border border-input bg-input text-transparent transition-colors in-[label:hover]:border-accent/50 peer-checked:border-accent peer-checked:bg-accent/50 peer-checked:text-white peer-focus-visible:border-accent/50 peer-focus-visible:ring-3 peer-focus-visible:ring-accent/25"
             >
                 <Check :size="12" :stroke-width="3" aria-hidden="true" />
             </span>
