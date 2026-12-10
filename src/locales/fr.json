@@ -74,7 +74,7 @@
             "label": "Label",
             "digitsOnly": "Le poste ne doit contenir que des chiffres.",
             "duplicate": "{target} a déjà un bouton supervisé.",
-            "drag": "Glisser pour déplacer",
+            "drag": "Glisser pour déplacer, double-clic pour modifier",
             "kind": "Type",
             "target": "Numéro ou code",
             "title": "Titre",

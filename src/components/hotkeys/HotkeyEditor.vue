@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { GripVertical, Lightbulb, Phone, X, Zap } from "@lucide/vue";
+import { Lightbulb, Phone, X, Zap } from "@lucide/vue";
 import { computed, nextTick, ref } from "vue";
 import { t } from "../../lib/i18n";
 import type { Hotkey, HotkeyKind } from "../../lib/types";
@@ -34,7 +34,7 @@ function moveTo(e: Hotkey, position: number) {
 // Native drag and drop (the settings window has Tauri's file drop handler off, which would swallow it on Windows).
 const dragged = ref<Hotkey | null>(null);
 const over = ref<number | null>(null);
-// Dragged by its grip; the drag image is the whole cell.
+// The whole tile is dragged.
 function start(ev: DragEvent, e: Hotkey) {
     dragged.value = e;
     // Deferred: changing the DOM inside dragstart can cancel the drag in Chromium.
@@ -42,7 +42,6 @@ function start(ev: DragEvent, e: Hotkey) {
     const dt = ev.dataTransfer!;
     dt.effectAllowed = "move";
     dt.setData("text/plain", e.target || e.name);
-    dt.setDragImage((ev.target as HTMLElement).closest("[data-position]")!, 12, 16);
 }
 function hover(i: number) {
     over.value = i;
@@ -155,12 +154,15 @@ function remove() {
                     <!-- Not a Button: a single click does nothing, so no hover colour. -->
                     <div
                         tabindex="0"
-                        class="flex h-full min-w-0 items-center gap-1.5 rounded-md border bg-card pr-9 pl-1 font-semibold text-text focus-visible:border-accent/50 focus-visible:outline-none"
+                        draggable="true"
+                        class="flex h-full min-w-0 cursor-grab items-center gap-1.5 rounded-md border bg-card pr-9 pl-2 font-semibold active:cursor-grabbing text-text focus-visible:border-accent/50 focus-visible:outline-none"
                         :aria-label="t('hotkeys.editor.cellLabel', { target: e.kind === 'separator' ? t('hotkeys.kinds.separator') : e.target, name: e.name, position: i + 1 })"
+                        :title="t('hotkeys.editor.drag')"
                         @dblclick="edit(e)"
                         @keydown="key($event, e)"
+                        @dragstart="start($event, e)"
+                        @dragend="end"
                     >
-                        <span class="inline-flex flex-none cursor-grab text-muted active:cursor-grabbing" draggable="true" :title="t('hotkeys.editor.drag')" @dragstart="start($event, e)" @dragend="end"><GripVertical :size="14" aria-hidden="true" /></span>
                         <component :is="KIND_ICON[e.kind]" v-if="KIND_ICON[e.kind]" :size="14" class="flex-none text-muted" aria-hidden="true" />
                         <SectionTitle v-if="e.kind === 'separator'" class="m-0 min-w-0 truncate">{{ e.name }}</SectionTitle>
                         <HotkeyText v-else :hotkey="e" />
