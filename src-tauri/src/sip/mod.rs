@@ -93,6 +93,12 @@ pub enum SipEvent {
         extension: String,
         body: String,
     },
+    /// Presence of a watched extension: Some(false) = closed (unregistered or unreachable), None = unknown.
+    Presence {
+        key: String,
+        extension: String,
+        online: Option<bool>,
+    },
     /// Raw message-summary body (RFC 3842) of a voicemail NOTIFY for account `key`, parsed by `model::mwi`.
     Mwi {
         key: String,

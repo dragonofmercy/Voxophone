@@ -45,8 +45,8 @@ pub trait Shim: Send {
     fn xfer(&mut self, call: CallId, uri: &str) -> Result<(), i32>;
     /// Attended transfer: REFER `call` to the remote party of `dest`, replacing `dest`.
     fn xfer_replaces(&mut self, call: CallId, dest: CallId) -> Result<(), i32>;
-    /// Dialog-event (BLF) subscription to `uri` through `acc`; returns the pjsua buddy id.
-    fn watch(&mut self, acc: AccId, uri: &str) -> Result<BuddyId, i32>;
+    /// Dialog-event (BLF) subscription to `uri` through `acc`, or presence when `presence`; returns the pjsua buddy id.
+    fn watch(&mut self, acc: AccId, uri: &str, presence: bool) -> Result<BuddyId, i32>;
     /// Unsubscribes and deletes the buddy.
     fn unwatch(&mut self, buddy: BuddyId) -> Result<(), i32>;
 }
@@ -158,8 +158,8 @@ struct Engine {
     calls: HashMap<CallId, (bool, String)>,
     /// Attended transfers in progress: held call -> consult call, both hung up once the transfer succeeds.
     consults: HashMap<CallId, CallId>,
-    /// BLF subscriptions: pjsua buddy -> (account key, watched extension).
-    watches: HashMap<BuddyId, (String, String)>,
+    /// BLF subscriptions: pjsua buddy -> (account key, watched extension, presence). Two per extension: dialog and presence.
+    watches: HashMap<BuddyId, (String, String, bool)>,
 }
 
 impl Engine {
@@ -293,21 +293,31 @@ impl Engine {
         };
         self.unwatch(|k, ext| k == key && !extensions.contains(&ext.to_string()));
         for ext in extensions {
-            if self.watches.values().any(|(k, e)| k == key && e == ext) {
-                continue;
-            }
-            match self.shim.watch(acc, &call_uri(ext, &server)) {
-                Ok(buddy) => {
-                    self.watches.insert(buddy, (key.into(), ext.clone()));
+            // Dialog for ringing/busy, presence for unregistered: Asterisk 13 reports both idle and unregistered as a terminated dialog.
+            for presence in [false, true] {
+                if self.watches.values().any(|(k, e, p)| k == key && e == ext && *p == presence) {
+                    continue;
                 }
-                Err(st) => eprintln!("sip: watch failed (status {st})"),
+                match self.shim.watch(acc, &call_uri(ext, &server), presence) {
+                    Ok(buddy) => {
+                        self.watches.insert(buddy, (key.into(), ext.clone(), presence));
+                    }
+                    Err(st) => eprintln!("sip: watch failed (status {st})"),
+                }
             }
         }
     }
 
+    /// The (account key, extension) of a watch NOTIFY; None for a buddy already unwatched, or reused for another URI or kind.
+    fn watched(&self, buddy: BuddyId, uri: &str, presence: bool) -> Option<(String, String)> {
+        let (key, ext, p) = self.watches.get(&buddy)?;
+        let server = &self.accounts.get(key)?.1;
+        (*p == presence && call_uri(ext, server) == uri).then(|| (key.clone(), ext.clone()))
+    }
+
     /// Unsubscribes every watch `f` selects, by buddy id (pjsua needs the account alive while its buddies exist).
     fn unwatch(&mut self, f: impl Fn(&str, &str) -> bool) {
-        let mut gone: Vec<BuddyId> = self.watches.iter().filter(|(_, (k, e))| f(k, e)).map(|(b, _)| *b).collect();
+        let mut gone: Vec<BuddyId> = self.watches.iter().filter(|(_, (k, e, _))| f(k, e)).map(|(b, _)| *b).collect();
         gone.sort_unstable();
         for buddy in gone {
             self.watches.remove(&buddy);
@@ -378,15 +388,12 @@ impl Engine {
             EV_HELD => Some(SipEvent::Held { call: ev.call, held: ev.state != 0 }),
             EV_MWI => self.key_of(ev.acc).map(|key| SipEvent::Mwi { key, body: ev.text }),
             // `call` carries the buddy id and `remote` its URI: a NOTIFY racing an unwatch finds no entry, or a reused id with another URI, and is dropped.
-            EV_BLF => self
-                .watches
-                .get(&ev.call)
-                .filter(|(key, ext)| self.accounts.get(key).is_some_and(|(_, server)| call_uri(ext, server) == ev.remote))
-                .map(|(key, ext)| SipEvent::BlfNotify {
-                    key: key.clone(),
-                    extension: ext.clone(),
-                    body: ev.text,
-                }),
+            EV_BLF => self.watched(ev.call, &ev.remote, false).map(|(key, extension)| SipEvent::BlfNotify { key, extension, body: ev.text }),
+            EV_PRESENCE => self.watched(ev.call, &ev.remote, true).map(|(key, extension)| SipEvent::Presence {
+                key,
+                extension,
+                online: (ev.state >= 0).then_some(ev.state == 1),
+            }),
             _ => None,
         };
         if let Some(event) = event {
@@ -424,6 +431,7 @@ const EV_TRANSFER: i32 = 5;
 const EV_BLF: i32 = 6;
 const EV_HELD: i32 = 7;
 const EV_MWI: i32 = 8;
+const EV_PRESENCE: i32 = 9;
 
 /// Maps `pjsip_inv_state` (NULL = 0 has no phase).
 fn call_phase(state: i32) -> Option<CallPhase> {
@@ -775,7 +783,21 @@ mod tests {
         });
         assert_eq!(
             log,
-            ["init", "add 9999", "watch 1 sip:9902@198.51.100.250", "watch 1 sip:9903@198.51.100.250", "unwatch 0", "hangup_all", "unwatch 1", "remove 1", "destroy"]
+            [
+                "init",
+                "add 9999",
+                "watch 1 sip:9902@198.51.100.250",
+                "presence 1 sip:9902@198.51.100.250",
+                "watch 1 sip:9903@198.51.100.250",
+                "presence 1 sip:9903@198.51.100.250",
+                "unwatch 0",
+                "unwatch 1",
+                "hangup_all",
+                "unwatch 2",
+                "unwatch 3",
+                "remove 1",
+                "destroy"
+            ]
         );
     }
 
@@ -786,7 +808,10 @@ mod tests {
             watch(e, &["9902"]);
             e.send(SipCommand::RemoveAccount("test".into()));
         });
-        assert_eq!(log, ["init", "add 9999", "watch 1 sip:9902@198.51.100.250", "unwatch 0", "remove 1", "hangup_all", "destroy"]);
+        assert_eq!(
+            log,
+            ["init", "add 9999", "watch 1 sip:9902@198.51.100.250", "presence 1 sip:9902@198.51.100.250", "unwatch 0", "unwatch 1", "remove 1", "hangup_all", "destroy"]
+        );
     }
 
     #[test]
@@ -796,8 +821,8 @@ mod tests {
         with_fake(fake, |e, rx| {
             add_on(e, "198.51.100.250");
             watch(e, &["9902", "9903"]);
-            // Buddy 1 is 9903; the body is forwarded untouched.
-            shim.emit_blf(1, 1, "sip:9903@198.51.100.250", "<dialog-info/>");
+            // Buddy 2 is 9903's dialog watch (1 and 3 are presence); the body is forwarded untouched.
+            shim.emit_blf(1, 2, "sip:9903@198.51.100.250", "<dialog-info/>");
             let ev = wait_for(rx, |ev| matches!(ev, SipEvent::BlfNotify { .. }));
             assert_eq!(
                 ev,
@@ -807,8 +832,35 @@ mod tests {
                     body: "<dialog-info/>".into()
                 }
             );
-            // An unknown buddy (already unwatched) is dropped.
+            // An unknown buddy (already unwatched) is dropped, and so is a dialog NOTIFY on a presence buddy.
             shim.emit_blf(1, 7, "sip:9903@198.51.100.250", "");
+            shim.emit_blf(1, 3, "sip:9903@198.51.100.250", "");
+            assert!(rx.recv_timeout(Duration::from_millis(300)).is_err(), "no event expected");
+        });
+    }
+
+    #[test]
+    fn presence_names_the_watched_extension() {
+        let fake = FakeShim::default();
+        let shim = fake.clone();
+        with_fake(fake, |e, rx| {
+            add_on(e, "198.51.100.250");
+            watch(e, &["9902"]);
+            // Buddy 1 is 9902's presence watch.
+            for (state, online) in [(0, Some(false)), (1, Some(true)), (-1, None)] {
+                shim.emit_presence(1, "sip:9902@198.51.100.250", state);
+                let ev = wait_for(rx, |ev| matches!(ev, SipEvent::Presence { .. }));
+                assert_eq!(
+                    ev,
+                    SipEvent::Presence {
+                        key: "test".into(),
+                        extension: "9902".into(),
+                        online
+                    }
+                );
+            }
+            // The dialog buddy never reports presence.
+            shim.emit_presence(0, "sip:9902@198.51.100.250", 0);
             assert!(rx.recv_timeout(Duration::from_millis(300)).is_err(), "no event expected");
         });
     }

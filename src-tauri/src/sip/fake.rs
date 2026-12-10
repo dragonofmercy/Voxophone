@@ -49,6 +49,18 @@ impl FakeShim {
     pub fn emit_blf(&self, acc: AccId, buddy: BuddyId, uri: &str, body: &str) {
         self.emit_text(6, acc, buddy, body, uri);
     }
+    pub fn emit_presence(&self, buddy: BuddyId, uri: &str, state: i32) {
+        let ev = ShimEvent {
+            kind: 9,
+            acc: -1,
+            call: buddy,
+            code: 0,
+            state,
+            text: String::new(),
+            remote: uri.into(),
+        };
+        (self.sink.lock().unwrap().as_ref().expect("engine started"))(ev);
+    }
 
     /// A message-summary NOTIFY body received for account `acc`.
     pub fn emit_mwi(&self, acc: AccId, body: &str) {
@@ -155,8 +167,8 @@ impl Shim for FakeShim {
         self.log(format!("xfer_replaces {call} {dest}"));
         Ok(())
     }
-    fn watch(&mut self, acc: AccId, uri: &str) -> Result<BuddyId, i32> {
-        self.log(format!("watch {acc} {uri}"));
+    fn watch(&mut self, acc: AccId, uri: &str, presence: bool) -> Result<BuddyId, i32> {
+        self.log(format!("{} {acc} {uri}", if presence { "presence" } else { "watch" }));
         self.next_buddy += 1;
         Ok(self.next_buddy - 1)
     }

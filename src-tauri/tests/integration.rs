@@ -446,6 +446,36 @@ fn blf_of_unregistered_extension_is_idle() {
     engine.shutdown();
 }
 
+/// What the dialog package cannot tell: presence is open for a registered extension (B), closed for an unregistered one (C).
+/// Run it alone (`cargo test --test integration presence -- --ignored`): after the transfer tests, C's registration can
+/// outlive their shutdown on the server for a few minutes, so C still shows open.
+#[test]
+#[ignore]
+fn presence_tells_registered_from_unregistered() {
+    let _guard = PJSUA.lock().unwrap_or_else(|e| e.into_inner());
+    let (engine, rx) = registered(&["a", "b"]);
+    let (b_ext, c_ext) = (ext("VOX_TEST_EXT_B"), ext("VOX_TEST_EXT_C"));
+    engine.send(SipCommand::Watch {
+        key: "a".into(),
+        extensions: vec![b_ext.clone(), c_ext.clone()],
+    });
+    let (mut b, mut c) = (None, None);
+    // Asterisk may first report B closed until its qualify OPTIONS is answered: keep the latest of each.
+    wait(&rx, Duration::from_secs(20), "presence open for B and closed for C", |e| {
+        if let SipEvent::Presence { key, extension, online } = e {
+            eprintln!("presence {key} {extension}: {online:?}");
+            if key == "a" && *extension == b_ext {
+                b = *online;
+            } else if key == "a" && *extension == c_ext {
+                c = *online;
+            }
+        }
+        (b == Some(true) && c == Some(false)).then_some(())
+    });
+    engine.send(SipCommand::Watch { key: "a".into(), extensions: vec![] });
+    engine.shutdown();
+}
+
 #[test]
 #[ignore]
 fn pickup_from_blf() {

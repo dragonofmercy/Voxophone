@@ -200,6 +200,20 @@ static void on_buddy_evsub_dlg_event_state(pjsua_buddy_id buddy_id, pjsip_evsub 
     emit(VOX_EV_BLF, -1, buddy_id, 0, 0, text, uri, NULL);
 }
 
+/* Presence NOTIFY (pidf basic open/closed): Asterisk reports an unregistered or unreachable extension as closed, which
+   the dialog package does not tell apart from idle. Also called for subscription state changes. */
+static void on_buddy_state(pjsua_buddy_id buddy_id)
+{
+    pjsua_buddy_info bi;
+    char uri[256];
+    int state;
+    if (pjsua_buddy_get_info(buddy_id, &bi) != PJ_SUCCESS || !bi.monitor_pres)
+        return;
+    pj_ansi_snprintf(uri, sizeof(uri), "%.*s", (int)bi.uri.slen, bi.uri.ptr);
+    state = bi.status == PJSUA_BUDDY_STATUS_ONLINE ? 1 : bi.status == PJSUA_BUDDY_STATUS_OFFLINE ? 0 : -1;
+    emit(VOX_EV_PRESENCE, -1, buddy_id, 0, state, NULL, uri, NULL);
+}
+
 /* Message-summary NOTIFY, from the account's MWI subscription or unsolicited (Asterisk sends both kinds): forward the raw body, parsed in Rust. */
 static void on_mwi_info(pjsua_acc_id acc_id, pjsua_mwi_info *mwi_info)
 {
@@ -387,6 +401,7 @@ int vox_init(vox_event_cb cb, unsigned port)
     cfg.cb.on_call_media_state = &on_call_media_state;
     cfg.cb.on_call_transfer_status = &on_call_transfer_status;
     cfg.cb.on_buddy_evsub_dlg_event_state = &on_buddy_evsub_dlg_event_state;
+    cfg.cb.on_buddy_state = &on_buddy_state;
     cfg.cb.on_mwi_info = &on_mwi_info; /* enable_unsolicited_mwi is on by default */
 
     pjsua_logging_config_default(&log);
@@ -653,14 +668,15 @@ int vox_xfer_replaces(int call, int dest_call)
     return pjsua_call_xfer_replaces(call, dest_call, PJSUA_XFER_NO_REQUIRE_REPLACES, NULL);
 }
 
-int vox_watch(int acc, const char *uri, int *out_buddy)
+int vox_watch(int acc, const char *uri, int presence, int *out_buddy)
 {
     pjsua_buddy_config bc;
     pjsua_buddy_id id;
     pj_status_t st;
     pjsua_buddy_config_default(&bc);
     bc.uri = pj_str((char *)uri);
-    bc.subscribe_dlg_event = PJ_TRUE; /* SUBSCRIBE Event: dialog, Accept: application/dialog-info+xml */
+    bc.subscribe = presence ? PJ_TRUE : PJ_FALSE;  /* SUBSCRIBE Event: presence, Accept: application/pidf+xml */
+    bc.subscribe_dlg_event = !bc.subscribe;       /* SUBSCRIBE Event: dialog, Accept: application/dialog-info+xml */
     bc.acc_id = acc;
     /* pjsua_buddy_add copies the URI. */
     st = pjsua_buddy_add(&bc, &id);

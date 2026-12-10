@@ -47,7 +47,7 @@ extern "C" {
     fn vox_set_denoise(on: c_int) -> c_int;
     fn vox_xfer(call: c_int, uri: *const c_char) -> c_int;
     fn vox_xfer_replaces(call: c_int, dest_call: c_int) -> c_int;
-    fn vox_watch(acc: c_int, uri: *const c_char, out_buddy: *mut c_int) -> c_int;
+    fn vox_watch(acc: c_int, uri: *const c_char, presence: c_int, out_buddy: *mut c_int) -> c_int;
     fn vox_unwatch(buddy: c_int) -> c_int;
     #[cfg(test)]
     fn vox_snd_is_active() -> c_int;
@@ -249,11 +249,11 @@ impl Shim for PjShim {
         status(unsafe { vox_xfer_replaces(call, dest) })
     }
 
-    fn watch(&mut self, acc: AccId, uri: &str) -> Result<BuddyId, i32> {
+    fn watch(&mut self, acc: AccId, uri: &str, presence: bool) -> Result<BuddyId, i32> {
         let uri = cstr(uri)?;
         let mut buddy: c_int = -1;
         // SAFETY: uri is a live CString for the duration of the call; pjsua copies it.
-        status(unsafe { vox_watch(acc, uri.as_ptr(), &mut buddy) })?;
+        status(unsafe { vox_watch(acc, uri.as_ptr(), presence as c_int, &mut buddy) })?;
         Ok(buddy)
     }
 

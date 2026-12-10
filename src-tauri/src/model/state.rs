@@ -69,7 +69,13 @@ pub struct CallView {
 pub struct BlfView {
     pub key: String,
     pub extension: String,
+    /// What the tile shows: the dialog state, Unavailable when presence says closed and the dialog shows nothing going on.
     pub state: BlfState,
+    #[serde(skip)]
+    pub dialog: BlfState,
+    /// Presence closed: unregistered or unreachable (Asterisk 13 reports those as a terminated dialog, like idle).
+    #[serde(skip)]
+    pub offline: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -134,6 +140,15 @@ fn new_call(key: &str, call: CallId, remote: &str, incoming: bool, phase: CallPh
     }
 }
 
+/// A closed presence only overrides a quiet dialog: a ringing or busy extension shows as such even if presence lags.
+fn shown(dialog: BlfState, offline: bool) -> BlfState {
+    if offline && matches!(dialog, BlfState::Idle | BlfState::Unknown) {
+        BlfState::Unavailable
+    } else {
+        dialog
+    }
+}
+
 fn is_ringing(p: CallPhase) -> bool {
     matches!(p, CallPhase::Calling | CallPhase::Ringing | CallPhase::Early)
 }
@@ -176,8 +191,14 @@ impl AppState {
         let mut old = std::mem::take(&mut self.blf);
         let mut fresh = Vec::new();
         for ext in extensions {
-            let state = old.iter().find(|b| b.key == key && b.extension == ext).map_or(BlfState::Unknown, |b| b.state);
-            fresh.push(BlfView { key: key.into(), extension: ext, state });
+            let kept = old.iter().find(|b| b.key == key && b.extension == ext).cloned();
+            fresh.push(kept.unwrap_or(BlfView {
+                key: key.into(),
+                extension: ext,
+                state: BlfState::Unknown,
+                dialog: BlfState::Unknown,
+                offline: false,
+            }));
         }
         old.retain(|b| b.key != key);
         old.extend(fresh);
@@ -335,7 +356,15 @@ impl AppState {
             }
             SipEvent::BlfNotify { key, extension, body } => {
                 if let Some(b) = self.blf.iter_mut().find(|b| b.key == *key && b.extension == *extension) {
-                    b.state = parse_dialog_info(body);
+                    b.dialog = parse_dialog_info(body);
+                    b.state = shown(b.dialog, b.offline);
+                }
+                vec![]
+            }
+            SipEvent::Presence { key, extension, online } => {
+                if let Some(b) = self.blf.iter_mut().find(|b| b.key == *key && b.extension == *extension) {
+                    b.offline = *online == Some(false);
+                    b.state = shown(b.dialog, b.offline);
                 }
                 vec![]
             }
@@ -705,8 +734,37 @@ mod tests {
             0,
         );
         assert_eq!(s.blf[0].state, BlfState::Busy);
+        let presence = |online| SipEvent::Presence {
+            key: "a".into(),
+            extension: "101".into(),
+            online,
+        };
+        s.apply(&presence(Some(false)), 0);
+        assert_eq!(s.blf[0].state, BlfState::Busy, "a busy dialog wins over closed presence");
+        let idle = r#"<dialog-info><dialog id="1"><state>terminated</state></dialog></dialog-info>"#;
+        s.apply(
+            &SipEvent::BlfNotify {
+                key: "a".into(),
+                extension: "101".into(),
+                body: idle.into(),
+            },
+            0,
+        );
+        assert_eq!(s.blf[0].state, BlfState::Unavailable, "unregistered: idle dialog, closed presence");
+        s.apply(&presence(None), 0);
+        assert_eq!(s.blf[0].state, BlfState::Idle, "unknown presence falls back to the dialog");
+        s.apply(&presence(Some(false)), 0);
+        s.apply(
+            &SipEvent::BlfNotify {
+                key: "a".into(),
+                extension: "101".into(),
+                body: busy.into(),
+            },
+            0,
+        );
         s.set_watched("a", vec!["101".into(), "103".into()]);
         assert_eq!(s.blf[0].state, BlfState::Busy);
+        assert!(s.blf[0].offline, "kept across set_watched");
         assert_eq!(s.blf[1].state, BlfState::Unknown);
         s.set_accounts(vec![("a".into(), "A2".into(), false), ("b".into(), "B".into(), true)]);
         assert_eq!(s.accounts[0].reg, RegView::Ok);
