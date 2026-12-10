@@ -9,7 +9,9 @@ import Button from "../components/ui/Button.vue";
 import ConfirmDialog from "../components/ui/ConfirmDialog.vue";
 import ErrorMessage from "../components/ui/ErrorMessage.vue";
 import NumberInput from "../components/ui/NumberInput.vue";
+import RustLogo from "../components/logos/RustLogo.vue";
 import TailwindLogo from "../components/logos/TailwindLogo.vue";
+import TauriLogo from "../components/logos/TauriLogo.vue";
 import VueLogo from "../components/logos/VueLogo.vue";
 import NavItem from "../components/ui/NavItem.vue";
 import Select from "../components/ui/Select.vue";
@@ -267,6 +269,8 @@ function remove() {
                 <SettingsGroup :heading="t('settings.about.thirdParty')">
                     <SettingsRow :icon="PhoneCall" title="PJSIP" description="2.18 - GPL-2.0-or-later - Teluu" />
                     <SettingsRow :icon="AudioWaveform" title="RNNoise" description="v0.2 - BSD-3-Clause - Xiph.Org" />
+                    <SettingsRow :icon="TauriLogo" title="Tauri" description="2.13 - Apache-2.0 / MIT - Tauri Programme" />
+                    <SettingsRow :icon="RustLogo" title="Rust" description="1.99 - Apache-2.0 / MIT - The Rust Project" />
                     <SettingsRow :icon="VueLogo" title="Vue" description="3.5 - MIT - Evan You" />
                     <SettingsRow :icon="TailwindLogo" title="Tailwind CSS" description="4.3 - MIT - Tailwind Labs" />
                 </SettingsGroup>
