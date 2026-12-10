@@ -106,6 +106,15 @@ pub fn open_window(app: &AppHandle, section: &str) {
     if !matches!(section, "general" | "accounts") {
         return;
     }
+    // Blocked while the settings are open, incoming calls included: they are answered once the settings are closed.
+    // Not set_enabled(false): disabling the window makes WebView2 flash what is behind it. Its overlay takes the clicks and
+    // lib.rs hands its focus to the settings window instead. Sent first, so the overlay does not wait for the new webview.
+    let block = |on: bool| {
+        if let Some(main) = app.get_webview_window("main") {
+            let _ = main.emit_to("main", "blocked", on);
+        }
+    };
+    block(true);
     let window = match app.get_webview_window("settings") {
         Some(window) => {
             let _ = window.emit_to("settings", "section", section);
@@ -125,6 +134,7 @@ pub fn open_window(app: &AppHandle, section: &str) {
                     Ok(builder) => builder,
                     Err(e) => {
                         eprintln!("tray: settings window parent failed: {e}");
+                        block(false);
                         return;
                     }
                 },
@@ -155,17 +165,14 @@ pub fn open_window(app: &AppHandle, section: &str) {
                 // A concurrent call may have built it first (duplicate label): show that one.
                 Err(_) => match app.get_webview_window("settings") {
                     Some(window) => window,
-                    None => return,
+                    None => {
+                        block(false);
+                        return;
+                    }
                 },
             }
         }
     };
-    // Blocked while the settings are open, incoming calls included: they are answered once the settings are closed.
-    // Not set_enabled(false): disabling the window makes WebView2 flash what is behind it. Its overlay takes the clicks and
-    // lib.rs hands its focus to the settings window instead.
-    if let Some(main) = app.get_webview_window("main") {
-        let _ = main.emit_to("main", "blocked", true);
-    }
     let _ = window.unminimize();
     let _ = window.show();
     let _ = window.set_focus();
