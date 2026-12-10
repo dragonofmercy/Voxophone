@@ -261,6 +261,7 @@ function remove() {
                     <SettingsRow :icon="Scale" :title="t('settings.about.license')" description="GPL-3.0" />
                 </SettingsGroup>
                 <SettingsGroup :heading="t('settings.about.thirdParty')">
+                    <SettingsRow :icon="Info" title="PJSIP" description="2.18 - GPL-2.0-or-later - Teluu" />
                     <SettingsRow :icon="Info" title="RNNoise" description="v0.2 - BSD-3-Clause - Xiph.Org" />
                 </SettingsGroup>
             </template>
