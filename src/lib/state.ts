@@ -85,8 +85,9 @@ class Store {
         this.app = s;
         const at = s.ended?.atMs ?? null;
         if (this.endedAt !== undefined && at !== null && at !== this.endedAt) {
-            const ended = (this.ended = s.ended);
-            setTimeout(() => this.ended === ended && (this.ended = null), ENDED_MS);
+            this.ended = s.ended;
+            // By atMs: `this.ended` reads back as a reactive proxy, never === the raw object.
+            setTimeout(() => this.ended?.atMs === at && (this.ended = null), ENDED_MS);
         }
         this.endedAt = at;
         // The panel belongs to one call: close it when that call is no longer the current one (ended, or replaced by the waiting call).
