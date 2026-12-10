@@ -22,6 +22,8 @@ function commit(v: number) {
     emit("change", next);
 }
 
+// Digits only: typed, pasted or dropped text with anything else is refused whole (the caret stays put).
+const digitsOnly = (e: InputEvent) => /\D/.test(e.data ?? e.dataTransfer?.getData("text") ?? "") && e.preventDefault();
 const typed = () => (/^\d+$/.test(text.value.trim()) ? commit(Number(text.value.trim())) : (text.value = String(model.value)));
 </script>
 
@@ -33,6 +35,7 @@ const typed = () => (/^\d+$/.test(text.value.trim()) ? commit(Number(text.value.
             v-model="text"
             inputmode="numeric"
             class="h-full w-0 min-w-0 flex-1 border-0 bg-transparent text-center font-sans text-base font-medium text-text tabular-nums focus-visible:outline-none"
+            @beforeinput="digitsOnly"
             @change="typed"
             @keydown.up.prevent="commit(model + step)"
             @keydown.down.prevent="commit(model - step)"
