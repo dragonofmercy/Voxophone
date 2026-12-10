@@ -22,7 +22,7 @@ export const view = getCurrentWindow().label;
 
 class Store {
     app: AppState = { accounts: [], calls: [], blf: [], waiting: null, failedDials: 0, ringError: null };
-    config: Config = { accounts: [], settings: { autostart: false, keepInTray: true, showOnCall: true, capture: null, playback: null, sipPort: 0, ringtone: null, micVolume: 100, speakerVolume: 100, ringVolume: 100 } };
+    config: Config = { accounts: [], settings: { autostart: false, keepInTray: true, showOnCall: true, noiseSuppression: true, capture: null, playback: null, sipPort: 0, ringtone: null, micVolume: 100, speakerVolume: 100, ringVolume: 100 } };
     history: HistoryEntry[] = [];
     /** Last failed command, shown under the account bar until the next action. */
     error: string | null = null;

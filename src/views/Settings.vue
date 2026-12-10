@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AppWindow, AudioLines, PanelBottom, Info, Mic, Music, Network, Play, Plus, Square, Power, Scale, SlidersHorizontal, Speaker, UserRound, Volume2, Wrench, Star, Trash, UserPen } from "@lucide/vue";
+import { AppWindow, AudioLines, AudioWaveform, PanelBottom, Info, Mic, Music, Network, Play, Plus, Square, Power, Scale, SlidersHorizontal, Speaker, UserRound, Volume2, Wrench, Star, Trash, UserPen } from "@lucide/vue";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -198,6 +198,9 @@ function remove() {
                         <SettingsRow :icon="AudioLines" :title="t('settings.audio.micVolume')">
                             <Slider v-model="settings.micVolume" :max="200" :label="t('settings.audio.micVolume')" @input="preview" @change="save({})" />
                         </SettingsRow>
+                        <SettingsRow as="label" :icon="AudioWaveform" :title="t('settings.audio.noiseSuppression')" :description="t('settings.audio.noiseSuppressionHint')">
+                            <Switch :model-value="settings.noiseSuppression" :aria-label="t('settings.audio.noiseSuppression')" @update:model-value="(v: boolean) => save({ noiseSuppression: v })" />
+                        </SettingsRow>
                         <SettingsRow :icon="Speaker" :title="t('settings.audio.speaker')">
                             <Select class="w-64" :model-value="settings.playback ?? ''" :options="options(false, saved.playback)" :label="t('settings.audio.speaker')" @update:model-value="(v: string) => save({ playback: v || null })" />
                         </SettingsRow>
@@ -256,6 +259,9 @@ function remove() {
                 <SettingsGroup>
                     <SettingsRow :icon="Info" title="Voxophone" :description="version && t('settings.about.version', { version })" />
                     <SettingsRow :icon="Scale" :title="t('settings.about.license')" description="GPL-3.0" />
+                </SettingsGroup>
+                <SettingsGroup :heading="t('settings.about.thirdParty')">
+                    <SettingsRow :icon="Info" title="RNNoise" description="v0.2 - BSD-3-Clause - Xiph.Org" />
                 </SettingsGroup>
             </template>
         </SettingsPane>

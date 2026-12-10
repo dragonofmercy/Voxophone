@@ -190,6 +190,8 @@
         "audio": {
             "microphone": "Microphone",
             "micVolume": "Volume du microphone",
+            "noiseSuppression": "Réduction de bruit",
+            "noiseSuppressionHint": "Atténue les bruits autour de vous (travaux, clavier) pour votre interlocuteur",
             "speaker": "Haut-parleur",
             "speakerVolume": "Volume du haut-parleur",
             "ring": "Sonnerie",
@@ -219,7 +221,8 @@
         },
         "about": {
             "version": "Version {version}",
-            "license": "Licence"
+            "license": "Licence",
+            "thirdParty": "Composants tiers"
         }
     },
     "tray": {

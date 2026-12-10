@@ -83,6 +83,7 @@ export interface Settings {
     autostart: boolean;
     keepInTray: boolean;
     showOnCall: boolean;
+    noiseSuppression: boolean;
     capture: string | null;
     playback: string | null;
     sipPort: number;
