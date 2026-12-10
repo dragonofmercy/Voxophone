@@ -4,7 +4,10 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { markRaw, reactive } from "vue";
 import { getConfig, getHistory, getState, openWindow } from "./api";
 import { t } from "./i18n";
-import type { Account, AppState, BlfState, Config, HistoryEntry } from "./types";
+import type { Account, AppState, BlfState, Config, EndedView, HistoryEntry } from "./types";
+
+/** How long the call panel stays on a busy or declined call. */
+const ENDED_MS = 3000;
 
 /** Label of a call or history entry: name, else number, never a host. */
 export const who = (c: { name: string; remote: string }) => c.name || c.remote || t("common.unknown");
@@ -21,7 +24,7 @@ export function duration(s: number) {
 export const view = getCurrentWindow().label;
 
 class Store {
-    app: AppState = { accounts: [], calls: [], blf: [], waiting: null, failedDials: 0, ringError: null };
+    app: AppState = { accounts: [], calls: [], blf: [], waiting: null, failedDials: 0, ringError: null, ended: null };
     config: Config = { accounts: [], settings: { autostart: false, keepInTray: true, showOnCall: true, noiseSuppression: true, capture: null, playback: null, sipPort: 0, ringtone: null, micVolume: 100, speakerVolume: 100, ringVolume: 100 } };
     history: HistoryEntry[] = [];
     /** Last failed command, shown under the account bar until the next action. */
@@ -34,6 +37,10 @@ class Store {
     section = location.hash.slice(1) || "general";
     /** Keypad shown in the call strip: a UI preference kept across calls and restarts. */
     keypad = localStorage.getItem("keypad") !== "hidden";
+    /** Busy or declined call the call panel shows for a few seconds after it ended. */
+    ended: EndedView | null = null;
+    /** `atMs` of the last end seen; undefined until the first state, whose end is old news (window reopened). */
+    private endedAt: number | null | undefined = undefined;
     /** Account being edited (blank key = new account) in AccountForm. */
     form: Account | null = null;
 
@@ -76,6 +83,12 @@ class Store {
     // shortcut: history and config are re-read on every state event (both small and local); add a dedicated event if BLF traffic makes this noticeable.
     private apply(s: AppState) {
         this.app = s;
+        const at = s.ended?.atMs ?? null;
+        if (this.endedAt !== undefined && at !== null && at !== this.endedAt) {
+            const ended = (this.ended = s.ended);
+            setTimeout(() => this.ended === ended && (this.ended = null), ENDED_MS);
+        }
+        this.endedAt = at;
         // The panel belongs to one call: close it when that call is no longer the current one (ended, or replaced by the waiting call).
         if (this.transfer && this.transfer.call !== s.calls[0]?.call) this.transfer = null;
         getHistory().then((h) => (this.history = h), this.fail);

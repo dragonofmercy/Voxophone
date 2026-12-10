@@ -512,6 +512,7 @@ mod tests {
                 answered: true,
                 at_ms: i,
                 duration_s: 1,
+                busy: false,
             };
             append_history(d.path(), &e).unwrap();
         }
@@ -589,6 +590,7 @@ mod tests {
             answered: true,
             at_ms: 1,
             duration_s: 1,
+            busy: false,
         };
         assert!(append_history(d.path(), &e).is_err());
         assert!(d.path().join("history.json").is_dir());

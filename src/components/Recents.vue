@@ -117,7 +117,12 @@ function menuItems(e: HistoryEntry): MenuItem[] {
                             <td :class="[TD, 'truncate font-medium', missed(e) ? 'text-danger' : 'text-text']">{{ who(e) }}</td>
                             <td :class="[TD, 'selectable truncate text-muted tabular-nums']">{{ e.remote }}</td>
                             <td :class="[TD, 'truncate text-dim']">{{ account(e) }}</td>
-                            <td :class="[TD, 'text-right tabular-nums']">{{ e.answered ? duration(e.durationS) : "" }}</td>
+                            <td :class="[TD, 'text-right tabular-nums']">
+                                <template v-if="e.answered">{{ duration(e.durationS) }}</template>
+                                <span v-else-if="e.busy" class="inline-flex align-middle text-danger" :title="t('recents.busy')"
+                                    ><PhoneMissed :size="14" aria-hidden="true" /><span class="sr-only">{{ t("recents.busy") }}</span></span
+                                >
+                            </td>
                         </tr>
                     </tbody>
                 </table>

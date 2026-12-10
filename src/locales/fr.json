@@ -120,7 +120,9 @@
         "unmuteFailed": "Réactivation du micro impossible",
         "transferFailed": "Transfert impossible",
         "audioUnavailable": "Audio indisponible",
-        "audioError": "Erreur audio"
+        "audioError": "Erreur audio",
+        "busy": "Occupé",
+        "declined": "Appel refusé"
     },
     "dial": {
         "placeholder": "Numéro",
@@ -140,6 +142,7 @@
         "outgoing": "Appel sortant",
         "incoming": "Appel entrant",
         "missed": "Appel manqué",
+        "busy": "Occupé ou refusé",
         "item": "{kind} : {name}, {when}",
         "call": "Appeler",
         "copyNumber": "Copier le numéro",

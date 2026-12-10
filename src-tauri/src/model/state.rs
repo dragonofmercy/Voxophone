@@ -18,6 +18,9 @@ pub struct HistoryEntry {
     pub answered: bool,
     pub at_ms: u64,
     pub duration_s: u32,
+    /// Outgoing call that found the line busy or was declined.
+    #[serde(default)]
+    pub busy: bool,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -88,11 +91,22 @@ pub struct AppState {
     pub waiting: Option<CallView>,
     /// Outgoing calls that could not be placed since start: the UI leaves a supervised transfer whose consult call failed.
     pub failed_dials: u32,
+    /// The last outgoing call that found the line busy or was declined: the main window shows it for a few seconds.
+    pub ended: Option<EndedView>,
     /// Set when the custom ringtone could not be played and the default one rang instead (ring.rs).
     pub ring_error: Option<String>,
     /// Incoming calls beyond the waiting one, oldest first: no UI, promoted to `waiting` when it frees.
     #[serde(skip)]
     pub queue: Vec<CallView>,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct EndedView {
+    pub call: CallView,
+    pub reason: String,
+    /// When it ended: tells a new end from the one already shown.
+    pub at_ms: u64,
 }
 
 pub fn reg_reason(code: u16) -> String {
@@ -133,6 +147,7 @@ fn history_of(c: &CallView, now_ms: u64) -> HistoryEntry {
         answered: c.since_ms.is_some(),
         at_ms: c.started_ms,
         duration_s: c.since_ms.map_or(0, |s| (now_ms.saturating_sub(s) / 1000) as u32),
+        busy: false,
     }
 }
 
@@ -176,7 +191,7 @@ impl AppState {
         }
     }
 
-    fn find_call(&mut self, call: CallId) -> Option<&mut CallView> {
+    pub fn find_call(&mut self, call: CallId) -> Option<&mut CallView> {
         let waiting = self.waiting.as_mut().filter(|w| w.call == call);
         let active = self.calls.iter_mut().find(|c| c.call == call);
         let queued = self.queue.iter_mut().find(|c| c.call == call);
@@ -268,11 +283,15 @@ impl AppState {
                 if c.incoming && is_ringing(c.phase) {
                     fx.push(Effect::StopRing);
                 }
-                // 486 Busy Here, 600 Busy Everywhere, 603 Decline; 487 (we cancelled) stays silent.
+                // 486 Busy Here (also what Asterisk sends when the callee declines), 600 Busy Everywhere, 603 Decline; 487 (we cancelled) stays silent.
+                let mut entry = history_of(&c, now_ms);
                 if !c.incoming && c.since_ms.is_none() && matches!(code, 486 | 600 | 603) {
                     fx.push(Effect::Busy);
+                    entry.busy = true;
+                    let reason = t(if *code == 603 { "call.declined" } else { "call.busy" });
+                    self.ended = Some(EndedView { call: c, reason, at_ms: now_ms });
                 }
-                fx.push(Effect::History(history_of(&c, now_ms)));
+                fx.push(Effect::History(entry));
                 if !self.busy() {
                     if let Some(w) = self.waiting.take() {
                         self.calls.push(w);
@@ -349,6 +368,8 @@ mod tests {
             s.apply(&out(1), 0);
             let fx = s.apply(&end(1, code), 1);
             assert_eq!(fx.contains(&Effect::Busy), busy, "{code}");
+            assert!(fx.iter().any(|e| matches!(e, Effect::History(h) if h.busy == busy)), "{code}");
+            assert_eq!(s.ended.take().map(|e| e.reason), busy.then(|| t(if code == 603 { "call.declined" } else { "call.busy" })), "{code}");
         }
         // Answered then ended: no busy sound, whatever the code.
         s.apply(&out(1), 0);
@@ -464,7 +485,8 @@ mod tests {
                 incoming: true,
                 answered: true,
                 at_ms: 100,
-                duration_s: 7
+                duration_s: 7,
+                busy: false,
             })]
         );
         assert!(s.calls.is_empty());
@@ -594,7 +616,8 @@ mod tests {
                 incoming: false,
                 answered: false,
                 at_ms: 42,
-                duration_s: 0
+                duration_s: 0,
+                busy: false,
             })]
         );
         assert!(s.calls.is_empty());

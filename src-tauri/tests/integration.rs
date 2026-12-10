@@ -406,6 +406,24 @@ fn blf_sees_ringing_then_idle() {
     engine.shutdown();
 }
 
+/// B declines C's call (the Rejeter button): C must end with a code that plays the busy sound (model::state, Effect::Busy).
+#[test]
+#[ignore]
+fn declined_call_ends_with_busy_code() {
+    let _guard = PJSUA.lock().unwrap_or_else(|e| e.into_inner());
+    let (engine, rx) = registered(&["a", "b", "c"]);
+    let (c_call, b_call) = c_rings_b(&engine, &rx, &ext("VOX_TEST_EXT_B"));
+    engine.send(SipCommand::Hangup(b_call));
+    let code = wait(&rx, Duration::from_secs(10), "C's call to end", |e| match e {
+        SipEvent::CallState { call, state: CallPhase::Disconnected, code } if *call == c_call => Some(*code),
+        _ => None,
+    });
+    eprintln!("declined call ended with {code}");
+    assert!(matches!(code, 486 | 600 | 603), "got {code}");
+    engine.send(SipCommand::Watch { key: "a".into(), extensions: vec![] });
+    engine.shutdown();
+}
+
 /// Documents what Asterisk 13 sends for an unregistered extension (C is not registered here): the dialog-info carries no
 /// distinct "unavailable" state, so the lamp shows idle (see README, BLF colours).
 #[test]

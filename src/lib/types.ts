@@ -65,6 +65,16 @@ export interface AppState {
     failedDials: number;
     /** The custom ringtone could not be played (the default one rang). */
     ringError: string | null;
+    /** The last outgoing call that found the line busy or was declined. */
+    ended: EndedView | null;
+}
+
+export interface EndedView {
+    call: CallView;
+    /** "Occupé" or "Appel refusé". */
+    reason: string;
+    /** When it ended: tells a new end from the one already shown. */
+    atMs: number;
 }
 
 export interface Account {
@@ -108,6 +118,8 @@ export interface HistoryEntry {
     answered: boolean;
     atMs: number;
     durationS: number;
+    /** Outgoing call that found the line busy or was declined. */
+    busy: boolean;
 }
 
 export interface AudioDevice {

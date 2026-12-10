@@ -44,6 +44,7 @@ onUnmounted(() => {
         <ErrorMessage v-if="store.error" class="selectable">{{ store.error }}</ErrorMessage>
 
         <CallPanel v-if="store.call" :key="store.call.call" :call="store.call" />
+        <CallPanel v-else-if="store.ended" :key="`ended-${store.ended.atMs}`" :call="store.ended.call" :ended="store.ended.reason" />
         <DialPad v-else-if="store.app.accounts.length" />
         <p v-if="store.held" class="selectable m-0 text-sm text-muted">{{ t("main.held", { name: who(store.held) }) }}</p>
         <p v-if="store.app.waiting" class="m-0 text-sm text-warn">{{ t("main.waiting", { name: who(store.app.waiting) }) }}</p>

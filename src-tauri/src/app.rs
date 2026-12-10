@@ -3,7 +3,7 @@ use crate::i18n::{t, t_args};
 use crate::model::state::{AppState, Effect, HistoryEntry, RegView};
 use crate::ring::Ringer;
 use crate::sip::{AccountCfg, SipCommand, SipEngine, SipEvent};
-use crate::store::{self, Account, Config, Hotkey, KeyringSecrets, Secrets, Settings};
+use crate::store::{self, Account, Config, Hotkey, HotkeyKind, KeyringSecrets, Secrets, Settings};
 use crate::tray;
 use std::net::{IpAddr, UdpSocket};
 use std::path::PathBuf;
@@ -324,9 +324,18 @@ fn now_ms() -> u64 {
 fn run_events(handle: AppHandle, rx: Receiver<SipEvent>) {
     for ev in rx {
         let app = handle.state::<App>();
+        // Read before the state lock: the two locks are never held together.
+        let accounts = matches!(ev, SipEvent::Incoming { .. } | SipEvent::Outgoing { .. }).then(|| app.cfg.lock().unwrap().accounts.clone());
         let (effects, ringing) = {
             let mut state = app.state.lock().unwrap();
             let effects = state.apply(&ev, now_ms());
+            if let (SipEvent::Incoming { call, .. } | SipEvent::Outgoing { call, .. }, Some(accounts)) = (&ev, &accounts) {
+                if let Some(c) = state.find_call(*call) {
+                    if let Some(name) = hotkey_name(accounts, &c.key, &c.remote) {
+                        c.name = name;
+                    }
+                }
+            }
             (effects, state.calls.first().map(|c| c.name.clone()).unwrap_or_default())
         };
         for effect in effects {
@@ -377,6 +386,12 @@ pub fn hidden_from_history(accounts: &[Account], entry: &HistoryEntry) -> bool {
     accounts.iter().filter(|a| a.key == entry.key).flat_map(|a| &a.hotkeys).any(|h| !h.in_history && h.target == entry.remote)
 }
 
+/// The label of a hotkey of the account aimed at `number`, for a call with no display name (the SIP name is only the number).
+pub fn hotkey_name(accounts: &[Account], key: &str, number: &str) -> Option<String> {
+    let hotkeys = accounts.iter().filter(|a| a.key == key).flat_map(|a| &a.hotkeys);
+    hotkeys.filter(|h| h.kind != HotkeyKind::Separator && h.target.trim() == number).map(|h| h.name.trim()).find(|n| !n.is_empty()).map(String::from)
+}
+
 /// True for an outgoing call to the voicemail number of the entry's account (what the voicemail button dials).
 pub fn is_voicemail(accounts: &[Account], entry: &HistoryEntry) -> bool {
     !entry.incoming && accounts.iter().any(|a| a.key == entry.key && entry.remote == voicemail_number(a))
@@ -425,7 +440,7 @@ fn run_watchdog(handle: AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::store::{HotkeyKind, MemSecrets};
+    use crate::store::MemSecrets;
 
     fn entry(target: &str, position: u32) -> Hotkey {
         Hotkey::blf(target, "", position)
@@ -438,6 +453,18 @@ mod tests {
         b.key = "b".into();
         b.is_default = true;
         Config { accounts: vec![a, b], ..Config::default() }
+    }
+
+    #[test]
+    fn hotkey_names_a_call_to_its_target() {
+        let mut c = cfg();
+        let mut sep = Hotkey::blf("", "Équipe", 2);
+        sep.kind = HotkeyKind::Separator;
+        c.accounts[0].hotkeys = vec![Hotkey::blf("9902", "Lionel", 0), entry("20", 1), sep];
+        assert_eq!(hotkey_name(&c.accounts, "a", "9902").as_deref(), Some("Lionel"));
+        assert_eq!(hotkey_name(&c.accounts, "a", "20"), None, "no label");
+        assert_eq!(hotkey_name(&c.accounts, "b", "9902"), None, "other account");
+        assert_eq!(hotkey_name(&c.accounts, "a", ""), None, "separator");
     }
 
     #[test]
@@ -454,6 +481,7 @@ mod tests {
             answered: true,
             at_ms: 0,
             duration_s: 0,
+            busy: false,
         };
         assert!(hidden_from_history(&c.accounts, &call("a", "*76101")));
         assert!(!hidden_from_history(&c.accounts, &call("a", "20")));
@@ -473,6 +501,7 @@ mod tests {
             answered: true,
             at_ms: 0,
             duration_s: 0,
+            busy: false,
         };
         assert!(is_voicemail(&c.accounts, &entry("a", "*97", false)));
         assert!(is_voicemail(&c.accounts, &entry("b", "*97", false)), "unset number falls back to *97");

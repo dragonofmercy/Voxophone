@@ -12,7 +12,8 @@ import Card from "./ui/Card.vue";
 import ErrorMessage from "./ui/ErrorMessage.vue";
 import Vr from "./ui/Vr.vue";
 
-const { call } = defineProps<{ call: CallView }>();
+/** `ended`: the call is over (busy or declined), shown with that reason as its status and no live action. */
+const { call, ended } = defineProps<{ call: CallView; ended?: string }>();
 
 const now = ref(Date.now());
 
@@ -27,13 +28,14 @@ const account = computed(() => (store.app.accounts.length > 1 ? store.app.accoun
 const time = computed(() => (call.sinceMs === null ? "" : duration((now.value - call.sinceMs) / 1000)));
 
 const status = computed(() => {
+    if (ended) return ended;
     if (ringingIn.value) return t("call.incoming");
     if (call.phase === "calling") return t("call.calling");
     if (call.phase === "ringing" || call.phase === "early") return t("call.ringing");
     if (call.phase === "connecting") return t("call.connecting");
     return call.held ? t("call.held") : t("call.connected");
 });
-const dot = computed(() => (!up.value ? "bg-grey" : call.held ? "bg-warn" : "bg-ok"));
+const dot = computed(() => (ended ? "bg-danger" : !up.value ? "bg-grey" : call.held ? "bg-warn" : "bg-ok"));
 </script>
 
 <template>
@@ -47,7 +49,7 @@ const dot = computed(() => (!up.value ? "bg-grey" : call.held ? "bg-warn" : "bg-
                     <span v-if="call.name && call.remote && call.name !== call.remote" class="selectable text-muted">{{ call.remote }}</span>
                     <span v-if="time" class="ml-auto font-medium tabular-nums">{{ time }}</span>
                 </div>
-                <div class="flex items-center gap-1.5 text-sm text-muted">
+                <div class="flex items-center gap-1.5 text-sm" :class="ended ? 'text-danger' : 'text-muted'" :role="ended ? 'status' : undefined">
                     <span class="size-1.5 flex-none rounded-full" :class="dot" aria-hidden="true"></span>
                     <span>{{ status }}</span>
                     <span v-if="account" class="text-dim">- {{ t("call.via", { account }) }}</span>
@@ -59,7 +61,7 @@ const dot = computed(() => (!up.value ? "bg-grey" : call.held ? "bg-warn" : "bg-
                         <Button variant="danger" size="compact" @click="store.run(hangup(call.call))"><PhoneOff :size="16" aria-hidden="true" />{{ t("call.decline") }}</Button>
                     </template>
                     <template v-else>
-                        <Button variant="danger" size="compact" @click="store.run(hangup(call.call))"><PhoneOff :size="16" aria-hidden="true" />{{ t("call.hangup") }}</Button>
+                        <Button variant="danger" size="compact" :disabled="!!ended" @click="store.run(hangup(call.call))"><PhoneOff :size="16" aria-hidden="true" />{{ t("call.hangup") }}</Button>
                         <!-- Hold and mute reflect the backend state only, never toggled locally. -->
                         <Button :variant="call.held ? 'on' : 'default'" size="icon" :aria-pressed="call.held" :aria-label="t('call.hold')" :title="t('call.hold')" :disabled="!up" @click="store.run(hold(call.call, !call.held))"
                             ><Pause :size="16" aria-hidden="true"
