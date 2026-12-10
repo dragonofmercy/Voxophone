@@ -1,7 +1,7 @@
 //! Incoming-call ringtone, played with rodio on its own thread (WASAPI output devices through cpal).
-//! The waiting beep stays a PJSIP tone in the call device (vox.c).
+//! Also the busy sound of a rejected outgoing call. The waiting beep and the ringback stay PJSIP tones (vox.c).
 use crate::i18n::t;
-use crate::store::{volume_level, Settings, MAX_RING_VOLUME};
+use crate::store::{volume_level, Settings, MAX_CALL_VOLUME, MAX_RING_VOLUME};
 use rodio::buffer::SamplesBuffer;
 use rodio::cpal::traits::{DeviceTrait, HostTrait};
 use rodio::{Decoder, DeviceSinkBuilder, MixerDeviceSink, Source};
@@ -13,6 +13,8 @@ use std::time::{Duration, Instant};
 
 /// Default ringtone, used when no custom file is set or when it cannot be played.
 const DEFAULT_TONE: &[u8] = include_bytes!("../sounds/ring.mp3");
+/// Played once when an outgoing call is rejected or busy.
+const BUSY_TONE: &[u8] = include_bytes!("../sounds/busy.ogg");
 /// Ringtones are read whole into memory.
 const MAX_FILE: u64 = 20 * 1024 * 1024;
 const TEST_LENGTH: Duration = Duration::from_secs(5);
@@ -31,6 +33,8 @@ struct Ring {
 enum Cmd {
     /// Loops until `Stop`, or for the given time (test).
     Play(Ring, Option<Duration>),
+    /// Busy sound, once; never cuts a real ring.
+    Busy(Ring),
     Stop,
     /// Stops a test only, never a real ring.
     StopTest,
@@ -61,6 +65,14 @@ impl Ringer {
     /// Plays the ringtone for a few seconds; ignored while a call rings.
     pub fn test(&self, s: &Settings) {
         self.send(Cmd::Play(ring(s), Some(TEST_LENGTH)));
+    }
+
+    /// Busy sound at the speaker (call) volume, on the call playback device.
+    pub fn busy(&self, s: &Settings) {
+        self.send(Cmd::Busy(Ring {
+            volume: volume_level(s.speaker_volume, MAX_CALL_VOLUME),
+            ..ring(s)
+        }));
     }
 
     pub fn stop(&self) {
@@ -111,15 +123,23 @@ fn run(rx: Receiver<Cmd>, gain: Arc<AtomicU32>, report: impl Fn(Option<String>))
                 sink = None;
                 until = None;
             }
-            // A test never cuts a real ring.
-            Cmd::Play(_, Some(_)) if sink.is_some() && until.is_none() => {}
+            // A test or the busy sound never cuts a real ring.
+            Cmd::Play(_, Some(_)) | Cmd::Busy(_) if sink.is_some() && until.is_none() => {}
+            Cmd::Busy(ring) => {
+                drop(sink.take());
+                let samples = decode(&BUSY_TONE.into());
+                let length = samples.as_ref().and_then(|s| s.total_duration()).unwrap_or_default();
+                gain.store(ring.volume.to_bits(), Ordering::Relaxed);
+                sink = samples.and_then(|s| open_sink(&ring, s, false, gain.clone()));
+                until = Some(Instant::now() + length + Duration::from_millis(200));
+            }
             Cmd::Play(ring, limit) => {
                 // Stop the previous tone before decoding the new one.
                 drop(sink.take());
                 let (tone, error) = load_tone(ring.ringtone.as_deref());
                 report(error);
                 gain.store(ring.volume.to_bits(), Ordering::Relaxed);
-                sink = open_sink(&ring, &tone, gain.clone());
+                sink = decode(&tone).and_then(|s| open_sink(&ring, s, true, gain.clone()));
                 until = limit.map(|d| Instant::now() + d);
             }
         }
@@ -134,20 +154,24 @@ fn outputs() -> (Vec<(String, rodio::Device)>, Option<String>) {
     (devices, host.default_output_device().as_ref().and_then(name))
 }
 
-fn open_sink(ring: &Ring, tone: &Arc<[u8]>, gain: Arc<AtomicU32>) -> Option<MixerDeviceSink> {
-    let samples = decode(tone)?;
+fn open_sink(ring: &Ring, samples: SamplesBuffer, looped: bool, gain: Arc<AtomicU32>) -> Option<MixerDeviceSink> {
     let (devices, default) = outputs();
     let names: Vec<String> = devices.iter().map(|(n, _)| n.clone()).collect();
     let name = target(&names, default.as_deref(), ring.device.as_deref())?;
     let device = devices.iter().find(|(n, _)| *n == name)?.1.clone();
     let mut sink = DeviceSinkBuilder::from_device(device).and_then(|b| b.open_sink_or_fallback()).map_err(|e| eprintln!("ring: cannot open {name}: {e}")).ok()?;
     sink.log_on_drop(false);
-    let live = samples
-        .repeat_infinite()
-        .amplify(ring.volume)
-        .periodic_access(Duration::from_millis(20), move |a| a.set_factor(f32::from_bits(gain.load(Ordering::Relaxed)) as _));
-    sink.mixer().add(live);
+    if looped {
+        sink.mixer().add(live(samples.repeat_infinite(), ring.volume, gain));
+    } else {
+        sink.mixer().add(live(samples, ring.volume, gain));
+    }
     Some(sink)
+}
+
+/// The tone at the given volume, following the live gain.
+fn live<S: Source + Send + 'static>(tone: S, volume: f32, gain: Arc<AtomicU32>) -> impl Source + Send + 'static {
+    tone.amplify(volume).periodic_access(Duration::from_millis(20), move |a| a.set_factor(f32::from_bits(gain.load(Ordering::Relaxed)) as _))
 }
 
 /// The WASAPI output matching the PJSIP playback name (exact, then by prefix: WMME truncates names to 31 characters), or
@@ -238,6 +262,7 @@ mod tests {
     #[test]
     fn tones_play_through_a_48k_mixer() {
         assert!(audible_through_mixer(&DEFAULT_TONE.into()) > 0);
+        assert!(audible_through_mixer(&BUSY_TONE.into()) > 0);
         let ogg = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/tone-44100.ogg");
         assert!(audible_through_mixer(&std::fs::read(ogg).unwrap().into()) > 0);
     }

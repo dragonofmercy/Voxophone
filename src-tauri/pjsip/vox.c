@@ -102,46 +102,6 @@ static void ringback_stop(pjsua_call_id call_id)
     pjmedia_tonegen_stop(g_ringback_port);
 }
 
-#define VOX_BUSY_BEEPS 3
-#define VOX_BUSY_MSEC 250 /* on, then as long off */
-
-/* Disconnects the busy tone once over. Still busy: a ringback took the generator over, ringback_stop disconnects it. */
-static void busy_tone_done(void *data)
-{
-    int i;
-    PJ_UNUSED_ARG(data);
-    if (g_ringback_slot == PJSUA_INVALID_ID)
-        return;
-    for (i = 0; i < PJSUA_MAX_CALLS; i++)
-        if (g_ringback[i])
-            return;
-    if (pjmedia_tonegen_is_busy(g_ringback_port))
-        pjsua_schedule_timer2(&busy_tone_done, NULL, VOX_BUSY_MSEC);
-    else
-        pjsua_conf_disconnect(g_ringback_slot, 0); /* lets the idle sound device close */
-}
-
-/* Rejected or busy outgoing call: French busy tone (440 Hz, 0.25 s on, 0.25 s off), 3 beeps, on the ringback generator. */
-static void busy_tone_play(void)
-{
-    pjmedia_tone_desc tones[VOX_BUSY_BEEPS];
-    int i;
-    if (g_ringback_slot == PJSUA_INVALID_ID)
-        return;
-    for (i = 0; i < PJSUA_MAX_CALLS; i++)
-        if (g_ringback[i])
-            return; /* another call is ringing back */
-    pj_bzero(tones, sizeof(tones));
-    for (i = 0; i < VOX_BUSY_BEEPS; i++) {
-        tones[i].freq1 = 440;
-        tones[i].on_msec = VOX_BUSY_MSEC;
-        tones[i].off_msec = VOX_BUSY_MSEC;
-    }
-    pjmedia_tonegen_stop(g_ringback_port);
-    if (pjmedia_tonegen_play(g_ringback_port, VOX_BUSY_BEEPS, tones, 0) == PJ_SUCCESS && pjsua_conf_connect(g_ringback_slot, 0) == PJ_SUCCESS)
-        pjsua_schedule_timer2(&busy_tone_done, NULL, VOX_BUSY_BEEPS * VOX_BUSY_MSEC * 2 + 200);
-}
-
 /* The disconnecting call is still counted as active during its DISCONNECTED callback. */
 static int other_call_active(pjsua_call_id call_id)
 {
@@ -166,9 +126,6 @@ static void on_call_state(pjsua_call_id call_id, pjsip_event *e)
         ringback_start(call_id);
     else if (ci.state >= PJSIP_INV_STATE_CONNECTING)
         ringback_stop(call_id);
-    /* 486 Busy Here, 600 Busy Everywhere, 603 Decline; 487 (we cancelled) stays silent. */
-    if (ci.state == PJSIP_INV_STATE_DISCONNECTED && ci.role == PJSIP_ROLE_UAC && (ci.last_status == 486 || ci.last_status == 600 || ci.last_status == 603))
-        busy_tone_play();
     if (ci.state == PJSIP_INV_STATE_DISCONNECTED && g_beep_slot != PJSUA_INVALID_ID)
         pjsua_conf_disconnect(g_beep_slot, 0); /* lets the sound device close once no call is left */
     if (ci.state == PJSIP_INV_STATE_DISCONNECTED && g_dn_slot != PJSUA_INVALID_ID && !other_call_active(call_id))

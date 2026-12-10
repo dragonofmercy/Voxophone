@@ -74,6 +74,8 @@ pub enum Effect {
     Ring,
     WaitingBeep,
     StopRing,
+    /// An outgoing call was rejected or found the line busy: the busy sound plays once (ring.rs).
+    Busy,
     History(HistoryEntry),
 }
 
@@ -235,7 +237,7 @@ impl AppState {
                 self.calls.push(new_call(key, *call, remote, false, CallPhase::Calling, now_ms));
                 vec![]
             }
-            SipEvent::CallState { call, state, .. } => {
+            SipEvent::CallState { call, state, code } => {
                 if *state != CallPhase::Disconnected {
                     let mut fx = Vec::new();
                     let in_calls = self.calls.iter().any(|c| c.call == *call);
@@ -265,6 +267,10 @@ impl AppState {
                 let mut fx = Vec::new();
                 if c.incoming && is_ringing(c.phase) {
                     fx.push(Effect::StopRing);
+                }
+                // 486 Busy Here, 600 Busy Everywhere, 603 Decline; 487 (we cancelled) stays silent.
+                if !c.incoming && c.since_ms.is_none() && matches!(code, 486 | 600 | 603) {
+                    fx.push(Effect::Busy);
                 }
                 fx.push(Effect::History(history_of(&c, now_ms)));
                 if !self.busy() {
@@ -332,6 +338,25 @@ mod tests {
         let mut s = AppState::default();
         s.set_accounts(vec![("a".into(), "A".into(), true)]);
         s
+    }
+
+    #[test]
+    fn rejected_outgoing_call_plays_busy() {
+        let out = |call| SipEvent::Outgoing { key: "a".into(), call, remote: "202".into() };
+        let end = |call, code| SipEvent::CallState { call, state: CallPhase::Disconnected, code };
+        let mut s = st();
+        for (code, busy) in [(486, true), (603, true), (600, true), (487, false), (404, false)] {
+            s.apply(&out(1), 0);
+            let fx = s.apply(&end(1, code), 1);
+            assert_eq!(fx.contains(&Effect::Busy), busy, "{code}");
+        }
+        // Answered then ended: no busy sound, whatever the code.
+        s.apply(&out(1), 0);
+        s.apply(&phase(1, CallPhase::Confirmed), 1);
+        assert!(!s.apply(&end(1, 486), 2).contains(&Effect::Busy));
+        // Incoming call rejected: not ours to signal.
+        s.apply(&incoming(2), 0);
+        assert!(!s.apply(&end(2, 486), 1).contains(&Effect::Busy));
     }
 
     #[test]

@@ -351,6 +351,7 @@ fn run_events(handle: AppHandle, rx: Receiver<SipEvent>) {
                     }
                 }
                 Effect::StopRing => app.ringer.stop(),
+                Effect::Busy => app.ringer.busy(&app.cfg.lock().unwrap().settings),
                 // The engine already plays the beep.
                 Effect::WaitingBeep => {}
                 Effect::History(mut entry) => {
