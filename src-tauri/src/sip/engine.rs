@@ -30,6 +30,8 @@ pub trait Shim: Send {
     fn set_audio_devs(&mut self, capture: i32, playback: i32) -> Result<(), i32>;
     /// Call capture and playback levels, 1.0 = unchanged.
     fn set_levels(&mut self, capture: f32, playback: f32) -> Result<(), i32>;
+    /// Noise suppression of the call microphone.
+    fn set_denoise(&mut self, on: bool) -> Result<(), i32>;
     fn make_call(&mut self, acc: AccId, uri: &str) -> Result<CallId, i32>;
     fn answer(&mut self, call: CallId, code: u16) -> Result<(), i32>;
     fn hangup(&mut self, call: CallId) -> Result<(), i32>;
@@ -205,6 +207,7 @@ impl Engine {
                     eprintln!("sip: set volumes failed (status {st})");
                 }
             }
+            SipCommand::SetNoiseSuppression(on) => log_err("set denoise", self.shim.set_denoise(on)),
             SipCommand::NetworkChanged => {
                 if let Err(st) = self.shim.reregister_all() {
                     eprintln!("sip: re-register failed (status {st})");
@@ -661,6 +664,12 @@ mod tests {
             e.send(SipCommand::Dtmf(2, "12#".into()));
         });
         assert_eq!(log, ["init", "hold 2 true", "mute 2 true", "dtmf 2 12#", "hangup_all", "destroy"]);
+    }
+
+    #[test]
+    fn noise_suppression_reaches_the_shim() {
+        let log = with_fake(FakeShim::default(), |e, _| e.send(SipCommand::SetNoiseSuppression(false)));
+        assert_eq!(log, ["init", "denoise false", "hangup_all", "destroy"]);
     }
 
     #[test]

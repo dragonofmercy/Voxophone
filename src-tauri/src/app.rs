@@ -90,9 +90,15 @@ impl App {
         let cfg = self.cfg.lock().unwrap().clone();
         self.sync_accounts(&cfg);
         let Settings {
-            capture, playback, mic_volume, speaker_volume, ..
+            capture,
+            playback,
+            mic_volume,
+            speaker_volume,
+            noise_suppression,
+            ..
         } = cfg.settings;
         self.send(SipCommand::SetVolumes { mic: mic_volume, speaker: speaker_volume });
+        self.send(SipCommand::SetNoiseSuppression(noise_suppression));
         // Selecting a device opens it: only when the user picked one, the Windows default needs nothing.
         if capture.is_some() || playback.is_some() {
             self.send(SipCommand::SetAudioDevices { capture, playback });
@@ -237,6 +243,9 @@ impl App {
                 mic: settings.mic_volume,
                 speaker: settings.speaker_volume,
             });
+        }
+        if settings.noise_suppression != old.noise_suppression {
+            self.send(SipCommand::SetNoiseSuppression(settings.noise_suppression));
         }
         if (&settings.capture, &settings.playback) != (&old.capture, &old.playback) {
             self.send(SipCommand::SetAudioDevices {
@@ -511,6 +520,24 @@ mod tests {
         app.engine.lock().unwrap().take().unwrap().shutdown();
         let levels: Vec<String> = log.lock().unwrap().iter().filter(|c| c.starts_with("levels")).cloned().collect();
         assert_eq!(levels, ["levels 1 1", "levels 1.5 2"]);
+    }
+
+    #[test]
+    fn noise_suppression_sent_at_start_and_on_change() {
+        let fake = crate::sip::fake::FakeShim::default();
+        let log = fake.calls.clone();
+        let (tx, _rx) = channel();
+        let (app, _dir) = app(Config { accounts: vec![], ..cfg() });
+        *app.engine.lock().unwrap() = Some(SipEngine::start_with(Box::new(fake), 0, tx).unwrap());
+        app.start_accounts();
+        let mut s = app.cfg.lock().unwrap().settings.clone();
+        s.ring_volume = 50;
+        app.save_settings(s.clone()).unwrap(); // unchanged: nothing for the shim
+        s.noise_suppression = false;
+        app.save_settings(s).unwrap();
+        app.engine.lock().unwrap().take().unwrap().shutdown();
+        let denoise: Vec<String> = log.lock().unwrap().iter().filter(|c| c.starts_with("denoise")).cloned().collect();
+        assert_eq!(denoise, ["denoise true", "denoise false"]);
     }
 
     #[test]

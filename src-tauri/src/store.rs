@@ -164,6 +164,8 @@ pub struct Settings {
     pub mic_volume: u16,
     pub speaker_volume: u16,
     pub ring_volume: u16,
+    /// RNNoise on the microphone of calls.
+    pub noise_suppression: bool,
 }
 
 pub const MAX_CALL_VOLUME: u16 = 200;
@@ -175,6 +177,7 @@ impl Default for Settings {
             autostart: false,
             keep_in_tray: true,
             show_on_call: true,
+            noise_suppression: true,
             capture: None,
             playback: None,
             sip_port: 0,
@@ -382,6 +385,7 @@ mod tests {
                 mic_volume: 150,
                 speaker_volume: 80,
                 ring_volume: 60,
+                noise_suppression: false,
             },
             ..Config::default()
         };
@@ -427,6 +431,7 @@ mod tests {
         assert_eq!(s.ringtone, None);
         assert!(s.keep_in_tray);
         assert!(s.show_on_call);
+        assert!(s.noise_suppression);
         assert_eq!((s.mic_volume, s.speaker_volume, s.ring_volume), (100, 100, 100));
         assert!(d.path().join("accounts.json").exists(), "not moved to .bak");
     }

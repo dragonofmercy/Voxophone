@@ -44,7 +44,6 @@ extern "C" {
     fn vox_play_waiting_beep() -> c_int;
     fn vox_play_key_tone(digit: c_char) -> c_int;
     fn vox_set_levels(capture: f32, playback: f32) -> c_int;
-    #[allow(dead_code)] // shortcut: unused until the noise suppression setting reaches the engine (Shim::set_denoise)
     fn vox_set_denoise(on: c_int) -> c_int;
     fn vox_xfer(call: c_int, uri: *const c_char) -> c_int;
     fn vox_xfer_replaces(call: c_int, dest_call: c_int) -> c_int;
@@ -186,6 +185,11 @@ impl Shim for PjShim {
     fn set_levels(&mut self, capture: f32, playback: f32) -> Result<(), i32> {
         // SAFETY: plain float arguments.
         status(unsafe { vox_set_levels(capture, playback) })
+    }
+
+    fn set_denoise(&mut self, on: bool) -> Result<(), i32> {
+        // SAFETY: plain int argument.
+        status(unsafe { vox_set_denoise(c_int::from(on)) })
     }
 
     fn make_call(&mut self, acc: AccId, uri: &str) -> Result<CallId, i32> {

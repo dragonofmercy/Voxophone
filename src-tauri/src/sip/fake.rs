@@ -110,6 +110,10 @@ impl Shim for FakeShim {
         self.log(format!("levels {capture} {playback}"));
         Ok(())
     }
+    fn set_denoise(&mut self, on: bool) -> Result<(), i32> {
+        self.log(format!("denoise {on}"));
+        Ok(())
+    }
     fn make_call(&mut self, acc: AccId, uri: &str) -> Result<CallId, i32> {
         self.log(format!("make_call {acc} {uri}"));
         self.next_call += 1;

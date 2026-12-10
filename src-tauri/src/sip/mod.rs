@@ -49,6 +49,8 @@ pub enum SipCommand {
         mic: u16,
         speaker: u16,
     },
+    /// RNNoise on the call microphone.
+    SetNoiseSuppression(bool),
     NetworkChanged,
     Shutdown,
 }
