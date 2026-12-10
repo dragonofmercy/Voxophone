@@ -13,6 +13,7 @@ All notable changes to Voxophone are listed here. The format follows [Keep a Cha
 - Windows notification and window brought to the front on incoming calls
 - Recent calls, click to call back
 - Microphone and speaker choice, optional local SIP port
+- Microphone noise suppression (RNNoise), on by default, switchable in Settings > Audio
 - Stays in the tray when the window is closed; optional start with Windows
 - Passwords stored in Windows Credential Manager
 - Registrations recover by themselves after a network change or sleep
