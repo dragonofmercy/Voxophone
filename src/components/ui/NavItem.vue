@@ -9,8 +9,8 @@ const props = defineProps<{ icon: Component; label: string; active: boolean; cla
 <script lang="ts">
 import { cva } from "class-variance-authority";
 
-export const navItemVariants = cva("flex h-8.5 w-full cursor-pointer items-center gap-2.5 rounded-md border-0 px-2.5 text-left font-sans text-base text-text focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-cyan/25", {
-    variants: { active: { true: "bg-white/8 font-semibold", false: "bg-transparent font-medium hover:bg-white/4" } },
+export const navItemVariants = cva("flex h-8.5 w-full font-medium cursor-pointer items-center gap-2.5 rounded-md border-0 px-2.5 text-left font-sans text-base text-text focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-cyan/25", {
+    variants: { active: { true: "bg-white/8", false: "bg-transparent hover:bg-white/4" } },
 });
 </script>
 
