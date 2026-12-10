@@ -1,4 +1,5 @@
 # Clones pjproject at a pinned tag into third_party/pjproject and builds its static libs (Release-Dynamic = /MD, x64).
+# Also fetches RNNoise (pinned tag + trained model) into third_party/rnnoise; src-tauri/build.rs compiles it.
 # Idempotent: does nothing when the libs exist and the stamp file matches $PjTag and config_site.h; a changed tag re-checks out the clone.
 # -Toolset forces an MSVC platform toolset (e.g. v143); by default the newest one installed with MSBuild is used (v143 = VS 2022, v145 = VS 18).
 param([string]$Toolset)
@@ -9,6 +10,33 @@ $pj = Join-Path $root "third_party\pjproject"
 $configSrc = Join-Path $root "src-tauri\pjsip\config_site.h"
 $stamp = Join-Path $pj "voxophone.stamp"
 $stampValue = "$PjTag $((Get-FileHash $configSrc).Hash)"
+
+$RnTag = "v0.2"
+$RnModel = "0b50c45"
+$RnModelSha256 = "4AC81C5C0884EC4BD5907026AAAE16209B7B76CD9D7F71AF582094A2F98F4B43"
+$rn = Join-Path $root "third_party\rnnoise"
+
+# RNNoise runs on every call, before the PJSIP early exit below.
+if (-not (Test-Path $rn)) {
+    git clone --depth 1 --branch $RnTag https://github.com/xiph/rnnoise.git $rn
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+} elseif (@(git -C $rn tag --points-at HEAD) -notcontains $RnTag) {
+    git -C $rn fetch --depth 1 origin tag $RnTag
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    git -C $rn checkout -q $RnTag
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+}
+if (-not (Test-Path (Join-Path $rn "src\rnnoise_data.c"))) {
+    $tgz = Join-Path $rn "rnnoise_data-$RnModel.tar.gz"
+    Invoke-WebRequest "https://media.xiph.org/rnnoise/models/rnnoise_data-$RnModel.tar.gz" -OutFile $tgz
+    if ((Get-FileHash $tgz -Algorithm SHA256).Hash -ne $RnModelSha256) {
+        Remove-Item $tgz
+        throw "RNNoise model checksum mismatch"
+    }
+    tar -xf $tgz -C $rn
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    Remove-Item $tgz
+}
 
 $libs = @(Get-ChildItem (Join-Path $pj "*\lib\*-Release-Dynamic.lib") -ErrorAction SilentlyContinue)
 if ($libs.Count -gt 0 -and (Test-Path $stamp) -and (Get-Content $stamp -Raw).Trim() -eq $stampValue) {

@@ -2,9 +2,27 @@ use std::path::{Path, PathBuf};
 
 fn main() {
     tauri_build::build();
+    build_rnnoise();
     build_shim();
 }
 
+/// Compiles RNNoise (fetched by scripts/build-pjsip.ps1) into a static lib the shim links.
+fn build_rnnoise() {
+    let rn = Path::new(env!("CARGO_MANIFEST_DIR")).join("../third_party/rnnoise");
+    if !rn.join("src/rnnoise_data.c").exists() {
+        panic!("RNNoise sources not found under {}: run scripts/build-pjsip.ps1 from build/ first", rn.display());
+    }
+    println!("cargo:rerun-if-changed=../third_party/rnnoise/src");
+
+    let mut build = cc::Build::new();
+    // shortcut: no runtime CPU dispatch (no src/x86 RTCD files, SSE2 only), add them if CPU use shows up
+    for f in ["denoise", "rnn", "pitch", "kiss_fft", "celt_lpc", "nnet", "nnet_default", "parse_lpcnet_weights", "rnnoise_data", "rnnoise_tables"] {
+        build.file(rn.join("src").join(format!("{f}.c")));
+    }
+    // MSVC defines no __SSE2__ and the generic vec.h path needs missing Opus headers: take the SSE2 path (always there on x64).
+    build.include(rn.join("include")).include(rn.join("src")).static_crt(false).define("_USE_MATH_DEFINES", None).define("__SSE2__", None).warnings(false);
+    build.compile("rnnoise");
+}
 /// Compiles the pjsua shim and links the PJSIP static libs built by scripts/build-pjsip.ps1.
 fn build_shim() {
     let pj = Path::new(env!("CARGO_MANIFEST_DIR")).join("../third_party/pjproject");
@@ -34,6 +52,7 @@ fn build_shim() {
         .define("PJ_WIN64", "1")
         .define("PJ_M_X86_64", "1")
         .define("VOX_VERSION", format!("\"{}\"", env!("CARGO_PKG_VERSION")).as_str());
+    build.include(Path::new(env!("CARGO_MANIFEST_DIR")).join("../third_party/rnnoise/include"));
     for inc in ["pjlib", "pjlib-util", "pjnath", "pjmedia", "pjsip"] {
         build.include(pj.join(inc).join("include"));
     }

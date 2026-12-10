@@ -256,3 +256,16 @@ impl Shim for PjShim {
         status(unsafe { vox_unwatch(buddy) })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    extern "C" {
+        fn rnnoise_get_frame_size() -> std::os::raw::c_int;
+    }
+
+    #[test]
+    fn rnnoise_is_linked() {
+        // SAFETY: no arguments, returns a constant.
+        assert_eq!(unsafe { rnnoise_get_frame_size() }, 480);
+    }
+}
