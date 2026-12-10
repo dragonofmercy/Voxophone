@@ -323,7 +323,11 @@ fn run_events(handle: AppHandle, rx: Receiver<SipEvent>) {
         for effect in effects {
             match effect {
                 Effect::Ring => {
-                    app.ringer.ring(&app.cfg.lock().unwrap().settings);
+                    let show = {
+                        let cfg = app.cfg.lock().unwrap();
+                        app.ringer.ring(&cfg.settings);
+                        cfg.settings.show_on_call
+                    };
                     if let Err(e) = handle
                         .notification()
                         .builder()
@@ -333,7 +337,9 @@ fn run_events(handle: AppHandle, rx: Receiver<SipEvent>) {
                     {
                         eprintln!("app: notification failed: {e}");
                     }
-                    tray::show_window(&handle);
+                    if show {
+                        tray::show_window(&handle);
+                    }
                 }
                 Effect::StopRing => app.ringer.stop(),
                 // The engine already plays the beep.

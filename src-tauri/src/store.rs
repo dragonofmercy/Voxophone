@@ -152,6 +152,8 @@ pub struct Settings {
     pub autostart: bool,
     /// Closing the main window leaves Voxophone in the tray (calls still ring); false quits.
     pub keep_in_tray: bool,
+    /// An incoming call brings the main window to front (opened if closed).
+    pub show_on_call: bool,
     pub capture: Option<String>,
     pub playback: Option<String>,
     pub sip_port: u16,
@@ -172,6 +174,7 @@ impl Default for Settings {
         Settings {
             autostart: false,
             keep_in_tray: true,
+            show_on_call: true,
             capture: None,
             playback: None,
             sip_port: 0,
@@ -363,6 +366,7 @@ mod tests {
             settings: Settings {
                 autostart: true,
                 keep_in_tray: false,
+                show_on_call: false,
                 capture: Some("mic".into()),
                 playback: None,
                 sip_port: 5070,
@@ -414,6 +418,7 @@ mod tests {
         assert_eq!((s.playback.as_deref(), s.sip_port), (Some("Casque"), 5070));
         assert_eq!(s.ringtone, None);
         assert!(s.keep_in_tray);
+        assert!(s.show_on_call);
         assert_eq!((s.mic_volume, s.speaker_volume, s.ring_volume), (100, 100, 100));
         assert!(d.path().join("accounts.json").exists(), "not moved to .bak");
     }
