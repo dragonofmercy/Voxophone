@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AppWindow, AudioLines, AudioWaveform, PanelBottom, Info, Mic, Music, Network, Play, Plus, Square, Power, Scale, SlidersHorizontal, Speaker, UserRound, Volume2, Wrench, Star, Trash, UserPen } from "@lucide/vue";
+import { AppWindow, AudioLines, AudioWaveform, PanelBottom, Info, Mic, Music, Network, Play, Plus, Square, Power, Scale, SlidersHorizontal, Speaker, UserRound, Volume2, Wrench, Star, Trash, UserPen, PhoneCall } from "@lucide/vue";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -265,8 +265,8 @@ function remove() {
                     <SettingsRow :icon="Scale" :title="t('settings.about.license')" description="GPL-3.0" />
                 </SettingsGroup>
                 <SettingsGroup :heading="t('settings.about.thirdParty')">
-                    <SettingsRow :icon="Info" title="PJSIP" description="2.18 - GPL-2.0-or-later - Teluu" />
-                    <SettingsRow :icon="Info" title="RNNoise" description="v0.2 - BSD-3-Clause - Xiph.Org" />
+                    <SettingsRow :icon="PhoneCall" title="PJSIP" description="2.18 - GPL-2.0-or-later - Teluu" />
+                    <SettingsRow :icon="AudioWaveform" title="RNNoise" description="v0.2 - BSD-3-Clause - Xiph.Org" />
                     <SettingsRow :icon="VueLogo" title="Vue" description="3.5 - MIT - Evan You" />
                     <SettingsRow :icon="TailwindLogo" title="Tailwind CSS" description="4.3 - MIT - Tailwind Labs" />
                 </SettingsGroup>
