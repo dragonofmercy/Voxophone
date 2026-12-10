@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Lightbulb, LightbulbOff } from "@lucide/vue";
+import { CircleX, CircleCheck } from "@lucide/vue";
 import { computed } from "vue";
 import { dial } from "../../lib/api";
 import { t } from "../../lib/i18n";
@@ -18,8 +18,8 @@ const label = computed(() => t("hotkeys.item", { target: props.hotkey.target, na
 
 <template>
     <!-- Background and border follow the state (merged over the Button variant by cn). -->
-    <Button size="tile" :class="{ 'border-warn/50 bg-warn/15': on }" :disabled="!!store.call" :aria-label="label" :title="label" @click="store.run(dial(accountKey, hotkey.target))">
-        <component :is="on ? Lightbulb : LightbulbOff" :size="14" class="flex-none" :class="on ? 'text-warn' : 'text-muted'" aria-hidden="true" />
+    <Button size="tile" :class="{ 'border-red-900 bg-red-950': on, 'border-green-900 bg-green-950': !on }" :disabled="!!store.call" :aria-label="label" :title="label" @click="store.run(dial(accountKey, hotkey.target))">
+        <component :is="on ? CircleX : CircleCheck" :size="14" class="flex-none" :class="on ? 'text-red-500' : 'text-green-500'" aria-hidden="true" />
         <HotkeyText :hotkey="hotkey" />
     </Button>
 </template>

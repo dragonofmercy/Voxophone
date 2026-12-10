@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Lightbulb, Phone, X, Zap } from "@lucide/vue";
+import { ToggleLeft, Phone, X, Zap } from "@lucide/vue";
 import { computed, nextTick, ref } from "vue";
 import { t } from "../../lib/i18n";
 import type { Hotkey, HotkeyKind } from "../../lib/types";
@@ -21,7 +21,8 @@ import HotkeyText from "./HotkeyText.vue";
 const hotkeys = defineModel<Hotkey[]>("hotkeys", { required: true });
 
 const extra = ref(0);
-const cells = computed(() => gridCells(hotkeys.value, extra.value));
+// An empty grid still shows one empty row.
+const cells = computed(() => gridCells(hotkeys.value, Math.max(extra.value, hotkeys.value.length ? 0 : 1)));
 const rows = computed(() => cells.value.length / COLS);
 
 // Onto an empty cell: moves there; onto another entry: swaps the two.
@@ -71,7 +72,7 @@ function key(ev: KeyboardEvent, e: Hotkey) {
     nextTick(() => root.value?.querySelector<HTMLElement>(`[data-position="${to}"] [tabindex]`)?.focus());
 }
 
-const KIND_ICON = { blf: Phone, speedDial: Zap, code: Lightbulb, separator: null };
+const KIND_ICON = { blf: Phone, speedDial: Zap, code: ToggleLeft, separator: null };
 const KINDS: HotkeyKind[] = ["blf", "speedDial", "code", "separator"];
 const kindOptions = KINDS.map((k) => ({ value: k, label: t(`hotkeys.kinds.${k}`) }));
 const inCallOptions = [
@@ -170,7 +171,7 @@ function remove() {
                     <Button
                         variant="ghost"
                         size="key"
-                        class="absolute top-1.25 right-1 justify-center hover:enabled:bg-danger/10 hover:enabled:text-danger"
+                        class="absolute top-3.25 right-1 justify-center hover:enabled:bg-danger/10 hover:enabled:text-danger"
                         :aria-label="t('hotkeys.editor.removeItem', { target: e.target || e.name })"
                         :title="t('hotkeys.editor.remove')"
                         @click="removing = e"
