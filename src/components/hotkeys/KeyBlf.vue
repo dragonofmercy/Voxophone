@@ -16,6 +16,7 @@ const ICON = { idle: Phone, ringing: PhoneCall, busy: PhoneOutgoing, unavailable
 const ICON_COLOR: Record<BlfState, string> = { idle: "text-text", ringing: "text-warn", busy: "text-danger", unavailable: "text-muted", unknown: "text-muted" };
 
 const state = computed(() => store.blfState(props.accountKey, props.hotkey.target));
+const enabled = computed(() => (store.call ? store.call.phase === "confirmed" : state.value === "ringing" || state.value === "idle"));
 const label = computed(() => t("hotkeys.item", { target: props.hotkey.target, name: props.hotkey.name, state: t(`hotkeys.state.${state.value}`) }));
 
 function act() {
@@ -27,7 +28,7 @@ function act() {
 </script>
 
 <template>
-    <Button size="tile" :class="{ 'animate-blink motion-reduce:animate-none motion-reduce:border-warn': state === 'ringing' }" :disabled="!!store.call && store.call.phase !== 'confirmed'" :aria-label="label" :title="label" @click="act">
+    <Button size="tile" :class="{ 'animate-blink motion-reduce:animate-none motion-reduce:border-warn': state === 'ringing' }" :disabled="!enabled" :aria-label="label" :title="label" @click="act">
         <component :is="ICON[state]" :size="14" class="flex-none" :class="ICON_COLOR[state]" aria-hidden="true" />
         <HotkeyText :hotkey="hotkey" />
     </Button>
