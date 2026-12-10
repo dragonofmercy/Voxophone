@@ -353,9 +353,13 @@ fn run_events(handle: AppHandle, rx: Receiver<SipEvent>) {
                 Effect::StopRing => app.ringer.stop(),
                 // The engine already plays the beep.
                 Effect::WaitingBeep => {}
-                Effect::History(entry) => {
-                    if hidden_from_history(&app.cfg.lock().unwrap().accounts, &entry) {
+                Effect::History(mut entry) => {
+                    let accounts = app.cfg.lock().unwrap().accounts.clone();
+                    if hidden_from_history(&accounts, &entry) {
                         continue;
+                    }
+                    if is_voicemail(&accounts, &entry) {
+                        entry.name = t("recents.voicemail");
                     }
                     if let Err(e) = store::append_history(&app.dir, &entry) {
                         eprintln!("store: history append failed: {e}");
@@ -370,6 +374,21 @@ fn run_events(handle: AppHandle, rx: Receiver<SipEvent>) {
 /// True when a hotkey of the entry's account keeps calls with its target out of the history.
 pub fn hidden_from_history(accounts: &[Account], entry: &HistoryEntry) -> bool {
     accounts.iter().filter(|a| a.key == entry.key).flat_map(|a| &a.hotkeys).any(|h| !h.in_history && h.target == entry.remote)
+}
+
+/// True for an outgoing call to the voicemail number of the entry's account (what the voicemail button dials).
+pub fn is_voicemail(accounts: &[Account], entry: &HistoryEntry) -> bool {
+    !entry.incoming && accounts.iter().any(|a| a.key == entry.key && entry.remote == voicemail_number(a))
+}
+
+/// The account's voicemail number, `*97` when unset.
+pub fn voicemail_number(a: &Account) -> &str {
+    let n = a.voicemail_number.trim();
+    if n.is_empty() {
+        "*97"
+    } else {
+        n
+    }
 }
 
 /// Local address used to reach each account server; no packet is sent (UDP connect only picks a route).
@@ -439,6 +458,25 @@ mod tests {
         assert!(!hidden_from_history(&c.accounts, &call("a", "20")));
         // Only the account that owns the hotkey.
         assert!(!hidden_from_history(&c.accounts, &call("b", "*76101")));
+    }
+
+    #[test]
+    fn voicemail_calls_are_recognised() {
+        let mut c = cfg();
+        c.accounts[1].voicemail_number = " ".into();
+        let entry = |key: &str, remote: &str, incoming: bool| HistoryEntry {
+            key: key.into(),
+            remote: remote.into(),
+            name: String::new(),
+            incoming,
+            answered: true,
+            at_ms: 0,
+            duration_s: 0,
+        };
+        assert!(is_voicemail(&c.accounts, &entry("a", "*97", false)));
+        assert!(is_voicemail(&c.accounts, &entry("b", "*97", false)), "unset number falls back to *97");
+        assert!(!is_voicemail(&c.accounts, &entry("a", "*97", true)));
+        assert!(!is_voicemail(&c.accounts, &entry("a", "20", false)));
     }
 
     #[test]

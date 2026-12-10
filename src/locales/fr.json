@@ -130,6 +130,7 @@
     },
     "recents": {
         "title": "Journal",
+        "voicemail": "Messagerie vocale",
         "direction": "Sens",
         "date": "Date",
         "name": "Nom",

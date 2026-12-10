@@ -144,8 +144,7 @@ pub fn voicemail(app: State<'_, App>) -> Res {
     let (key, number) = {
         let cfg = app.cfg.lock().unwrap();
         let a = cfg.accounts.iter().find(|a| a.is_default).ok_or_else(|| t("common.noAccount"))?;
-        let number = if a.voicemail_number.trim().is_empty() { "*97" } else { a.voicemail_number.trim() };
-        (a.key.clone(), number.to_string())
+        (a.key.clone(), crate::app::voicemail_number(a).to_string())
     };
     app.send(SipCommand::MakeCall { key, uri: number });
     Ok(())
@@ -154,7 +153,13 @@ pub fn voicemail(app: State<'_, App>) -> Res {
 /// Oldest first.
 #[tauri::command]
 pub fn get_history(app: State<'_, App>) -> Vec<HistoryEntry> {
-    store::load_history(&app.dir)
+    let accounts = app.cfg.lock().unwrap().accounts.clone();
+    let mut history = store::load_history(&app.dir);
+    // Entries saved before voicemail calls were named.
+    for e in history.iter_mut().filter(|e| crate::app::is_voicemail(&accounts, e)) {
+        e.name = t("recents.voicemail");
+    }
+    history
 }
 
 #[tauri::command]
