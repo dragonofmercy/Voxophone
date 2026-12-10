@@ -71,33 +71,18 @@ fn main_height(app: &AppHandle) -> Option<f64> {
     Some(main.inner_size().ok()?.height as f64 / main.scale_factor().ok()?)
 }
 
-/// Logical position of a window of logical `size` next to the main window, inside its monitor's work area.
-// shortcut: uses the inner size, so the frame can overhang the work area by a few pixels; fine for a dialog-like window.
-fn beside_main(app: &AppHandle, size: (f64, f64)) -> Option<(f64, f64)> {
-    let main = app.get_webview_window("main")?;
-    let (pos, outer, monitor) = (main.outer_position().ok()?, main.outer_size().ok()?, main.current_monitor().ok()??);
+/// Logical position of a window of logical `size` centered on the work area of the main window's monitor.
+fn centered_on_main_monitor(app: &AppHandle, size: (f64, f64)) -> Option<(f64, f64)> {
+    let monitor = app.get_webview_window("main")?.current_monitor().ok()??;
     let scale = monitor.scale_factor();
     let area = monitor.work_area();
-    let parent = (pos.x as f64, pos.y as f64, outer.width as f64, outer.height as f64);
-    let bounds = (area.position.x as f64, area.position.y as f64, area.size.width as f64, area.size.height as f64);
-    let (x, y) = beside(parent, (size.0 * scale, size.1 * scale), bounds, 16.0 * scale);
+    let (x, y) = centered((area.position.x as f64, area.position.y as f64, area.size.width as f64, area.size.height as f64), (size.0 * scale, size.1 * scale));
     Some((x / scale, y / scale))
 }
 
-/// Top-left corner (physical) of a `size` box `gap` left of `parent` (x, y, w, h), tops aligned; on its right when the
-/// left side does not fit in `area` (x, y, w, h); clamped into `area` when neither fits.
-fn beside(parent: (f64, f64, f64, f64), size: (f64, f64), area: (f64, f64, f64, f64), gap: f64) -> (f64, f64) {
-    let clamp = |v: f64, lo: f64, len: f64, max: f64| v.min(lo + max - len).max(lo);
-    let left = parent.0 - gap - size.0;
-    let right = parent.0 + parent.2 + gap;
-    let x = if left >= area.0 {
-        left
-    } else if right + size.0 <= area.0 + area.2 {
-        right
-    } else {
-        clamp(left, area.0, size.0, area.2)
-    };
-    (x, clamp(parent.1, area.1, size.1, area.3))
+/// Top-left corner (physical) of a `size` box centered in `area` (x, y, w, h); a box taller or wider than the area starts at its edge.
+fn centered(area: (f64, f64, f64, f64), size: (f64, f64)) -> (f64, f64) {
+    (area.0 + ((area.2 - size.0) / 2.0).max(0.0), area.1 + ((area.3 - size.1) / 2.0).max(0.0))
 }
 
 /// Hangs up, unregisters and exits. A second call while shutting down does nothing.
@@ -128,9 +113,9 @@ pub fn open_window(app: &AppHandle, section: &str) {
         }
         None => {
             let builder = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App(format!("index.html#{section}").into()));
-            // Same height as the main window (never under the minimum), beside it.
+            // Same height as the main window (never under the minimum), centered on its screen.
             let height = main_height(app).map_or(SETTINGS_SIZE.1, |h| h.max(SETTINGS_SIZE.1));
-            let builder = match beside_main(app, (SETTINGS_SIZE.0, height)) {
+            let builder = match centered_on_main_monitor(app, (SETTINGS_SIZE.0, height)) {
                 Some((x, y)) => builder.position(x, y),
                 None => builder.center(),
             };
@@ -189,24 +174,16 @@ pub fn open_window(app: &AppHandle, section: &str) {
 
 #[cfg(test)]
 mod tests {
-    use super::beside;
-
-    const AREA: (f64, f64, f64, f64) = (0.0, 0.0, 1920.0, 1040.0);
+    use super::centered;
 
     #[test]
-    fn settings_window_goes_left_of_main_when_it_fits() {
-        assert_eq!(beside((1500.0, 200.0, 320.0, 640.0), (760.0, 520.0), AREA, 16.0), (724.0, 200.0));
+    fn settings_window_is_centered_on_the_screen() {
+        // On a second monitor too.
+        assert_eq!(centered((1920.0, 0.0, 1280.0, 1000.0), (900.0, 600.0)), (2110.0, 200.0));
     }
 
     #[test]
-    fn settings_window_falls_back_to_the_right_of_main() {
-        assert_eq!(beside((100.0, 200.0, 320.0, 640.0), (760.0, 520.0), AREA, 16.0), (436.0, 200.0));
-    }
-
-    #[test]
-    fn settings_window_is_clamped_when_neither_side_fits() {
-        // Also on a second monitor, with the main window low on the screen.
-        let area = (1920.0, 0.0, 1280.0, 1000.0);
-        assert_eq!(beside((2300.0, 900.0, 320.0, 640.0), (760.0, 520.0), area, 16.0), (1920.0, 480.0));
+    fn settings_window_taller_than_the_screen_starts_at_its_top() {
+        assert_eq!(centered((0.0, 0.0, 1920.0, 500.0), (900.0, 600.0)), (510.0, 0.0));
     }
 }
