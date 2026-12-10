@@ -78,6 +78,14 @@ pub fn run() {
         .run(|app, event| match event {
             // keep_in_tray off ("Minimiser dans la barre des tâches"): closing the main window quits.
             tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::Destroyed, .. } if label == "main" && !keep_in_tray(app) => tray::quit(app),
+            // The settings window blocks the main one (tray::open_window): focusing the main window focuses the settings.
+            tauri::RunEvent::WindowEvent {
+                label, event: tauri::WindowEvent::Focused(true), ..
+            } if label == "main" => {
+                if let Some(settings) = app.get_webview_window("settings") {
+                    let _ = settings.set_focus();
+                }
+            }
             // Closing the window keeps Voxophone in the tray; only "Quitter" (app.exit) carries an exit code.
             tauri::RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
             // Any other way out still hangs up and unregisters (a no-op after "Quitter").
