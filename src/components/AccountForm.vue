@@ -5,12 +5,12 @@ import { t } from "../lib/i18n";
 import { store } from "../lib/state";
 import HotkeyEditor from "./hotkeys/HotkeyEditor.vue";
 import Button from "./ui/Button.vue";
-import ErrorMessage from "./ui/ErrorMessage.vue";
 import FieldLabel from "./ui/FieldLabel.vue";
 import Input from "./ui/Input.vue";
 import SettingsPane from "./ui/SettingsPane.vue";
 import Card from "./ui/Card.vue";
 import Collapse from "./ui/Collapse.vue";
+import Alert from "./ui/Alert.vue";
 
 // store.form is already a copy: edits stay local until saved.
 const a = store.form!;
@@ -65,7 +65,7 @@ function submit() {
     <SettingsPane :title="isNew ? t('accountForm.titleNew') : t('accountForm.titleEdit')" :back-label="t('common.back')" @back="close" @keydown.esc="close">
         <form novalidate @submit.prevent="submit">
             <Card>
-                <div class="flex flex-col space-y-4 mb-4">
+                <div class="flex flex-col space-y-4 mb-6">
                     <div class="grid grid-cols-2 gap-4">
                         <label>
                             <FieldLabel>{{ t("accountForm.server") }}</FieldLabel>
@@ -102,7 +102,7 @@ function submit() {
                         </div>
                     </Collapse>
                     <HotkeyEditor v-model:hotkeys="a.hotkeys" />
-                    <ErrorMessage v-if="store.error" class="selectable mt-2.5">{{ store.error }}</ErrorMessage>
+                    <Alert variant="error" v-if="store.error">{{ store.error }}</Alert>
                 </div>
                 <div class="flex justify-between gap-2">
                     <Button @click="close">{{ t("common.back") }}</Button>

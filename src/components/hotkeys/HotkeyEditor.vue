@@ -6,7 +6,6 @@ import type { Hotkey, HotkeyKind } from "../../lib/types";
 import Button from "../ui/Button.vue";
 import ConfirmDialog from "../ui/ConfirmDialog.vue";
 import Dialog from "../ui/Dialog.vue";
-import ErrorMessage from "../ui/ErrorMessage.vue";
 import FieldLabel from "../ui/FieldLabel.vue";
 import Input from "../ui/Input.vue";
 import SectionTitle from "../ui/SectionTitle.vue";
@@ -15,6 +14,7 @@ import Toggle from "../ui/Toggle.vue";
 import LinkButton from "../ui/LinkButton.vue";
 import { COLS, gridCells } from "./cells";
 import HotkeyText from "./HotkeyText.vue";
+import Alert from "../ui/Alert.vue";
 
 // The 4-column grid of the main window, edited in place (the array belongs to the account form's copy, saved with it).
 // At rest it shows the used rows only (what the main window shows). A drag adds an empty row below, and one more each time the last empty row is hovered.
@@ -168,14 +168,7 @@ function remove() {
                         <SectionTitle v-if="e.kind === 'separator'" class="m-0 min-w-0 truncate">{{ e.name }}</SectionTitle>
                         <HotkeyText v-else :hotkey="e" />
                     </div>
-                    <Button
-                        variant="ghost"
-                        size="key"
-                        class="absolute top-3.25 right-1 justify-center hover:enabled:bg-danger/10 hover:enabled:text-danger"
-                        :aria-label="t('hotkeys.editor.removeItem', { target: e.target || e.name })"
-                        :title="t('hotkeys.editor.remove')"
-                        @click="removing = e"
-                    >
+                    <Button variant="text" size="sm" class="absolute top-2 right-1 justify-center" :aria-label="t('hotkeys.editor.removeItem', { target: e.target || e.name })" :title="t('hotkeys.editor.remove')" @click="removing = e">
                         <X :size="12" aria-hidden="true" />
                     </Button>
                 </template>
@@ -189,16 +182,6 @@ function remove() {
                     <FieldLabel>{{ t("hotkeys.editor.kind") }}</FieldLabel>
                     <Select v-model="kind" :options="kindOptions" :label="t('hotkeys.editor.kind')" />
                 </div>
-                <div class="grid gap-4" :class="{ 'grid-cols-2': kind !== 'separator' }">
-                    <label>
-                        <FieldLabel>{{ kind === "separator" ? t("hotkeys.editor.title") : t("hotkeys.editor.label") }}</FieldLabel>
-                        <Input v-model="name" class="w-full" :placeholder="kind === 'separator' ? '' : t('hotkeys.editor.namePlaceholder')" autocomplete="off" :required="kind === 'separator'" />
-                    </label>
-                    <div v-if="kind !== 'separator'">
-                        <FieldLabel>{{ t("hotkeys.editor.inHistory") }}</FieldLabel>
-                        <Toggle v-model="inHistory" class="w-full" :label="t('hotkeys.editor.inHistory')" :on="t('common.yes')" :off="t('common.no')" />
-                    </div>
-                </div>
                 <div class="grid grid-cols-2 gap-4" v-if="kind !== 'separator'">
                     <label>
                         <FieldLabel>{{ kind === "blf" ? t("common.extension") : t("hotkeys.editor.target") }}</FieldLabel>
@@ -209,11 +192,23 @@ function remove() {
                         <Toggle v-model="showTarget" class="w-full" :label="t('hotkeys.editor.showTarget')" :on="t('common.yes')" :off="t('common.no')" />
                     </div>
                 </div>
+                <div class="grid gap-4" :class="{ 'grid-cols-2': kind !== 'separator' }">
+                    <label>
+                        <FieldLabel>{{ kind === "separator" ? t("hotkeys.editor.title") : t("hotkeys.editor.label") }}</FieldLabel>
+                        <Input v-model="name" class="w-full" :placeholder="kind === 'separator' ? '' : t('hotkeys.editor.namePlaceholder')" autocomplete="off" :required="kind === 'separator'" />
+                    </label>
+                    <div v-if="kind !== 'separator'">
+                        <FieldLabel>{{ t("hotkeys.editor.inHistory") }}</FieldLabel>
+                        <Toggle v-model="inHistory" class="w-full" :label="t('hotkeys.editor.inHistory')" :on="t('common.yes')" :off="t('common.no')" />
+                    </div>
+                </div>
                 <div v-if="kind === 'speedDial'">
                     <FieldLabel>{{ t("hotkeys.editor.inCall") }}</FieldLabel>
                     <Select v-model="inCall" :options="inCallOptions" :label="t('hotkeys.editor.inCall')" />
                 </div>
-                <ErrorMessage v-if="error">{{ error }}</ErrorMessage>
+                <Alert v-if="error" variant="error">
+                    {{ error }}
+                </Alert>
                 <div class="mt-4 flex justify-between gap-2">
                     <Button @click="open = false">{{ t("common.cancel") }}</Button>
                     <Button type="submit" variant="primary">{{ t("common.save") }}</Button>

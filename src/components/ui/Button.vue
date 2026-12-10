@@ -18,9 +18,9 @@ export const buttonVariants = cva(
                 default: "border bg-card text-text hover:enabled:border-accent/75 hover:enabled:bg-accent/50 hover:enabled:active:bg-accent/75",
                 primary: "border-accent/50 bg-accent/25 text-white hover:enabled:border-accent/75 hover:enabled:bg-accent/75 hover:enabled:active:bg-accent/90",
                 ghost: "border border-transparent bg-transparent text-muted hover:enabled:bg-white/4 hover:enabled:text-text hover:enabled:active:bg-white/10",
-                /** A pressed toggle (call panel). */
                 on: "border-accent/50 bg-accent/50 text-text hover:enabled:bg-accent/75",
                 danger: "border-danger/25 bg-danger/15 text-danger hover:enabled:bg-danger/30 hover:enabled:border-danger/40 hover:enabled:active:bg-danger/40",
+                text: "text-muted bg-transparent border-transparent hover:enabled:text-white",
             },
             // Height, horizontal padding and font size.
             size: {

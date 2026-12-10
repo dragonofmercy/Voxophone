@@ -42,7 +42,6 @@ onUnmounted(() => {
         </div>
         <UpdateBanner v-if="store.update" :update="store.update" />
         <ErrorMessage v-if="store.error" class="selectable">{{ store.error }}</ErrorMessage>
-
         <CallPanel v-if="store.call" :key="store.call.call" :call="store.call" />
         <CallPanel v-else-if="store.ended" :key="`ended-${store.ended.atMs}`" :call="store.ended.call" :ended="store.ended.reason" />
         <DialPad v-else-if="store.app.accounts.length" />
@@ -50,7 +49,6 @@ onUnmounted(() => {
         <p v-if="store.app.waiting" class="m-0 text-sm text-warn">{{ t("main.waiting", { name: who(store.app.waiting) }) }}</p>
         <!-- The panel transfers the first call, also while the call panel controls the consult call. -->
         <TransferDialog v-if="store.call && store.transfer" :call="store.app.calls[0]" />
-
         <HotkeyGrid />
         <Recents />
         <div v-if="blocked" class="fixed inset-0 z-50 bg-black/50" aria-hidden="true"></div>

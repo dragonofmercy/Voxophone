@@ -6,5 +6,5 @@ const props = defineProps<{ class?: HTMLAttributes["class"] }>();
 </script>
 
 <template>
-    <span :class="cn('mb-1 block text-sm font-medium text-muted', props.class)"><slot /></span>
+    <span :class="cn('mb-1.5 block text-sm font-medium text-muted', props.class)"><slot /></span>
 </template>
