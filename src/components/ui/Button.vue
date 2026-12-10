@@ -2,7 +2,7 @@
 import type { HTMLAttributes } from "vue";
 import { cn } from "../../lib/utils";
 
-// Wallo's button. A `class` passed in is merged over the variant (cn), other attributes (disabled, aria-*, title, autofocus, listeners) fall through to the <button>.
+// Button. A `class` passed in is merged over the variant (cn), other attributes (disabled, aria-*, title, autofocus, listeners) fall through to the <button>.
 const props = withDefaults(defineProps<{ variant?: ButtonVariants["variant"]; size?: ButtonVariants["size"]; type?: "button" | "submit"; class?: HTMLAttributes["class"] }>(), { variant: "default", size: "md", type: "button" });
 </script>
 

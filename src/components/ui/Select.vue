@@ -2,7 +2,7 @@
 import { computed, nextTick, onUnmounted, ref, useTemplateRef, watch, type HTMLAttributes } from "vue";
 import { cn } from "../../lib/utils";
 
-// Wallo's Select: a native select does not follow the dark theme. Slots `value` (closed field) and `option` get the option object, for richer content than the label.
+// Custom select: a native select does not follow the dark theme. Slots `value` (closed field) and `option` get the option object, for richer content than the label.
 const value = defineModel<string>({ required: true });
 const props = defineProps<{ options: O[]; label: string; class?: HTMLAttributes["class"] }>();
 defineSlots<{ value?(p: { option: O | undefined }): unknown; option?(p: { option: O }): unknown }>();

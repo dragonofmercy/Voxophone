@@ -2,7 +2,7 @@
 import type { HTMLAttributes } from "vue";
 import { cn } from "../../lib/utils";
 
-// Wallo's switch; its own <label> makes the track clickable (only the switch, not the row). `class` goes to the wrapper, other attributes to the hidden checkbox.
+// Toggle switch; its own <label> makes the track clickable (only the switch, not the row). `class` goes to the wrapper, other attributes to the hidden checkbox.
 defineOptions({ inheritAttrs: false });
 const model = defineModel<boolean>({ required: true });
 const props = defineProps<{ class?: HTMLAttributes["class"] }>();

@@ -112,7 +112,7 @@ class Store {
     /** Signed update found on GitHub at startup, shown as a banner until "Plus tard". */
     update: Update | null = null;
 
-    /** Same as Wallo: one check on start, every error (offline, timeout) silent. */
+    /** One check on start, every error (offline, timeout) silent. */
     async checkUpdate() {
         const u = await check({ timeout: 10000 }).catch(() => null);
         // Raw: Update keeps its resource id in a private field, which a reactive proxy cannot reach.
