@@ -177,21 +177,17 @@ function remove() {
             <ErrorMessage v-if="store.error" class="selectable mb-4">{{ store.error }}</ErrorMessage>
 
             <template v-if="settings && saved">
-                <template v-if="store.section === 'general'">
-                    <SettingsGroup :heading="t('settings.general.startup')">
-                        <SettingsRow as="label" :icon="Power" :title="t('settings.general.autostart')">
-                            <Switch :model-value="settings.autostart" :aria-label="t('settings.general.autostart')" @update:model-value="(v: boolean) => save({ autostart: v })" />
-                        </SettingsRow>
-                        <SettingsRow as="label" :icon="PanelBottom" :title="t('settings.general.keepInTray')" :description="t('settings.general.keepInTrayHint')">
-                            <Switch :model-value="settings.keepInTray" :aria-label="t('settings.general.keepInTray')" @update:model-value="(v: boolean) => save({ keepInTray: v })" />
-                        </SettingsRow>
-                    </SettingsGroup>
-                    <SettingsGroup :heading="t('settings.general.calls')">
-                        <SettingsRow as="label" :icon="AppWindow" :title="t('settings.general.showOnCall')" :description="t('settings.general.showOnCallHint')">
-                            <Switch :model-value="settings.showOnCall" :aria-label="t('settings.general.showOnCall')" @update:model-value="(v: boolean) => save({ showOnCall: v })" />
-                        </SettingsRow>
-                    </SettingsGroup>
-                </template>
+                <SettingsGroup v-if="store.section === 'general'">
+                    <SettingsRow as="label" :icon="Power" :title="t('settings.general.autostart')">
+                        <Switch :model-value="settings.autostart" :aria-label="t('settings.general.autostart')" @update:model-value="(v: boolean) => save({ autostart: v })" />
+                    </SettingsRow>
+                    <SettingsRow as="label" :icon="PanelBottom" :title="t('settings.general.keepInTray')" :description="t('settings.general.keepInTrayHint')">
+                        <Switch :model-value="settings.keepInTray" :aria-label="t('settings.general.keepInTray')" @update:model-value="(v: boolean) => save({ keepInTray: v })" />
+                    </SettingsRow>
+                    <SettingsRow as="label" :icon="AppWindow" :title="t('settings.general.showOnCall')" :description="t('settings.general.showOnCallHint')">
+                        <Switch :model-value="settings.showOnCall" :aria-label="t('settings.general.showOnCall')" @update:model-value="(v: boolean) => save({ showOnCall: v })" />
+                    </SettingsRow>
+                </SettingsGroup>
 
                 <template v-else-if="store.section === 'audio'">
                     <SettingsGroup>

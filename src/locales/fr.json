@@ -178,11 +178,9 @@
             "about": "À propos"
         },
         "general": {
-            "startup": "Démarrage",
             "autostart": "Lancer au démarrage de Windows",
             "keepInTray": "Minimiser dans la barre des tâches",
             "keepInTrayHint": "Faites en sorte que Voxophone continue de fonctionner après avoir fermé la fenêtre de l'application",
-            "calls": "Appels",
             "showOnCall": "Afficher la fenêtre lors d'un appel",
             "showOnCallHint": "Ramène la fenêtre de Voxophone au premier plan à chaque appel entrant"
         },
