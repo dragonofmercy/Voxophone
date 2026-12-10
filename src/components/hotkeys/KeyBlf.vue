@@ -8,7 +8,7 @@ import type { BlfState, Hotkey } from "../../lib/types";
 import Button from "../ui/Button.vue";
 import HotkeyText from "./HotkeyText.vue";
 
-// Supervised extension. In a call: a transfer target; otherwise: picks up when it rings, calls when free.
+// Supervised extension. In a call: a transfer target; otherwise: picks up when it rings, calls when free or busy.
 const props = defineProps<{ hotkey: Hotkey; accountKey: string }>();
 
 // Icon and colour together: the state stays readable without colour.
@@ -16,7 +16,7 @@ const ICON = { idle: Phone, ringing: PhoneCall, busy: PhoneOutgoing, unavailable
 const ICON_COLOR: Record<BlfState, string> = { idle: "text-text", ringing: "text-warn", busy: "text-danger", unavailable: "text-muted", unknown: "text-muted" };
 
 const state = computed(() => store.blfState(props.accountKey, props.hotkey.target));
-const enabled = computed(() => (store.call ? store.call.phase === "confirmed" : state.value === "ringing" || state.value === "idle"));
+const enabled = computed(() => (store.call ? store.call.phase === "confirmed" : ["idle", "ringing", "busy"].includes(state.value)));
 const label = computed(() => t("hotkeys.item", { target: props.hotkey.target, name: props.hotkey.name, state: t(`hotkeys.state.${state.value}`) }));
 
 function act() {
