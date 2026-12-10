@@ -12,6 +12,7 @@ $stamp = Join-Path $pj "voxophone.stamp"
 $stampValue = "$PjTag $((Get-FileHash $configSrc).Hash)"
 
 $RnTag = "v0.2"
+$RnCommit = "904a876dce1f9ab8860c0a5000ed151f9f6eef58"
 $RnModel = "0b50c45"
 $RnModelSha256 = "4AC81C5C0884EC4BD5907026AAAE16209B7B76CD9D7F71AF582094A2F98F4B43"
 $rn = Join-Path $root "third_party\rnnoise"
@@ -26,16 +27,21 @@ if (-not (Test-Path $rn)) {
     git -C $rn checkout -q $RnTag
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
 }
-if (-not (Test-Path (Join-Path $rn "src\rnnoise_data.c"))) {
+if ((git -C $rn rev-parse HEAD) -ne $RnCommit) { throw "RNNoise $RnTag is not at the pinned commit $RnCommit" }
+$modelStamp = Join-Path $rn "rnnoise-model.stamp"
+$modelOk = (Test-Path $modelStamp) -and (Test-Path (Join-Path $rn "src\rnnoise_data.c")) -and (Get-Content $modelStamp -Raw).Trim() -eq $RnModel
+if (-not $modelOk) {
     $tgz = Join-Path $rn "rnnoise_data-$RnModel.tar.gz"
     Invoke-WebRequest "https://media.xiph.org/rnnoise/models/rnnoise_data-$RnModel.tar.gz" -OutFile $tgz
     if ((Get-FileHash $tgz -Algorithm SHA256).Hash -ne $RnModelSha256) {
         Remove-Item $tgz
         throw "RNNoise model checksum mismatch"
     }
+    Remove-Item (Join-Path $rn "src\rnnoise_data.*") -ErrorAction SilentlyContinue
     tar -xf $tgz -C $rn
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
     Remove-Item $tgz
+    [IO.File]::WriteAllText($modelStamp, $RnModel)
 }
 
 $libs = @(Get-ChildItem (Join-Path $pj "*\lib\*-Release-Dynamic.lib") -ErrorAction SilentlyContinue)

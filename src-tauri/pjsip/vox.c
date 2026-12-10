@@ -246,8 +246,10 @@ static pj_status_t create_denoise(void)
     dn->base.on_destroy = &dn_on_destroy;
     /* On failure vox_init fails and pjsua_destroy frees the pool with its factory. */
     st = pjmedia_port_init_grp_lock(&dn->base, pool, NULL);
-    if (st != PJ_SUCCESS)
+    if (st != PJ_SUCCESS) {
+        rnnoise_destroy(dn->st);
         return st;
+    }
     g_dn_port = &dn->base;
     return pjsua_conf_add_port(pool, g_dn_port, &g_dn_slot);
 }
