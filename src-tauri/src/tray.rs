@@ -161,6 +161,7 @@ pub fn open_window(app: &AppHandle, section: &str) {
                         if let WindowEvent::Destroyed = e {
                             if let Some(main) = app.get_webview_window("main") {
                                 let _ = main.set_enabled(true);
+                                let _ = main.emit_to("main", "blocked", false);
                                 let _ = main.set_focus();
                             }
                         }
@@ -178,6 +179,8 @@ pub fn open_window(app: &AppHandle, section: &str) {
     // Blocked while the settings are open, incoming calls included: they are answered once the settings are closed.
     if let Some(main) = app.get_webview_window("main") {
         let _ = main.set_enabled(false);
+        // The main window dims itself while blocked.
+        let _ = main.emit_to("main", "blocked", true);
     }
     let _ = window.unminimize();
     let _ = window.show();

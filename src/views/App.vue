@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Settings } from "@lucide/vue";
-import { onMounted, onUnmounted } from "vue";
+import { listen } from "@tauri-apps/api/event";
+import { onMounted, onUnmounted, ref } from "vue";
 import AccountBar from "../components/AccountBar.vue";
 import HotkeyGrid from "../components/hotkeys/HotkeyGrid.vue";
 import Recents from "../components/Recents.vue";
@@ -14,18 +15,23 @@ import { openWindow } from "../lib/api";
 import { t } from "../lib/i18n";
 import { store, who } from "../lib/state";
 
+// True while the settings window is open: it blocks this one (tray.rs).
+const blocked = ref(false);
+const unlistenBlocked = listen<boolean>("blocked", (e) => (blocked.value = e.payload));
+
 let unlisten: Promise<() => void>;
 onMounted(() => {
     unlisten = store.init();
     unlisten.catch(store.fail);
     store.checkUpdate();
 });
-onUnmounted(() =>
-    unlisten.then(
-        (f) => f(),
-        () => {},
-    ),
-);
+onUnmounted(() => {
+    for (const u of [unlisten, unlistenBlocked])
+        u.then(
+            (f) => f(),
+            () => {},
+        );
+});
 </script>
 
 <template>
@@ -46,5 +52,6 @@ onUnmounted(() =>
 
         <HotkeyGrid />
         <Recents />
+        <div v-if="blocked" class="fixed inset-0 z-50 bg-black/50" aria-hidden="true"></div>
     </main>
 </template>
