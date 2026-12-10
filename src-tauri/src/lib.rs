@@ -71,6 +71,7 @@ pub fn run() {
             commands::voicemail,
             commands::get_history,
             commands::clear_history,
+            commands::remove_history,
             commands::open_window
         ])
         .build(tauri::generate_context!())

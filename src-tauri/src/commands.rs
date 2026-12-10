@@ -168,6 +168,16 @@ pub fn clear_history(app: State<'_, App>, handle: AppHandle) -> Res {
     Ok(())
 }
 
+#[tauri::command]
+pub fn remove_history(app: State<'_, App>, handle: AppHandle, at_ms: u64, remote: String) -> Res {
+    store::remove_history(&app.dir, at_ms, &remote).map_err(|e| {
+        eprintln!("store: remove history entry failed: {e}");
+        t("errors.removeHistory")
+    })?;
+    app.emit_state(&handle);
+    Ok(())
+}
+
 /// Async: a sync command runs on the main thread, where building a window deadlocks on Windows.
 #[tauri::command]
 pub async fn open_window(handle: AppHandle, section: String) {

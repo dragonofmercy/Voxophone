@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { Coffee, PhoneIncoming, PhoneMissed, PhoneOutgoing } from "@lucide/vue";
+import { Coffee, Copy, Phone, PhoneIncoming, PhoneMissed, PhoneOutgoing, Trash } from "@lucide/vue";
 import { computed, ref } from "vue";
-import { clearHistory, dial } from "../lib/api";
+import { clearHistory, dial, removeHistory } from "../lib/api";
 import { i18n, t } from "../lib/i18n";
 import { duration, store, who } from "../lib/state";
 import type { HistoryEntry } from "../lib/types";
 import ConfirmDialog from "./ui/ConfirmDialog.vue";
+import ContextMenu, { type MenuItem } from "./ui/ContextMenu.vue";
 import LinkButton from "./ui/LinkButton.vue";
 import SectionTitle from "./ui/SectionTitle.vue";
 
@@ -35,6 +36,21 @@ const callable = (e: HistoryEntry) => !!e.remote && !store.call;
 // Call back from the account that handled it, when it still exists.
 function callBack(e: HistoryEntry) {
     if (callable(e)) store.run(dial(store.app.accounts.some((a) => a.key === e.key) ? e.key : null, e.remote));
+}
+
+// A click does nothing: actions are in the right-click menu (also the Menu key or Shift+F10 on a focused row).
+const menu = ref<{ entry: HistoryEntry; x: number; y: number } | null>(null);
+function openMenu(ev: MouseEvent, entry: HistoryEntry) {
+    // From the keyboard the event has no pointer position: under the row instead.
+    const r = (ev.currentTarget as HTMLElement).getBoundingClientRect();
+    menu.value = { entry, ...(ev.clientX || ev.clientY ? { x: ev.clientX, y: ev.clientY } : { x: r.left + 24, y: r.bottom }) };
+}
+function menuItems(e: HistoryEntry): MenuItem[] {
+    return [
+        { label: t("recents.call"), icon: Phone, disabled: !callable(e), action: () => callBack(e) },
+        { label: t("recents.copyNumber"), icon: Copy, disabled: !e.remote, action: () => store.run(navigator.clipboard.writeText(e.remote)) },
+        { label: t("recents.remove"), icon: Trash, action: () => store.run(removeHistory(e.atMs, e.remote)) },
+    ];
 }
 </script>
 
@@ -80,8 +96,15 @@ function callBack(e: HistoryEntry) {
                         </tr>
                     </thead>
                     <tbody>
-                        <!-- The whole row calls back on click; the name button gives keyboard access. -->
-                        <tr v-for="(e, i) in recent" :key="i" :class="callable(e) ? 'cursor-pointer hover:bg-accent/10 focus-within:bg-accent/10' : ''" @click="callBack(e)">
+                        <tr
+                            v-for="(e, i) in recent"
+                            :key="i"
+                            tabindex="0"
+                            class="hover:bg-accent/10 focus-visible:bg-accent/10 focus-visible:outline-none"
+                            :class="{ 'bg-accent/10': menu?.entry === e }"
+                            :aria-label="t('recents.item', { kind: kind(e), name: who(e), when: when(e.atMs) })"
+                            @contextmenu.prevent="openMenu($event, e)"
+                        >
                             <td :class="[TD, DIR_COLOR[direction(e)]]">
                                 <span class="inline-flex align-middle" :title="kind(e)" aria-hidden="true">
                                     <PhoneOutgoing v-if="!e.incoming" :size="14" />
@@ -91,18 +114,7 @@ function callBack(e: HistoryEntry) {
                                 <span class="sr-only">{{ kind(e) }}</span>
                             </td>
                             <td :class="[TD, 'text-muted tabular-nums']">{{ when(e.atMs) }}</td>
-                            <td :class="TD">
-                                <button
-                                    type="button"
-                                    class="block max-w-full cursor-pointer truncate border-0 bg-transparent p-0 text-left font-sans text-sm font-medium focus-visible:outline-1 focus-visible:outline-cyan disabled:cursor-default"
-                                    :class="missed(e) ? 'text-danger' : 'text-text'"
-                                    :disabled="!callable(e)"
-                                    :aria-label="t('recents.item', { kind: kind(e), name: who(e), when: when(e.atMs) })"
-                                    @click.stop="callBack(e)"
-                                >
-                                    {{ who(e) }}
-                                </button>
-                            </td>
+                            <td :class="[TD, 'truncate font-medium', missed(e) ? 'text-danger' : 'text-text']">{{ who(e) }}</td>
                             <td :class="[TD, 'selectable truncate text-muted tabular-nums']">{{ e.remote }}</td>
                             <td :class="[TD, 'truncate text-dim']">{{ account(e) }}</td>
                             <td :class="[TD, 'text-right tabular-nums']">{{ e.answered ? duration(e.durationS) : "" }}</td>
@@ -115,6 +127,7 @@ function callBack(e: HistoryEntry) {
                 <LinkButton v-if="recent.length" @click="confirming = true">{{ t("recents.clear") }}</LinkButton>
             </div>
         </div>
+        <ContextMenu v-if="menu" :key="`${menu.entry.atMs}-${menu.x}-${menu.y}`" :items="menuItems(menu.entry)" :x="menu.x" :y="menu.y" :label="who(menu.entry)" @close="menu = null" />
         <ConfirmDialog v-if="confirming" :message="t('recents.clearConfirm')" :detail="t('recents.clearDetail')" :confirm-label="t('recents.clearAction')" @confirm="clear" @cancel="confirming = false" />
     </section>
 </template>

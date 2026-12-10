@@ -282,22 +282,30 @@ pub fn load_history(dir: &Path) -> Vec<HistoryEntry> {
 }
 
 pub fn append_history(dir: &Path, entry: &HistoryEntry) -> io::Result<()> {
+    edit_history(dir, |h| {
+        h.push(entry.clone());
+        h.drain(..h.len().saturating_sub(HISTORY_MAX));
+    })
+}
+
+/// Removes the entry of that call (start time and number identify it).
+pub fn remove_history(dir: &Path, at_ms: u64, remote: &str) -> io::Result<()> {
+    edit_history(dir, |h| h.retain(|e| !(e.at_ms == at_ms && e.remote == remote)))
+}
+
+/// Rewrites the history through `f`; refused when the file exists but could not be read (it would be overwritten).
+fn edit_history(dir: &Path, f: impl FnOnce(&mut Vec<HistoryEntry>)) -> io::Result<()> {
     let (mut h, blocked): (Vec<HistoryEntry>, bool) = read_json(&dir.join(HISTORY_FILE));
     if blocked {
         return Err(io::Error::other("history.json could not be read; not overwriting it"));
     }
-    h.push(entry.clone());
-    h.drain(..h.len().saturating_sub(HISTORY_MAX));
+    f(&mut h);
     write_json(&dir.join(HISTORY_FILE), &h)
 }
 
 /// Empties the history; refused like `append_history` when the file exists but could not be read.
 pub fn clear_history(dir: &Path) -> io::Result<()> {
-    let (_, blocked): (Vec<HistoryEntry>, bool) = read_json(&dir.join(HISTORY_FILE));
-    if blocked {
-        return Err(io::Error::other("history.json could not be read; not overwriting it"));
-    }
-    write_json(&dir.join(HISTORY_FILE), &Vec::<HistoryEntry>::new())
+    edit_history(dir, Vec::clear)
 }
 
 pub trait Secrets: Send + Sync {
@@ -505,6 +513,10 @@ mod tests {
         let h = load_history(d.path());
         assert_eq!(h.len(), 200);
         assert_eq!((h[0].at_ms, h[199].at_ms), (5, 204));
+        let last = h.last().unwrap().clone();
+        remove_history(d.path(), last.at_ms, &last.remote).unwrap();
+        assert_eq!(load_history(d.path()).len(), 199);
+        assert!(!load_history(d.path()).contains(&last));
         clear_history(d.path()).unwrap();
         assert!(load_history(d.path()).is_empty());
     }
