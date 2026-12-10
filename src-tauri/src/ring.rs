@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// Default ringtone, used when no custom file is set or when it cannot be played.
-const DEFAULT_TONE: &[u8] = include_bytes!("../sounds/ring.mp3");
+const DEFAULT_TONE: &[u8] = include_bytes!("../sounds/ring.ogg");
 /// Played once when an outgoing call is rejected or busy.
 const BUSY_TONE: &[u8] = include_bytes!("../sounds/busy.ogg");
 /// Ringtones are read whole into memory.
@@ -269,15 +269,15 @@ mod tests {
 
     #[test]
     fn default_tone_decodes() {
-        // The mp3 starts with an ID3v2 tag.
-        assert!(DEFAULT_TONE.starts_with(b"ID3"));
+        // An Ogg stream starts with its capture pattern.
+        assert!(DEFAULT_TONE.starts_with(b"OggS"));
         assert!(decodes(&DEFAULT_TONE.into()));
     }
 
     #[test]
     fn custom_tone_or_fallback() {
         let d = tempfile::tempdir().unwrap();
-        let good = d.path().join("good.mp3");
+        let good = d.path().join("good.ogg");
         let bad = d.path().join("bad.ogg");
         std::fs::write(&good, DEFAULT_TONE).unwrap();
         std::fs::write(&bad, b"not audio at all").unwrap();
