@@ -54,6 +54,10 @@ int vox_play_key_tone(char digit);
 /* Call audio levels on the sound device slot 0 of the bridge, 1.0 = unchanged, 0 = silent, above 1 boosts (clipped):
    capture = what the microphone sends into calls, playback = everything the bridge plays (calls and the waiting beep). */
 int vox_set_levels(float capture, float playback);
+/* Microphone noise suppression (RNNoise), on at start; applies at once, during a call too. Always succeeds. */
+int vox_set_denoise(int on);
+/* Denoises count samples (48 kHz mono, count a multiple of 480) in place with an RNNoise DenoiseState; on == 0 leaves them untouched. */
+void vox_denoise_frame(void *state, pj_int16_t *samples, unsigned count, int on);
 /* Number of calls still alive (used to bound the shutdown wait). */
 int vox_call_count(void);
 /* 1 while a real sound device is open (always 0 with the null device of VOX_NULL_AUDIO=1). */

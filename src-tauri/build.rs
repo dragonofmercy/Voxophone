@@ -21,7 +21,7 @@ fn build_rnnoise() {
     }
     // MSVC defines no __SSE2__ and the generic vec.h path needs missing Opus headers: take the SSE2 path (always there on x64).
     build.include(rn.join("include")).include(rn.join("src")).static_crt(false).define("_USE_MATH_DEFINES", None).define("__SSE2__", None).warnings(false);
-    build.compile("rnnoise");
+    build.opt_level(2).compile("rnnoise");
 }
 /// Compiles the pjsua shim and links the PJSIP static libs built by scripts/build-pjsip.ps1.
 fn build_shim() {

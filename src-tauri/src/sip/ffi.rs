@@ -44,6 +44,8 @@ extern "C" {
     fn vox_play_waiting_beep() -> c_int;
     fn vox_play_key_tone(digit: c_char) -> c_int;
     fn vox_set_levels(capture: f32, playback: f32) -> c_int;
+    #[allow(dead_code)] // shortcut: unused until the noise suppression setting reaches the engine (Shim::set_denoise)
+    fn vox_set_denoise(on: c_int) -> c_int;
     fn vox_xfer(call: c_int, uri: *const c_char) -> c_int;
     fn vox_xfer_replaces(call: c_int, dest_call: c_int) -> c_int;
     fn vox_watch(acc: c_int, uri: *const c_char, out_buddy: *mut c_int) -> c_int;
@@ -259,13 +261,58 @@ impl Shim for PjShim {
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::{c_int, c_uint, c_void};
+
     extern "C" {
-        fn rnnoise_get_frame_size() -> std::os::raw::c_int;
+        fn rnnoise_get_frame_size() -> c_int;
+        fn rnnoise_create(model: *mut c_void) -> *mut c_void;
+        fn rnnoise_destroy(st: *mut c_void);
+        fn vox_denoise_frame(state: *mut c_void, samples: *mut i16, count: c_uint, on: c_int);
     }
 
     #[test]
     fn rnnoise_is_linked() {
         // SAFETY: no arguments, returns a constant.
         assert_eq!(unsafe { rnnoise_get_frame_size() }, 480);
+    }
+
+    /// Runs `samples` through a fresh RNNoise state, 960 at a time (one denoise port frame).
+    fn denoise(samples: &mut [i16], on: bool) {
+        // SAFETY: null = built-in model; the state is destroyed below and only used in between.
+        let st = unsafe { rnnoise_create(std::ptr::null_mut()) };
+        assert!(!st.is_null());
+        for frame in samples.chunks_mut(960) {
+            // SAFETY: frame is a writable buffer of 960 samples, a multiple of the 480-sample RNNoise frame.
+            unsafe { vox_denoise_frame(st, frame.as_mut_ptr(), 960, c_int::from(on)) };
+        }
+        // SAFETY: created above, not used afterwards.
+        unsafe { rnnoise_destroy(st) };
+    }
+
+    fn rms(samples: &[i16]) -> f64 {
+        (samples.iter().map(|&s| f64::from(s) * f64::from(s)).sum::<f64>() / samples.len() as f64).sqrt()
+    }
+
+    #[test]
+    fn denoise_off_passes_through() {
+        let input: Vec<i16> = (0..960).map(|i| (8000.0 * (2.0 * std::f64::consts::PI * 440.0 * f64::from(i) / 48000.0).sin()) as i16).collect();
+        let mut output = input.clone();
+        denoise(&mut output, false);
+        assert_eq!(output, input);
+    }
+
+    #[test]
+    fn denoise_attenuates_noise() {
+        let mut x: u32 = 1;
+        let input: Vec<i16> = (0..960 * 50)
+            .map(|_| {
+                x = x.wrapping_mul(1_103_515_245).wrapping_add(12345);
+                ((x >> 16) % 16001) as i16 - 8000
+            })
+            .collect();
+        let mut output = input.clone();
+        denoise(&mut output, true);
+        let (before, after) = (rms(&input), rms(&output[output.len() - 960..]));
+        assert!(after < 0.5 * before, "RMS {after} after denoising, {before} before");
     }
 }

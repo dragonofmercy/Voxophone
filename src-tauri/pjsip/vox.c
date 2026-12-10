@@ -1,6 +1,7 @@
 /* Flat shim over pjsua, see vox.h. All functions except the callbacks run on the Rust SIP engine thread. */
 #include <pjsua-lib/pjsua.h>
 #include <windows.h>
+#include <rnnoise.h>
 #include "vox.h"
 
 #ifndef VOX_VERSION
@@ -13,6 +14,10 @@ static pjmedia_port *g_beep_port;
 static pjsua_conf_port_id g_beep_slot = PJSUA_INVALID_ID;
 static pjmedia_port *g_key_port;
 static pjsua_conf_port_id g_key_slot = PJSUA_INVALID_ID;
+/* Microphone denoiser: mic path 0 -> dn -> call. */
+static pjmedia_port *g_dn_port;
+static pjsua_conf_port_id g_dn_slot = PJSUA_INVALID_ID;
+static volatile LONG g_denoise_on = 1;
 /* Per call: capture stays disconnected from the call, including across the re-INVITEs of hold/resume. */
 static int g_muted[PJSUA_MAX_CALLS];
 
@@ -61,6 +66,19 @@ static void on_incoming_call(pjsua_acc_id acc_id, pjsua_call_id call_id, pjsip_r
     emit(VOX_EV_INCOMING, acc_id, call_id, 0, 0, NULL, remote, NULL);
 }
 
+/* The disconnecting call is still counted as active during its DISCONNECTED callback. */
+static int other_call_active(pjsua_call_id call_id)
+{
+    pjsua_call_id ids[PJSUA_MAX_CALLS];
+    unsigned i, count = PJ_ARRAY_SIZE(ids);
+    if (pjsua_enum_calls(ids, &count) != PJ_SUCCESS)
+        return 0;
+    for (i = 0; i < count; i++)
+        if (ids[i] != call_id && pjsua_call_is_active(ids[i]))
+            return 1;
+    return 0;
+}
+
 static void on_call_state(pjsua_call_id call_id, pjsip_event *e)
 {
     pjsua_call_info ci;
@@ -69,6 +87,8 @@ static void on_call_state(pjsua_call_id call_id, pjsip_event *e)
         return;
     if (ci.state == PJSIP_INV_STATE_DISCONNECTED && g_beep_slot != PJSUA_INVALID_ID)
         pjsua_conf_disconnect(g_beep_slot, 0); /* lets the sound device close once no call is left */
+    if (ci.state == PJSIP_INV_STATE_DISCONNECTED && g_dn_slot != PJSUA_INVALID_ID && !other_call_active(call_id))
+        pjsua_conf_disconnect(0, g_dn_slot); /* same, but kept for a call still alive (a consult ending, the first call held) */
     emit(VOX_EV_CALL_STATE, ci.acc_id, call_id, ci.last_status, ci.state, NULL, NULL, NULL);
 }
 
@@ -78,10 +98,13 @@ static void on_call_media_state(pjsua_call_id call_id)
     if (pjsua_call_get_info(call_id, &ci) != PJ_SUCCESS)
         return;
     if (ci.media_status == PJSUA_CALL_MEDIA_ACTIVE) {
-        /* Connecting to slot 0 opens the sound device: a failure here means no usable headset or speakers. */
+        /* Connecting to slot 0 opens the sound device: a failure here means no usable headset or speakers.
+           0 -> dn even when muted, so the denoiser hears continuous audio; a repeated connect (re-INVITE) is a no-op. */
         pj_status_t st = pjsua_conf_connect(ci.conf_slot, 0);
+        if (st == PJ_SUCCESS)
+            st = pjsua_conf_connect(0, g_dn_slot);
         if (st == PJ_SUCCESS && !g_muted[call_id])
-            st = pjsua_conf_connect(0, ci.conf_slot);
+            st = pjsua_conf_connect(g_dn_slot, ci.conf_slot);
         /* Held first: it clears the call's error in the UI state, which must not wipe the audio error. */
         emit(VOX_EV_HELD, ci.acc_id, call_id, 0, 0, NULL, NULL, NULL);
         if (st != PJ_SUCCESS)
@@ -144,6 +167,99 @@ static void on_mwi_info(pjsua_acc_id acc_id, pjsua_mwi_info *mwi_info)
         pj_memcpy(text, body->data, body->len);
     text[body ? body->len : 0] = '\0';
     emit(VOX_EV_MWI, acc_id, -1, 0, 0, text, NULL, NULL);
+}
+
+void vox_denoise_frame(void *state, pj_int16_t *samples, unsigned count, int on)
+{
+    float buf[480];
+    unsigned i, j;
+    if (!on)
+        return;
+    for (i = 0; i + 480 <= count; i += 480) {
+        for (j = 0; j < 480; j++)
+            buf[j] = samples[i + j];
+        rnnoise_process_frame((DenoiseState *)state, buf, buf);
+        for (j = 0; j < 480; j++)
+            samples[i + j] = (pj_int16_t)(buf[j] > 32767.f ? 32767 : buf[j] < -32768.f ? -32768 : buf[j]);
+    }
+}
+
+#define VOX_DN_SAMPLES 960 /* 20 ms at 48 kHz, the bridge ptime: 2 RNNoise frames */
+
+typedef struct dn_port {
+    pjmedia_port base;
+    pj_pool_t *pool;
+    DenoiseState *st;
+    pj_int16_t buf[VOX_DN_SAMPLES];
+} dn_port;
+
+/* Media thread. A frame put here comes back out of get_frame on the next bridge tick. */
+static pj_status_t dn_put_frame(pjmedia_port *port, pjmedia_frame *frame)
+{
+    dn_port *dn = (dn_port *)port;
+    if (frame->type == PJMEDIA_FRAME_TYPE_AUDIO && frame->size == sizeof(dn->buf)) {
+        pj_memcpy(dn->buf, frame->buf, sizeof(dn->buf));
+        vox_denoise_frame(dn->st, dn->buf, VOX_DN_SAMPLES, g_denoise_on != 0);
+    } else {
+        pj_bzero(dn->buf, sizeof(dn->buf)); /* idle heart-beat: nothing to denoise */
+    }
+    return PJ_SUCCESS;
+}
+
+static pj_status_t dn_get_frame(pjmedia_port *port, pjmedia_frame *frame)
+{
+    dn_port *dn = (dn_port *)port;
+    pj_memcpy(frame->buf, dn->buf, sizeof(dn->buf));
+    frame->size = sizeof(dn->buf);
+    frame->type = PJMEDIA_FRAME_TYPE_AUDIO;
+    return PJ_SUCCESS;
+}
+
+/* Runs once the bridge dropped its reference (the removal is queued to the media thread), so never under a put_frame. */
+static pj_status_t dn_on_destroy(pjmedia_port *port)
+{
+    dn_port *dn = (dn_port *)port;
+    rnnoise_destroy(dn->st);
+    pj_pool_release(dn->pool);
+    return PJ_SUCCESS;
+}
+
+/* Own pool, freed by dn_on_destroy, which may run after release_tones has freed g_pool. */
+static pj_status_t create_denoise(void)
+{
+    pj_str_t name = pj_str("denoise");
+    pj_pool_t *pool = pjsua_pool_create("vox-dn", 4096, 1024);
+    dn_port *dn;
+    pj_status_t st;
+    if (!pool)
+        return PJ_ENOMEM;
+    dn = PJ_POOL_ZALLOC_T(pool, dn_port);
+    dn->pool = pool;
+    dn->st = rnnoise_create(NULL);
+    if (!dn->st) {
+        pj_pool_release(pool);
+        return PJ_ENOMEM;
+    }
+    pjmedia_port_info_init(&dn->base.info, &name, PJMEDIA_SIG_CLASS_PORT_AUD('D', 'N'), 48000, 1, 16, VOX_DN_SAMPLES);
+    dn->base.put_frame = &dn_put_frame;
+    dn->base.get_frame = &dn_get_frame;
+    dn->base.on_destroy = &dn_on_destroy;
+    /* On failure vox_init fails and pjsua_destroy frees the pool with its factory. */
+    st = pjmedia_port_init_grp_lock(&dn->base, pool, NULL);
+    if (st != PJ_SUCCESS)
+        return st;
+    g_dn_port = &dn->base;
+    return pjsua_conf_add_port(pool, g_dn_port, &g_dn_slot);
+}
+
+static void release_denoise(void)
+{
+    if (g_dn_slot != PJSUA_INVALID_ID)
+        pjsua_conf_remove_port(g_dn_slot);
+    if (g_dn_port)
+        pjmedia_port_destroy(g_dn_port);
+    g_dn_slot = PJSUA_INVALID_ID;
+    g_dn_port = NULL;
 }
 
 static pj_status_t create_tonegen(const char *label, unsigned clock_rate, unsigned ptime, unsigned options, pjmedia_port **port, pjsua_conf_port_id *slot)
@@ -239,6 +355,8 @@ int vox_init(vox_event_cb cb, unsigned port)
         st = pjsua_set_null_snd_dev();
     if (st == PJ_SUCCESS)
         st = create_tones(media.clock_rate, media.audio_frame_ptime);
+    if (st == PJ_SUCCESS)
+        st = create_denoise();
     if (st != PJ_SUCCESS)
         vox_destroy();
     return st;
@@ -247,6 +365,7 @@ int vox_init(vox_event_cb cb, unsigned port)
 int vox_destroy(void)
 {
     pj_status_t st;
+    release_denoise();
     release_tones();
     /* No network: an unreachable server must not delay exit. Unregistration is sent before, by vox_remove_account. */
     st = pjsua_destroy2(PJSUA_DESTROY_NO_NETWORK);
@@ -399,7 +518,13 @@ int vox_mute(int call, int on)
     /* No media yet, or on hold (the mic is not connected then): on_call_media_state honours g_muted once the call is active. */
     if (ci.conf_slot == PJSUA_INVALID_ID || ci.media_status != PJSUA_CALL_MEDIA_ACTIVE)
         return PJ_SUCCESS;
-    return on ? pjsua_conf_disconnect(0, ci.conf_slot) : pjsua_conf_connect(0, ci.conf_slot);
+    return on ? pjsua_conf_disconnect(g_dn_slot, ci.conf_slot) : pjsua_conf_connect(g_dn_slot, ci.conf_slot);
+}
+
+int vox_set_denoise(int on)
+{
+    InterlockedExchange(&g_denoise_on, on ? 1 : 0);
+    return PJ_SUCCESS;
 }
 
 int vox_dtmf(int call, const char *digits)

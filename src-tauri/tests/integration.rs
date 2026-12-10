@@ -300,6 +300,67 @@ fn attended_transfer_a_to_c() {
     hang_up(engine, &rx, a_call, c_call);
 }
 
+/// A holds B and consults C, C hangs up: the microphone path of the held call must survive the consult's end (the shim
+/// drops the denoiser input only once no call is left), so resuming B brings its media back without error.
+#[test]
+#[ignore]
+fn consult_hangup_keeps_first_call_audio() {
+    let _guard = PJSUA.lock().unwrap_or_else(|e| e.into_inner());
+    let (engine, rx, a_call, b_call) = connected(&["a", "b", "c"]);
+    stays_up(&rx, Duration::from_secs(1));
+    engine.send(SipCommand::Hold(a_call, true));
+    held(&rx, a_call, true);
+    engine.send(SipCommand::MakeCall { key: "a".into(), uri: ext("VOX_TEST_EXT_C") });
+    let consult = outgoing(&rx, "a");
+    let c_call = wait(&rx, Duration::from_secs(10), "incoming event on c", |e| match e {
+        SipEvent::Incoming { key, call, .. } if key == "c" => Some(*call),
+        _ => None,
+    });
+    engine.send(SipCommand::Answer(c_call));
+    reach(&rx, &[consult, c_call], CallPhase::Confirmed);
+    stays_up(&rx, Duration::from_secs(1));
+    engine.send(SipCommand::Hangup(c_call));
+    reach(&rx, &[consult, c_call], CallPhase::Disconnected);
+    engine.send(SipCommand::Hold(a_call, false));
+    held(&rx, a_call, false);
+    stays_up(&rx, Duration::from_secs(1));
+    hang_up(engine, &rx, a_call, b_call);
+}
+
+/// Muting before the media exists, then unmuting once the call is up, connects the microphone path without error.
+#[test]
+#[ignore]
+fn mute_before_media_then_unmute() {
+    let _guard = PJSUA.lock().unwrap_or_else(|e| e.into_inner());
+    let (engine, rx) = registered(&["a", "b"]);
+    engine.send(SipCommand::MakeCall { key: "a".into(), uri: ext("VOX_TEST_EXT_B") });
+    let a_call = outgoing(&rx, "a");
+    engine.send(SipCommand::Mute(a_call, true));
+    let (mut b_call, mut muted) = (None, false);
+    while b_call.is_none() || !muted {
+        match wait(&rx, Duration::from_secs(10), "Muted and incoming event on b", |e| matches!(e, SipEvent::Incoming { .. } | SipEvent::Muted { .. }).then(|| e.clone())) {
+            SipEvent::Incoming { key, call, .. } if key == "b" => b_call = Some(call),
+            SipEvent::Muted { call, muted: m } => {
+                assert_eq!((call, m), (a_call, true));
+                muted = true;
+            }
+            _ => {}
+        }
+    }
+    let b_call = b_call.expect("B rings");
+    engine.send(SipCommand::Answer(b_call));
+    reach(&rx, &[a_call, b_call], CallPhase::Confirmed);
+    stays_up(&rx, Duration::from_secs(1));
+    engine.send(SipCommand::Mute(a_call, false));
+    wait(&rx, Duration::from_secs(5), "Muted false", |e| match e {
+        SipEvent::Muted { call, muted: false } if *call == a_call => Some(()),
+        SipEvent::Muted { call, muted: true } => panic!("call {call} still muted"),
+        SipEvent::MediaError { call, text } => panic!("media error on call {call}: {text}"),
+        _ => None,
+    });
+    hang_up(engine, &rx, a_call, b_call);
+}
+
 /// Call id of the next call placed by account `key`.
 fn outgoing(rx: &Receiver<SipEvent>, key: &str) -> CallId {
     wait(rx, Duration::from_secs(5), &format!("outgoing call of {key}"), |e| match e {
