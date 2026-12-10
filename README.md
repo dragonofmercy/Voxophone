@@ -1,106 +1,111 @@
 # Voxophone
 
-[![Dernière version](https://badgen.net/github/release/dragonofmercy/voxophone/stable?icon=github)](https://github.com/dragonofmercy/voxophone/releases/latest)
-[![Licence](https://badgen.net/github/license/dragonofmercy/voxophone)](LICENSE)
+[![Latest release](https://badgen.net/github/release/dragonofmercy/voxophone/stable?icon=github)](https://github.com/dragonofmercy/voxophone/releases/latest)
+[![License](https://badgen.net/github/license/dragonofmercy/voxophone)](LICENSE)
 [![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)](https://tauri.app/)
-[![Plateforme](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D6?logo=windows&logoColor=white)](https://www.microsoft.com/windows)
+[![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D6?logo=windows&logoColor=white)](https://www.microsoft.com/windows)
 
-Un softphone SIP léger pour Windows 10 et 11, pensé pour un serveur Asterisk.
+A lightweight SIP softphone for Windows 10 and 11, built for an Asterisk server.
 
-Voxophone tient dans une colonne étroite qu'on laisse dans un coin de l'écran. On choisit son compte, on tape un numéro, on appelle. Les postes des collègues s'affichent en dessous avec leur état, et un clic sur un poste qui sonne intercepte l'appel. Fermer la fenêtre ne coupe rien : Voxophone reste dans la zone de notification et continue de recevoir les appels.
+You pick an account, type a number and call. Your colleagues' extensions are shown below with their state, and clicking one that is ringing picks up the call. Closing the window does not hang anything up: Voxophone stays in the notification area and keeps receiving calls.
 
-## Fonctions
+The interface is in French. The labels quoted below are the ones you will see in the app, with their meaning in parentheses.
 
-- Plusieurs comptes SIP enregistrés en même temps, dont un compte par défaut pour les appels sortants. Une pastille montre l'état de l'enregistrement (vert, orange, rouge, gris), avec la raison en clair en cas d'échec.
-- Appels entrants et sortants, mise en attente, micro coupé, clavier DTMF.
-- Transfert direct et transfert supervisé.
-- Supervision de postes (BLF) : libre, en communication ou en train de sonner.
-- Interception d'un appel qui sonne chez un collègue, d'un clic sur son poste.
-- Signal discret quand un deuxième appel arrive pendant une communication.
-- Notification Windows et fenêtre au premier plan à chaque appel entrant.
-- Historique des appels récents, rappel d'un clic.
-- Choix du micro et du haut-parleur.
-- Lancement au démarrage de Windows (optionnel), directement dans la zone de notification.
-- Mises à jour automatiques : quand une nouvelle version sort, un bandeau propose de l'installer à l'ouverture de la fenêtre. Rien ne s'installe sans votre clic, ni pendant un appel.
+## Features
+
+- Several SIP accounts registered at the same time, one of them the default for outgoing calls. A dot shows the registration state (green, orange, red, grey), with the reason in plain words when it fails.
+- Incoming and outgoing calls, hold, mute, DTMF keypad.
+- Blind and attended transfer.
+- Hotkeys in a four-column grid: supervised extensions (BLF) showing free, busy, ringing or unavailable; speed dials; feature codes with a light; titles to group them.
+- Picking up a call ringing on a colleague's extension, with one click on its hotkey.
+- A local ringback tone while an outgoing call rings, a busy sound when it is refused, and a short sound when a call ends.
+- A discreet beep when a second call comes in during a call.
+- Voicemail button with the number of new messages.
+- Noise suppression on the microphone (RNNoise), can be turned off.
+- A Windows notification and the window brought to front on every incoming call.
+- Recent calls, with a right-click menu to call back or copy the number.
+- Choice of microphone, speaker and ringtone, with separate volumes.
+- Optional start with Windows, straight into the notification area.
+- Automatic updates: when a new version is out, a banner offers to install it when you open the window. Nothing is installed without your click, and never during a call.
 
 ## Installation
 
-Téléchargez l'installeur sur la [page des versions](https://github.com/dragonofmercy/voxophone/releases/latest) : `Voxophone_<version>_x64-setup.exe` ou le paquet `.msi` pour un déploiement géré. Il faut Windows 10 ou 11 et le runtime Microsoft Edge WebView2, déjà présent sur Windows 11 et sur un Windows 10 à jour.
+Download the installer from the [releases page](https://github.com/dragonofmercy/voxophone/releases/latest): `Voxophone_<version>_x64-setup.exe`, or the `.msi` package for managed deployment. You need Windows 10 or 11 and the Microsoft Edge WebView2 runtime, which is already installed on Windows 11 and on an up-to-date Windows 10.
 
-## Premier compte
+## First account
 
-Au premier lancement, Voxophone n'a aucun compte. Cliquez sur **Ajouter un compte** et remplissez le formulaire :
+On first launch Voxophone has no account. Click **Ajouter un compte** (add an account) and fill in the form:
 
-- **Nom affiché** : facultatif, sinon le compte porte le numéro du poste.
-- **Poste** : votre numéro interne.
-- **Mot de passe** : le secret SIP du poste.
-- **Serveur** : déjà rempli avec `198.51.100.250`.
+- **Nom affiché** (display name): optional, otherwise the account shows the extension number.
+- **Poste** (extension): your internal number.
+- **Mot de passe** (password): the SIP secret of the extension.
+- **Serveur** (server): the address of your Asterisk server.
 
-Enregistrez. La pastille passe au vert quand le serveur a accepté le compte. Si elle reste rouge, la raison s'affiche juste en dessous (mot de passe refusé, serveur injoignable) et Voxophone réessaie tout seul.
+Save. The dot turns green once the server has accepted the account. If it stays red, the reason is shown just below (password refused, server unreachable) and Voxophone keeps retrying on its own.
 
-La section **Avancé** du formulaire contient l'identifiant d'authentification (le numéro du poste par défaut) et le préfixe d'interception. Le port SIP local se règle dans la section **Avancé** des paramètres : par défaut, Windows en choisit un libre, ce qui permet de garder un autre softphone ouvert sur le même PC.
+The **Avancé** (advanced) part of the form holds the authentication user (the extension number by default), the pickup prefix and the voicemail number. The local SIP port is set in the **Avancé** section of the settings: by default Windows picks a free one, so another softphone can stay open on the same PC.
 
-Le mot de passe est rangé dans le Gestionnaire d'identification de Windows, jamais dans un fichier.
+The password is stored in the Windows Credential Manager, never in a file.
 
-## Supervision des postes (BLF)
+## Hotkeys and extension supervision (BLF)
 
-Dans le formulaire du compte, la section **Postes supervisés** liste les postes à suivre. Chacun apparaît ensuite dans la grille de la fenêtre principale, avec une icône de couleur :
+The **Hotkeys** grid of the account form holds the buttons shown in the main window, at the cell where you put them. Drag a button to move it, double-click it to edit it. A supervised extension shows its state with a coloured icon:
 
-- combiné blanc : libre, un clic l'appelle ;
-- combiné rouge avec une flèche : en communication ;
-- combiné jaune avec des ondes, cadre clignotant : il sonne, un clic intercepte l'appel ;
-- combiné barré gris : état inconnu (pas encore de réponse du serveur, ou supervision refusée).
+- white handset: free, a click calls it;
+- red handset with an arrow: in a call, a click still calls it;
+- yellow handset with waves and a blinking frame: ringing, a click picks up the call;
+- greyed out: unavailable (no device registered on the extension) or unknown (no answer from the server yet, or supervision refused).
 
-Un poste déconnecté (téléphone éteint, softphone fermé) apparaît libre : le serveur Asterisk annonce la même chose pour un poste libre et pour un poste injoignable.
+Pickup dials `**` followed by the extension, which is the directed pickup code of the server. The prefix can be changed under **Avancé** if another server uses a different code. Note that `*8` does not pick up a given extension: it is group pickup.
 
-L'interception compose `**` suivi du poste, qui est le code d'interception dirigée du serveur. Le préfixe se change dans **Avancé** si un autre serveur utilise un autre code. Attention, `*8` n'est pas l'interception d'un poste précis : c'est l'interception de groupe.
+## Transfers
 
-## Transferts
+During a call, click **Transférer** (transfer), or a supervised extension in the grid.
 
-Pendant un appel, cliquez sur **Transférer**, ou sur un poste de la grille BLF.
+- **Transfert direct** (blind transfer): the call goes straight to the chosen extension and you are free.
+- **Transfert supervisé** (attended transfer): the caller is put on hold and you call the recipient first. Once they accept, **Terminer le transfert** connects them. **Annuler** hangs up the consultation call and takes you back to the caller.
 
-- **Transfert direct** : l'appel part tout de suite vers le poste choisi, et vous êtes libéré.
-- **Transfert supervisé** : votre correspondant est mis en attente et vous appelez d'abord le destinataire. Quand il a accepté, **Terminer le transfert** les met en relation. **Annuler** raccroche l'appel de consultation et vous ramène à votre correspondant.
+## Server side
 
-## Mise en service sur le serveur
+The server accepts only one registered device per extension (`max_contacts = 1` with `remove_existing = true`). As soon as Voxophone registers on an extension, the device that was registered there, XTelsio for example, is disconnected without warning and stops receiving calls. You cannot run both side by side on the same extension: each user switches at once, closing the old softphone when setting up Voxophone.
 
-Le serveur n'accepte qu'un seul appareil enregistré par poste (`max_contacts = 1` avec `remove_existing = true`). Dès que Voxophone s'enregistre sur un poste, l'appareil qui y était enregistré, par exemple XTelsio, est déconnecté sans prévenir et ne reçoit plus d'appels. On ne peut donc pas faire tourner les deux en parallèle sur le même poste : chaque utilisateur bascule d'un coup, en fermant son ancien softphone au moment où il configure Voxophone.
+## Where the data lives
 
-## Où sont les données
+- Accounts, hotkeys and settings: `%APPDATA%\com.voxophone.app\accounts.json`
+- Call history: `%APPDATA%\com.voxophone.app\history.json`
+- Passwords: Windows Credential Manager, service `Voxophone`
 
-- Comptes, postes supervisés et réglages : `%APPDATA%\com.voxophone.app\accounts.json`
-- Historique des appels : `%APPDATA%\com.voxophone.app\history.json`
-- Mots de passe : Gestionnaire d'identification de Windows, service `Voxophone`
+An unreadable or hand-edited `accounts.json` is never overwritten: it is moved aside as `accounts.json.<timestamp>.bak` and Voxophone starts without accounts.
 
-Un fichier `accounts.json` illisible ou modifié à la main n'est jamais écrasé : il est mis de côté sous `accounts.json.<horodatage>.bak` et Voxophone démarre sans compte.
+## Building from source
 
-## Compiler depuis les sources
-
-Il faut [Rust](https://rustup.rs), [Node.js](https://nodejs.org), Git, la CLI Tauri (`cargo install tauri-cli`) et Visual Studio Build Tools avec la charge de travail C++ (MSBuild et le SDK Windows 10).
+You need [Rust](https://rustup.rs), [Node.js](https://nodejs.org), Git, the Tauri CLI (`cargo install tauri-cli`) and Visual Studio Build Tools with the C++ workload (MSBuild and the Windows 10 SDK).
 
 ```
 .\build.ps1
 ```
 
-Le script télécharge et compile PJSIP (`scripts\build-pjsip.ps1`, une seule fois), installe les dépendances npm si besoin, puis lance `cargo tauri build`. Les installeurs MSI et NSIS sont écrits dans `src-tauri\target\release\bundle\`.
+The script downloads and builds PJSIP and RNNoise (`scripts\build-pjsip.ps1`, once), installs the npm dependencies if needed, then runs `cargo tauri build`. The MSI and NSIS installers are written to `src-tauri\target\release\bundle\`.
 
-PJSIP est compilé avec le jeu d'outils MSVC le plus récent installé (v143 pour Visual Studio 2022, v145 pour Visual Studio 18). Pour en imposer un autre : `.\scripts\build-pjsip.ps1 -Toolset v143`.
+PJSIP is built with the newest MSVC toolset installed (v143 for Visual Studio 2022, v145 for Visual Studio 18). To force another one: `.\scripts\build-pjsip.ps1 -Toolset v143`.
 
-`build.ps1` signe les fichiers de mise à jour avec la clé du mainteneur (`..\keys\updater.key`, hors du dépôt). Sans cette clé, compilez sans signature :
+`build.ps1` signs the update files with the maintainer's key (`..\keys\updater.key`, outside the repository). Without that key, build without signing:
 
 ```
 .\scripts\build-pjsip.ps1
 cargo tauri build --config '{\"bundle\":{\"createUpdaterArtifacts\":false}}'
 ```
 
-## Avertissement IA
+## AI disclosure
 
-Cette application est développée avec l'aide de [Claude Code](https://claude.com/claude-code), un assistant de programmation. Je décide de ce qui est construit, je relis les changements, et je teste chaque fonction à la main avant de la publier.
+This application is developed with the help of [Claude Code](https://claude.com/claude-code), a coding assistant. I decide what gets built, review the changes, and test every feature by hand before releasing it.
 
-## Licence
+## License
 
-Voxophone est distribué sous licence GNU General Public License version 3 uniquement (GPL-3.0-only). Le texte complet est dans `LICENSE`.
+Voxophone is released under the GNU General Public License version 3 only (GPL-3.0-only). The full text is in `LICENSE`.
 
-Voxophone utilise [PJSIP](https://www.pjsip.org) (pjproject 2.18), de Teluu, pour toute la partie SIP et audio. PJSIP est sous double licence, GNU GPL version 2 ou ultérieure, ou licence commerciale de Teluu. Voxophone l'utilise sous la GPL : les bibliothèques PJSIP sont compilées depuis les sources officielles et liées statiquement dans l'exécutable, qui est donc lui-même couvert par la GPL v3. Le code source de PJSIP est disponible sur [github.com/pjsip/pjproject](https://github.com/pjsip/pjproject).
+Voxophone uses [PJSIP](https://www.pjsip.org) (pjproject 2.18) by Teluu for all the SIP and audio work. PJSIP is dual-licensed under the GNU GPL version 2 or later, or a commercial license from Teluu. Voxophone uses it under the GPL: the PJSIP libraries are built from the official sources and linked statically into the executable, which is therefore itself covered by the GPL v3. The PJSIP source code is available at [github.com/pjsip/pjproject](https://github.com/pjsip/pjproject).
 
-La sonnerie par défaut est "Téléphone fixe sonnerie" (ID 0063) de [La Sonothèque](https://lasonotheque.org), son libre de droits.
+Noise suppression uses [RNNoise](https://github.com/xiph/rnnoise) (v0.2) by Xiph.Org, under the BSD-3-Clause license.
+
+The default ringtone is "Téléphone fixe sonnerie" (ID 0063) from [La Sonothèque](https://lasonotheque.org), a royalty-free sound.
