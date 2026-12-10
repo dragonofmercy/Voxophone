@@ -8,6 +8,6 @@ defineProps<{ hotkey: Hotkey }>();
 <template>
     <span class="flex min-w-0 flex-col items-start gap-0.5">
         <span v-if="hotkey.name" class="max-w-full truncate" :class="{ 'text-muted': hotkey.showTarget }">{{ hotkey.name }}</span>
-        <span v-if="hotkey.showTarget || !hotkey.name" class="max-w-full truncate">{{ hotkey.target }}</span>
+        <span v-if="hotkey.showTarget || !hotkey.name" class="max-w-full truncate text-2xs">{{ hotkey.target }}</span>
     </span>
 </template>

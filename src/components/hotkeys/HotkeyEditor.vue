@@ -145,7 +145,7 @@ function remove() {
                 v-for="(e, i) in cells"
                 :key="i"
                 :data-position="i"
-                class="group relative h-12 rounded-md"
+                class="group relative h-11 rounded-md"
                 :class="[e ? '' : 'border border-dashed', over === i ? 'outline-2 outline-accent' : '']"
                 @dragover.prevent="hover(i)"
                 @dragleave="over === i && (over = null)"
@@ -156,7 +156,7 @@ function remove() {
                     <div
                         tabindex="0"
                         draggable="true"
-                        class="flex h-full min-w-0 cursor-grab items-center gap-1.5 rounded-md border bg-card pr-9 pl-2 font-semibold active:cursor-grabbing text-text focus-visible:border-accent/50 focus-visible:outline-none"
+                        class="flex h-full min-w-0 cursor-grab items-center gap-2 rounded-md border bg-card pr-9 pl-2 font-semibold active:cursor-grabbing text-text focus-visible:border-accent/50 focus-visible:outline-none"
                         :aria-label="t('hotkeys.editor.cellLabel', { target: e.kind === 'separator' ? t('hotkeys.kinds.separator') : e.target, name: e.name, position: i + 1 })"
                         :title="t('hotkeys.editor.drag')"
                         @dblclick="edit(e)"

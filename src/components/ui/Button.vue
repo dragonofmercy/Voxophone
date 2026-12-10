@@ -34,7 +34,7 @@ export const buttonVariants = cva(
                 /** Transfer buttons. */
                 tight: "h-8.5 ps-2 pe-3 text-base",
                 /** Hotkey tiles. */
-                tile: "h-12 min-w-0 px-2 text-base",
+                tile: "h-11 min-w-0 px-2 gap-2 text-base",
                 /** Compact keypad digits of the call strip (30x24 with the border), hotkey remove cross. */
                 key: "h-5.5 w-7 px-0 text-sm",
             },
