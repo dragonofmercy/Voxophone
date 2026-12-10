@@ -63,7 +63,7 @@ pub fn show_window(app: &AppHandle) {
     let _ = window.set_focus();
 }
 
-const SETTINGS_SIZE: (f64, f64) = (760.0, 520.0);
+const SETTINGS_SIZE: (f64, f64) = (900.0, 520.0);
 
 /// Logical inner height of the main window.
 fn main_height(app: &AppHandle) -> Option<f64> {
