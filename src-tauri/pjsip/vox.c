@@ -14,6 +14,10 @@ static pjmedia_port *g_beep_port;
 static pjsua_conf_port_id g_beep_slot = PJSUA_INVALID_ID;
 static pjmedia_port *g_key_port;
 static pjsua_conf_port_id g_key_slot = PJSUA_INVALID_ID;
+/* Local ringback: Asterisk sends 180 Ringing without SDP, so an outgoing call hears nothing unless we play it. */
+static pjmedia_port *g_ringback_port;
+static pjsua_conf_port_id g_ringback_slot = PJSUA_INVALID_ID;
+static int g_ringback[PJSUA_MAX_CALLS];
 /* Microphone denoiser: mic path 0 -> dn -> call. */
 static pjmedia_port *g_dn_port;
 static pjsua_conf_port_id g_dn_slot = PJSUA_INVALID_ID;
@@ -66,6 +70,38 @@ static void on_incoming_call(pjsua_acc_id acc_id, pjsua_call_id call_id, pjsip_r
     emit(VOX_EV_INCOMING, acc_id, call_id, 0, 0, NULL, remote, NULL);
 }
 
+static void ringback_start(pjsua_call_id call_id)
+{
+    pjmedia_tone_desc tone;
+    int i;
+    if (g_ringback[call_id] || g_ringback_slot == PJSUA_INVALID_ID)
+        return;
+    g_ringback[call_id] = 1;
+    for (i = 0; i < PJSUA_MAX_CALLS; i++)
+        if (i != call_id && g_ringback[i])
+            return; /* already playing for another call */
+    pj_bzero(&tone, sizeof(tone));
+    tone.freq1 = 440; /* French ringback: 440 Hz, 1.5 s on, 3.5 s off */
+    tone.on_msec = 1500;
+    tone.off_msec = 3500;
+    pjmedia_tonegen_stop(g_ringback_port);
+    if (pjmedia_tonegen_play(g_ringback_port, 1, &tone, PJMEDIA_TONEGEN_LOOP) == PJ_SUCCESS)
+        pjsua_conf_connect(g_ringback_slot, 0);
+}
+
+static void ringback_stop(pjsua_call_id call_id)
+{
+    int i;
+    if (!g_ringback[call_id])
+        return;
+    g_ringback[call_id] = 0;
+    for (i = 0; i < PJSUA_MAX_CALLS; i++)
+        if (g_ringback[i])
+            return;
+    pjsua_conf_disconnect(g_ringback_slot, 0); /* lets the idle sound device close */
+    pjmedia_tonegen_stop(g_ringback_port);
+}
+
 /* The disconnecting call is still counted as active during its DISCONNECTED callback. */
 static int other_call_active(pjsua_call_id call_id)
 {
@@ -85,6 +121,11 @@ static void on_call_state(pjsua_call_id call_id, pjsip_event *e)
     PJ_UNUSED_ARG(e);
     if (pjsua_call_get_info(call_id, &ci) != PJ_SUCCESS)
         return;
+    /* 180 without early media: play it locally. 183 with SDP brings the server's own tone through on_call_media_state. */
+    if (ci.state == PJSIP_INV_STATE_EARLY && ci.role == PJSIP_ROLE_UAC && ci.last_status == 180 && ci.media_status == PJSUA_CALL_MEDIA_NONE)
+        ringback_start(call_id);
+    else if (ci.state >= PJSIP_INV_STATE_CONNECTING)
+        ringback_stop(call_id);
     if (ci.state == PJSIP_INV_STATE_DISCONNECTED && g_beep_slot != PJSUA_INVALID_ID)
         pjsua_conf_disconnect(g_beep_slot, 0); /* lets the sound device close once no call is left */
     if (ci.state == PJSIP_INV_STATE_DISCONNECTED && g_dn_slot != PJSUA_INVALID_ID && !other_call_active(call_id))
@@ -97,6 +138,8 @@ static void on_call_media_state(pjsua_call_id call_id)
     pjsua_call_info ci;
     if (pjsua_call_get_info(call_id, &ci) != PJ_SUCCESS)
         return;
+    if (ci.media_status != PJSUA_CALL_MEDIA_NONE)
+        ringback_stop(call_id); /* early media replaces the local ringback */
     if (ci.media_status == PJSUA_CALL_MEDIA_ACTIVE) {
         /* Connecting to slot 0 opens the sound device: a failure here means no usable headset or speakers.
            0 -> dn even when muted, so the denoiser hears continuous audio; a repeated connect (re-INVITE) is a no-op. */
@@ -273,7 +316,7 @@ static pj_status_t create_tonegen(const char *label, unsigned clock_rate, unsign
     return pjsua_conf_add_port(g_pool, *port, slot);
 }
 
-/* Waiting beep and keypad tone generators, connected to the playback slot on demand (the ringtone plays in Rust, ring.rs). */
+/* Waiting beep, keypad tone and ringback generators, connected to the playback slot on demand (the ringtone plays in Rust, ring.rs). */
 static pj_status_t create_tones(unsigned clock_rate, unsigned ptime)
 {
     pj_status_t st;
@@ -281,11 +324,20 @@ static pj_status_t create_tones(unsigned clock_rate, unsigned ptime)
     if (!g_pool)
         return PJ_ENOMEM;
     st = create_tonegen("beep", clock_rate, ptime, 0, &g_beep_port, &g_beep_slot);
-    return st == PJ_SUCCESS ? create_tonegen("keys", clock_rate, ptime, 0, &g_key_port, &g_key_slot) : st;
+    if (st == PJ_SUCCESS)
+        st = create_tonegen("keys", clock_rate, ptime, 0, &g_key_port, &g_key_slot);
+    return st == PJ_SUCCESS ? create_tonegen("ringback", clock_rate, ptime, 0, &g_ringback_port, &g_ringback_slot) : st;
 }
 
 static void release_tones(void)
 {
+    if (g_ringback_slot != PJSUA_INVALID_ID)
+        pjsua_conf_remove_port(g_ringback_slot);
+    if (g_ringback_port)
+        pjmedia_port_destroy(g_ringback_port);
+    g_ringback_slot = PJSUA_INVALID_ID;
+    g_ringback_port = NULL;
+    pj_bzero(g_ringback, sizeof(g_ringback));
     if (g_key_slot != PJSUA_INVALID_ID)
         pjsua_conf_remove_port(g_key_slot);
     if (g_key_port)
