@@ -4,9 +4,11 @@
         "cancel": "Annuler",
         "close": "Fermer",
         "confirmTitle": "Demande de confirmation",
+        "decrease": "Diminuer",
         "default": "Par défaut",
         "edit": "Modifier",
         "extension": "Poste",
+        "increase": "Augmenter",
         "keypad": "Clavier",
         "no": "Non",
         "noAccount": "Aucun compte configuré",
@@ -213,8 +215,7 @@
         "advanced": {
             "network": "Réseau",
             "sipPort": "Port SIP local (0 = automatique)",
-            "sipPortHint": "Pris en compte au prochain démarrage.",
-            "sipPortInvalid": "Le port SIP doit être un nombre entre 0 et 65535."
+            "sipPortHint": "Pris en compte au prochain démarrage."
         },
         "accounts": {
             "extension": "Poste {extension}",

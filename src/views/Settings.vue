@@ -8,7 +8,7 @@ import AccountForm from "../components/AccountForm.vue";
 import Button from "../components/ui/Button.vue";
 import ConfirmDialog from "../components/ui/ConfirmDialog.vue";
 import ErrorMessage from "../components/ui/ErrorMessage.vue";
-import Input from "../components/ui/Input.vue";
+import NumberInput from "../components/ui/NumberInput.vue";
 import NavItem from "../components/ui/NavItem.vue";
 import Select from "../components/ui/Select.vue";
 import SettingsGroup from "../components/ui/SettingsGroup.vue";
@@ -64,7 +64,6 @@ const title = () => {
 // Filled from the first config only: saving defaults before it would overwrite the real settings.
 const saved = ref<Settings | null>(null);
 const settings = ref<Settings | null>(null);
-const port = ref("0");
 const devices = ref<AudioDevice[]>([]);
 const devicesLoaded = ref(false);
 const version = ref("");
@@ -97,7 +96,6 @@ watchEffect(() => {
     if (!store.loaded || saved.value) return;
     saved.value = { ...store.config.settings };
     settings.value = { ...store.config.settings };
-    port.value = String(store.config.settings.sipPort);
 });
 
 // The saved device stays selectable when it is unplugged, so opening the window never changes it.
@@ -148,16 +146,6 @@ function save(change: Partial<Settings>) {
             if (c && settings.value) Object.assign(settings.value, { autostart: c.settings.autostart, ringtone: c.settings.ringtone });
         });
     });
-}
-
-function savePort() {
-    const p = port.value.trim();
-    if (!/^\d+$/.test(p) || Number(p) > 65535) {
-        rowError.value = { field: "sipPort", message: t("settings.advanced.sipPortInvalid") };
-        return;
-    }
-    if (Number(p) !== settings.value!.sipPort) save({ sipPort: Number(p) });
-    else rowError.value = null;
 }
 
 const label = (a: Account) => a.displayName.trim() || a.extension;
@@ -232,8 +220,17 @@ function remove() {
                 </template>
 
                 <SettingsGroup v-else-if="store.section === 'advanced'" :heading="t('settings.advanced.network')">
-                    <SettingsRow as="label" :icon="Network" :title="t('settings.advanced.sipPort')" :error="errorOf('sipPort')" :description="t('settings.advanced.sipPortHint')">
-                        <Input v-model="port" class="w-24" inputmode="numeric" autocomplete="off" :aria-label="t('settings.advanced.sipPort')" @change="savePort" />
+                    <SettingsRow :icon="Network" :title="t('settings.advanced.sipPort')" :error="errorOf('sipPort')" :description="t('settings.advanced.sipPortHint')">
+                        <NumberInput
+                            v-model="settings.sipPort"
+                            class="w-32"
+                            :max="65535"
+                            autocomplete="off"
+                            :aria-label="t('settings.advanced.sipPort')"
+                            :decrease-label="t('common.decrease')"
+                            :increase-label="t('common.increase')"
+                            @change="(v: number) => save({ sipPort: v })"
+                        />
                     </SettingsRow>
                 </SettingsGroup>
             </template>
