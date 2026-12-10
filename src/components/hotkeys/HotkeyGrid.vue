@@ -21,7 +21,7 @@ const cells = computed(() => gridCells(account.value?.hotkeys ?? []));
         <div class="grid grid-cols-4 gap-1">
             <template v-for="(e, i) in cells" :key="i">
                 <component :is="BY_KIND[e.kind]" v-if="e" :hotkey="e" :account-key="account.key" />
-                <div v-else aria-hidden="true" class="h-8 rounded-md border border-dashed border-dr"></div>
+                <div v-else aria-hidden="true" class="h-12 rounded-md border border-dashed border-dr"></div>
             </template>
         </div>
     </section>

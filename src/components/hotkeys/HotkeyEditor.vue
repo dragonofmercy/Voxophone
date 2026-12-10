@@ -145,7 +145,7 @@ function remove() {
                 v-for="(e, i) in cells"
                 :key="i"
                 :data-position="i"
-                class="group relative h-8 rounded-md"
+                class="group relative h-12 rounded-md"
                 :class="[e ? '' : 'border border-dashed', over === i ? 'outline-2 outline-accent' : '']"
                 @dragover.prevent="hover(i)"
                 @dragleave="over === i && (over = null)"
