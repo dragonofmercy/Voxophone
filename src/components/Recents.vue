@@ -59,11 +59,11 @@ function callBack(e: HistoryEntry) {
                     </thead>
                 </table>
             </div>
-            <p v-if="!recent.length" class="m-0 flex flex-1 flex-col items-center justify-center gap-2 text-dim">
+            <p v-if="!recent.length" class="m-0 flex flex-1 flex-col bg-background items-center justify-center gap-2 text-dim">
                 <Coffee :size="24" aria-hidden="true" />
                 {{ t("recents.empty") }}
             </p>
-            <div v-else :class="['min-h-0 flex-1 overflow-y-auto', GUTTER]">
+            <div v-else :class="['min-h-0 flex-1 overflow-y-auto bg-background', GUTTER]">
                 <table class="w-full table-fixed border-collapse text-sm">
                     <colgroup>
                         <col v-for="(c, i) in COLS" :key="i" :class="c" />
