@@ -51,6 +51,7 @@ function go(id: string) {
         store.form = null;
         store.error = null;
     }
+    rowError.value = null;
     store.section = id;
 }
 
@@ -116,7 +117,7 @@ const fileName = (path: string) => path.split(/[\\/]/).pop() || path;
 
 // Rust test-decodes the file on save and refuses it when it cannot be read.
 function pickRingtone() {
-    store.error = null;
+    rowError.value = null;
     open({ multiple: false, directory: false, filters: [{ name: t("settings.audio.audioFiles"), extensions: ["wav", "mp3", "ogg", "flac"] }] }).then((path) => {
         if (typeof path === "string") save({ ringtone: path });
     }, store.fail);
@@ -129,17 +130,22 @@ const preview = () =>
         if (s) previewVolumes(s.micVolume, s.speakerVolume, s.ringVolume).catch(store.fail);
     });
 
+// A failed save shows under the row of the changed setting.
+const rowError = ref<{ field: keyof Settings; message: string } | null>(null);
+const errorOf = (field: keyof Settings) => (rowError.value?.field === field ? rowError.value.message : null);
+
 function save(change: Partial<Settings>) {
     const next = { ...settings.value!, ...change };
+    const field = Object.keys(change)[0] as keyof Settings;
     settings.value = next;
     store.error = null;
+    rowError.value = null;
     // A failed autostart toggle still saves the rest: re-read the config either way.
     saveSettings(next).catch((e) => {
-        store.fail(e);
+        rowError.value = { field, message: String(e) };
         // The toggle shows what Windows actually got (a failed autostart change keeps the old value).
         store.reloadConfig().then((c) => {
             if (c && settings.value) Object.assign(settings.value, { autostart: c.settings.autostart, ringtone: c.settings.ringtone });
-            store.fail(e);
         });
     });
 }
@@ -147,11 +153,11 @@ function save(change: Partial<Settings>) {
 function savePort() {
     const p = port.value.trim();
     if (!/^\d+$/.test(p) || Number(p) > 65535) {
-        store.error = t("settings.advanced.sipPortInvalid");
+        rowError.value = { field: "sipPort", message: t("settings.advanced.sipPortInvalid") };
         return;
     }
     if (Number(p) !== settings.value!.sipPort) save({ sipPort: Number(p) });
-    else store.error = null;
+    else rowError.value = null;
 }
 
 const label = (a: Account) => a.displayName.trim() || a.extension;
@@ -178,39 +184,39 @@ function remove() {
 
             <template v-if="settings && saved">
                 <SettingsGroup v-if="store.section === 'general'">
-                    <SettingsRow :icon="Power" :title="t('settings.general.autostart')">
+                    <SettingsRow :icon="Power" :title="t('settings.general.autostart')" :error="errorOf('autostart')">
                         <Switch :model-value="settings.autostart" :aria-label="t('settings.general.autostart')" @update:model-value="(v: boolean) => save({ autostart: v })" />
                     </SettingsRow>
-                    <SettingsRow :icon="PanelBottom" :title="t('settings.general.keepInTray')" :description="t('settings.general.keepInTrayHint')">
+                    <SettingsRow :icon="PanelBottom" :title="t('settings.general.keepInTray')" :error="errorOf('keepInTray')" :description="t('settings.general.keepInTrayHint')">
                         <Switch :model-value="settings.keepInTray" :aria-label="t('settings.general.keepInTray')" @update:model-value="(v: boolean) => save({ keepInTray: v })" />
                     </SettingsRow>
-                    <SettingsRow :icon="AppWindow" :title="t('settings.general.showOnCall')" :description="t('settings.general.showOnCallHint')">
+                    <SettingsRow :icon="AppWindow" :title="t('settings.general.showOnCall')" :error="errorOf('showOnCall')" :description="t('settings.general.showOnCallHint')">
                         <Switch :model-value="settings.showOnCall" :aria-label="t('settings.general.showOnCall')" @update:model-value="(v: boolean) => save({ showOnCall: v })" />
                     </SettingsRow>
                 </SettingsGroup>
 
                 <template v-else-if="store.section === 'audio'">
                     <SettingsGroup>
-                        <SettingsRow :icon="Mic" :title="t('settings.audio.microphone')">
+                        <SettingsRow :icon="Mic" :title="t('settings.audio.microphone')" :error="errorOf('capture')">
                             <Select class="w-64" :model-value="settings.capture ?? ''" :options="options(true, saved.capture)" :label="t('settings.audio.microphone')" @update:model-value="(v: string) => save({ capture: v || null })" />
                         </SettingsRow>
                         <!-- Sliders are heard while dragged (preview, not saved) and save on release: accounts.json is written on each save. -->
-                        <SettingsRow :icon="AudioLines" :title="t('settings.audio.micVolume')">
-                            <Slider v-model="settings.micVolume" :max="200" :label="t('settings.audio.micVolume')" @input="preview" @change="save({})" />
+                        <SettingsRow :icon="AudioLines" :title="t('settings.audio.micVolume')" :error="errorOf('micVolume')">
+                            <Slider v-model="settings.micVolume" :max="200" :label="t('settings.audio.micVolume')" @input="preview" @change="save({ micVolume: settings.micVolume })" />
                         </SettingsRow>
-                        <SettingsRow :icon="AudioWaveform" :title="t('settings.audio.noiseSuppression')" :description="t('settings.audio.noiseSuppressionHint')">
+                        <SettingsRow :icon="AudioWaveform" :title="t('settings.audio.noiseSuppression')" :error="errorOf('noiseSuppression')" :description="t('settings.audio.noiseSuppressionHint')">
                             <Switch :model-value="settings.noiseSuppression" :aria-label="t('settings.audio.noiseSuppression')" @update:model-value="(v: boolean) => save({ noiseSuppression: v })" />
                         </SettingsRow>
-                        <SettingsRow :icon="Speaker" :title="t('settings.audio.speaker')">
+                        <SettingsRow :icon="Speaker" :title="t('settings.audio.speaker')" :error="errorOf('playback')">
                             <Select class="w-64" :model-value="settings.playback ?? ''" :options="options(false, saved.playback)" :label="t('settings.audio.speaker')" @update:model-value="(v: string) => save({ playback: v || null })" />
                         </SettingsRow>
-                        <SettingsRow :icon="Volume2" :title="t('settings.audio.speakerVolume')">
-                            <Slider v-model="settings.speakerVolume" :max="200" :label="t('settings.audio.speakerVolume')" @input="preview" @change="save({})" />
+                        <SettingsRow :icon="Volume2" :title="t('settings.audio.speakerVolume')" :error="errorOf('speakerVolume')">
+                            <Slider v-model="settings.speakerVolume" :max="200" :label="t('settings.audio.speakerVolume')" @input="preview" @change="save({ speakerVolume: settings.speakerVolume })" />
                         </SettingsRow>
                     </SettingsGroup>
 
                     <SettingsGroup :heading="t('settings.audio.ring')">
-                        <SettingsRow :icon="Music" :title="t('settings.audio.ringtone')" :description="settings.ringtone ? fileName(settings.ringtone) : t('common.default')">
+                        <SettingsRow :icon="Music" :title="t('settings.audio.ringtone')" :error="errorOf('ringtone') || store.app.ringError" :description="settings.ringtone ? fileName(settings.ringtone) : t('common.default')">
                             <div class="flex shrink-0 gap-1">
                                 <Button size="sm" @click="pickRingtone">{{ t("settings.audio.change") }}</Button>
                                 <Button size="sm" :disabled="!settings.ringtone" @click="save({ ringtone: null })">{{ t("common.default") }}</Button>
@@ -219,15 +225,14 @@ function remove() {
                                 >
                             </div>
                         </SettingsRow>
-                        <SettingsRow :icon="Volume2" :title="t('settings.audio.ringVolume')">
-                            <Slider v-model="settings.ringVolume" :label="t('settings.audio.ringVolume')" @input="preview" @change="save({})" />
+                        <SettingsRow :icon="Volume2" :title="t('settings.audio.ringVolume')" :error="errorOf('ringVolume')">
+                            <Slider v-model="settings.ringVolume" :label="t('settings.audio.ringVolume')" @input="preview" @change="save({ ringVolume: settings.ringVolume })" />
                         </SettingsRow>
                     </SettingsGroup>
-                    <ErrorMessage v-if="store.app.ringError" class="selectable -mt-3 mb-5">{{ store.app.ringError }}</ErrorMessage>
                 </template>
 
                 <SettingsGroup v-else-if="store.section === 'advanced'" :heading="t('settings.advanced.network')">
-                    <SettingsRow as="label" :icon="Network" :title="t('settings.advanced.sipPort')" :description="t('settings.advanced.sipPortHint')">
+                    <SettingsRow as="label" :icon="Network" :title="t('settings.advanced.sipPort')" :error="errorOf('sipPort')" :description="t('settings.advanced.sipPortHint')">
                         <Input v-model="port" class="w-24" inputmode="numeric" autocomplete="off" :aria-label="t('settings.advanced.sipPort')" @change="savePort" />
                     </SettingsRow>
                 </SettingsGroup>
