@@ -178,13 +178,13 @@ function remove() {
 
             <template v-if="settings && saved">
                 <SettingsGroup v-if="store.section === 'general'">
-                    <SettingsRow as="label" :icon="Power" :title="t('settings.general.autostart')">
+                    <SettingsRow :icon="Power" :title="t('settings.general.autostart')">
                         <Switch :model-value="settings.autostart" :aria-label="t('settings.general.autostart')" @update:model-value="(v: boolean) => save({ autostart: v })" />
                     </SettingsRow>
-                    <SettingsRow as="label" :icon="PanelBottom" :title="t('settings.general.keepInTray')" :description="t('settings.general.keepInTrayHint')">
+                    <SettingsRow :icon="PanelBottom" :title="t('settings.general.keepInTray')" :description="t('settings.general.keepInTrayHint')">
                         <Switch :model-value="settings.keepInTray" :aria-label="t('settings.general.keepInTray')" @update:model-value="(v: boolean) => save({ keepInTray: v })" />
                     </SettingsRow>
-                    <SettingsRow as="label" :icon="AppWindow" :title="t('settings.general.showOnCall')" :description="t('settings.general.showOnCallHint')">
+                    <SettingsRow :icon="AppWindow" :title="t('settings.general.showOnCall')" :description="t('settings.general.showOnCallHint')">
                         <Switch :model-value="settings.showOnCall" :aria-label="t('settings.general.showOnCall')" @update:model-value="(v: boolean) => save({ showOnCall: v })" />
                     </SettingsRow>
                 </SettingsGroup>
@@ -198,7 +198,7 @@ function remove() {
                         <SettingsRow :icon="AudioLines" :title="t('settings.audio.micVolume')">
                             <Slider v-model="settings.micVolume" :max="200" :label="t('settings.audio.micVolume')" @input="preview" @change="save({})" />
                         </SettingsRow>
-                        <SettingsRow as="label" :icon="AudioWaveform" :title="t('settings.audio.noiseSuppression')" :description="t('settings.audio.noiseSuppressionHint')">
+                        <SettingsRow :icon="AudioWaveform" :title="t('settings.audio.noiseSuppression')" :description="t('settings.audio.noiseSuppressionHint')">
                             <Switch :model-value="settings.noiseSuppression" :aria-label="t('settings.audio.noiseSuppression')" @update:model-value="(v: boolean) => save({ noiseSuppression: v })" />
                         </SettingsRow>
                         <SettingsRow :icon="Speaker" :title="t('settings.audio.speaker')">
