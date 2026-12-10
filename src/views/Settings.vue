@@ -9,6 +9,8 @@ import Button from "../components/ui/Button.vue";
 import ConfirmDialog from "../components/ui/ConfirmDialog.vue";
 import ErrorMessage from "../components/ui/ErrorMessage.vue";
 import NumberInput from "../components/ui/NumberInput.vue";
+import TailwindLogo from "../components/logos/TailwindLogo.vue";
+import VueLogo from "../components/logos/VueLogo.vue";
 import NavItem from "../components/ui/NavItem.vue";
 import Select from "../components/ui/Select.vue";
 import SettingsGroup from "../components/ui/SettingsGroup.vue";
@@ -265,8 +267,8 @@ function remove() {
                 <SettingsGroup :heading="t('settings.about.thirdParty')">
                     <SettingsRow :icon="Info" title="PJSIP" description="2.18 - GPL-2.0-or-later - Teluu" />
                     <SettingsRow :icon="Info" title="RNNoise" description="v0.2 - BSD-3-Clause - Xiph.Org" />
-                    <SettingsRow :icon="Info" title="Vue" description="3.5 - MIT - Evan You" />
-                    <SettingsRow :icon="Info" title="Tailwind CSS" description="4.3 - MIT - Tailwind Labs" />
+                    <SettingsRow :icon="VueLogo" title="Vue" description="3.5 - MIT - Evan You" />
+                    <SettingsRow :icon="TailwindLogo" title="Tailwind CSS" description="4.3 - MIT - Tailwind Labs" />
                 </SettingsGroup>
             </template>
         </SettingsPane>
