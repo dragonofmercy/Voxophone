@@ -12,7 +12,7 @@ const props = defineProps<{ class?: HTMLAttributes["class"] }>();
     <span :class="cn('relative shrink-0', props.class)">
         <input v-bind="$attrs" v-model="model" type="checkbox" role="switch" class="peer absolute h-px w-px opacity-0" />
         <span
-            class="block h-6 w-11 rounded-full border bg-input transition-[border-color,background-color] in-[label:hover]:border-accent peer-checked:border-accent-hi peer-checked:bg-accent/50 peer-focus-visible:ring-3 peer-focus-visible:ring-cyan/30 after:m-[3px] after:block after:size-4 after:rounded-full after:bg-muted after:transition-[translate,background-color] after:content-[''] peer-checked:after:translate-x-5 peer-checked:after:bg-white"
+            class="block h-6 w-11 rounded-full border bg-input transition-[border-color,background-color] peer-checked:border-accent peer-checked:bg-accent/50 peer-focus-visible:ring-3 peer-focus-visible:ring-cyan/30 after:m-[3px] after:block after:size-4 after:rounded-full after:bg-muted after:transition-[translate,background-color] after:content-[''] peer-checked:after:translate-x-5 peer-checked:after:bg-white"
         ></span>
     </span>
 </template>

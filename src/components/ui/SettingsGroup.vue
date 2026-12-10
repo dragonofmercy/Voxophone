@@ -9,6 +9,6 @@ const props = defineProps<{ heading?: string; class?: HTMLAttributes["class"] }>
 <template>
     <section :class="cn('mb-5', props.class)">
         <h2 v-if="heading" class="m-0 mb-2 text-sm font-medium text-muted">{{ heading }}</h2>
-        <div class="divide-y rounded-md border bg-card"><slot /></div>
+        <div class="divide-y divide-dr rounded-md border bg-card"><slot /></div>
     </section>
 </template>
