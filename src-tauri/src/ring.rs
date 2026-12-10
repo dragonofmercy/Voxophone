@@ -1,5 +1,5 @@
 //! Incoming-call ringtone, played with rodio on its own thread (WASAPI output devices through cpal).
-//! Also the busy sound of a rejected outgoing call. The waiting beep and the ringback stay PJSIP tones (vox.c).
+//! Also the one-shot sounds: busy (rejected outgoing call) and hang-up (end of an answered call). The waiting beep and the ringback stay PJSIP tones (vox.c).
 use crate::i18n::t;
 use crate::store::{volume_level, Settings, MAX_CALL_VOLUME, MAX_RING_VOLUME};
 use rodio::buffer::SamplesBuffer;
@@ -15,6 +15,8 @@ use std::time::{Duration, Instant};
 const DEFAULT_TONE: &[u8] = include_bytes!("../sounds/ring.ogg");
 /// Played once when an outgoing call is rejected or busy.
 const BUSY_TONE: &[u8] = include_bytes!("../sounds/busy.ogg");
+/// Played once when an answered call ends.
+const HANG_UP_TONE: &[u8] = include_bytes!("../sounds/hang-up.ogg");
 /// Ringtones are read whole into memory.
 const MAX_FILE: u64 = 20 * 1024 * 1024;
 const TEST_LENGTH: Duration = Duration::from_secs(5);
@@ -33,8 +35,8 @@ struct Ring {
 enum Cmd {
     /// Loops until `Stop`, or for the given time (test).
     Play(Ring, Option<Duration>),
-    /// Busy sound, once; never cuts a real ring.
-    Busy(Ring),
+    /// A one-shot sound (busy, hang-up); never cuts a real ring.
+    Once(Ring, &'static [u8]),
     Stop,
     /// Stops a test only, never a real ring.
     StopTest,
@@ -69,10 +71,22 @@ impl Ringer {
 
     /// Busy sound at the speaker (call) volume, on the call playback device.
     pub fn busy(&self, s: &Settings) {
-        self.send(Cmd::Busy(Ring {
-            volume: volume_level(s.speaker_volume, MAX_CALL_VOLUME),
-            ..ring(s)
-        }));
+        self.once(s, BUSY_TONE);
+    }
+
+    /// Hang-up sound, like the busy one.
+    pub fn hang_up(&self, s: &Settings) {
+        self.once(s, HANG_UP_TONE);
+    }
+
+    fn once(&self, s: &Settings, tone: &'static [u8]) {
+        self.send(Cmd::Once(
+            Ring {
+                volume: volume_level(s.speaker_volume, MAX_CALL_VOLUME),
+                ..ring(s)
+            },
+            tone,
+        ));
     }
 
     pub fn stop(&self) {
@@ -123,11 +137,11 @@ fn run(rx: Receiver<Cmd>, gain: Arc<AtomicU32>, report: impl Fn(Option<String>))
                 sink = None;
                 until = None;
             }
-            // A test or the busy sound never cuts a real ring.
-            Cmd::Play(_, Some(_)) | Cmd::Busy(_) if sink.is_some() && until.is_none() => {}
-            Cmd::Busy(ring) => {
+            // A test or a one-shot sound never cuts a real ring.
+            Cmd::Play(_, Some(_)) | Cmd::Once(..) if sink.is_some() && until.is_none() => {}
+            Cmd::Once(ring, tone) => {
                 drop(sink.take());
-                let samples = decode(&BUSY_TONE.into());
+                let samples = decode(&tone.into());
                 let length = samples.as_ref().and_then(|s| s.total_duration()).unwrap_or_default();
                 gain.store(ring.volume.to_bits(), Ordering::Relaxed);
                 sink = samples.and_then(|s| open_sink(&ring, s, false, gain.clone()));
@@ -263,6 +277,7 @@ mod tests {
     fn tones_play_through_a_48k_mixer() {
         assert!(audible_through_mixer(&DEFAULT_TONE.into()) > 0);
         assert!(audible_through_mixer(&BUSY_TONE.into()) > 0);
+        assert!(audible_through_mixer(&HANG_UP_TONE.into()) > 0);
         let ogg = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/tone-44100.ogg");
         assert!(audible_through_mixer(&std::fs::read(ogg).unwrap().into()) > 0);
     }

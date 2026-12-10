@@ -85,6 +85,8 @@ pub enum Effect {
     StopRing,
     /// An outgoing call was rejected or found the line busy: the busy sound plays once (ring.rs).
     Busy,
+    /// An answered call ended: play the hang-up sound.
+    HangUp,
     History(HistoryEntry),
 }
 
@@ -311,6 +313,8 @@ impl AppState {
                     entry.busy = true;
                     let reason = t(if *code == 603 { "call.declined" } else { "call.busy" });
                     self.ended = Some(EndedView { call: c, reason, at_ms: now_ms });
+                } else if c.since_ms.is_some() {
+                    fx.push(Effect::HangUp);
                 }
                 fx.push(Effect::History(entry));
                 if !self.busy() {
@@ -403,10 +407,16 @@ mod tests {
         // Answered then ended: no busy sound, whatever the code.
         s.apply(&out(1), 0);
         s.apply(&phase(1, CallPhase::Confirmed), 1);
-        assert!(!s.apply(&end(1, 486), 2).contains(&Effect::Busy));
-        // Incoming call rejected: not ours to signal.
+        let fx = s.apply(&end(1, 486), 2);
+        assert!(!fx.contains(&Effect::Busy) && fx.contains(&Effect::HangUp));
+        // Incoming call rejected: not ours to signal, and never answered: no hang-up sound either.
         s.apply(&incoming(2), 0);
-        assert!(!s.apply(&end(2, 486), 1).contains(&Effect::Busy));
+        let fx = s.apply(&end(2, 486), 1);
+        assert!(!fx.contains(&Effect::Busy) && !fx.contains(&Effect::HangUp));
+        // Answered incoming call ended.
+        s.apply(&incoming(3), 0);
+        s.apply(&phase(3, CallPhase::Confirmed), 1);
+        assert!(s.apply(&end(3, 200), 2).contains(&Effect::HangUp));
     }
 
     #[test]
@@ -444,8 +454,7 @@ mod tests {
         s.apply(&phase(1, CallPhase::Confirmed), 1000);
         s.apply(&incoming(2), 2000);
         let fx = s.apply(&phase(1, CallPhase::Disconnected), 5000);
-        assert!(matches!(fx[0], Effect::History(_)));
-        assert_eq!(fx[1], Effect::Ring);
+        assert!(matches!(&fx[..], [Effect::HangUp, Effect::History(_), Effect::Ring]));
         assert!(s.waiting.is_none());
         assert_eq!(s.calls.len(), 1);
         assert_eq!(s.calls[0].call, 2);
@@ -507,16 +516,19 @@ mod tests {
         let fx = s.apply(&phase(1, CallPhase::Disconnected), 8500);
         assert_eq!(
             fx,
-            vec![Effect::History(HistoryEntry {
-                key: "a".into(),
-                remote: "201".into(),
-                name: "201".into(),
-                incoming: true,
-                answered: true,
-                at_ms: 100,
-                duration_s: 7,
-                busy: false,
-            })]
+            vec![
+                Effect::HangUp,
+                Effect::History(HistoryEntry {
+                    key: "a".into(),
+                    remote: "201".into(),
+                    name: "201".into(),
+                    incoming: true,
+                    answered: true,
+                    at_ms: 100,
+                    duration_s: 7,
+                    busy: false,
+                })
+            ]
         );
         assert!(s.calls.is_empty());
 
@@ -576,7 +588,7 @@ mod tests {
     fn queued_call_moves_up_when_the_call_ends() {
         let mut s = three_calls();
         let fx = s.apply(&phase(1, CallPhase::Disconnected), 4);
-        assert!(matches!(&fx[..], [Effect::History(_), Effect::Ring]));
+        assert!(matches!(&fx[..], [Effect::HangUp, Effect::History(_), Effect::Ring]));
         assert_eq!((s.calls[0].call, s.waiting.as_ref().unwrap().call), (2, 3));
         assert!(s.queue.is_empty());
     }
