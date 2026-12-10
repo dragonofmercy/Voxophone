@@ -32,7 +32,7 @@ pub fn run() {
         // The main window remembers its position, size and maximized state; the settings window is placed beside it by tray.rs.
         .plugin(
             tauri_plugin_window_state::Builder::new()
-                .with_state_flags(tauri_plugin_window_state::StateFlags::POSITION | tauri_plugin_window_state::StateFlags::SIZE | tauri_plugin_window_state::StateFlags::MAXIMIZED)
+                .with_state_flags(tauri_plugin_window_state::StateFlags::POSITION | tauri_plugin_window_state::StateFlags::SIZE)
                 .with_denylist(&["settings"])
                 // New file: the old `.window-state.json` was saved without SIZE (width/height 0), and restoring it
                 // shrank the window to nothing.

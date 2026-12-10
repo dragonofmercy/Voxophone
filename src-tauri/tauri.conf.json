@@ -10,7 +10,7 @@
   },
   "app": {
     "windows": [
-      { "label": "main", "create": false, "visible": false, "title": "Voxophone", "width": 760, "height": 700, "minWidth": 640, "minHeight": 700, "resizable": true, "maximizable": true, "theme": "Dark", "backgroundColor": "#0a1628" }
+      { "label": "main", "create": false, "visible": false, "title": "Voxophone", "width": 760, "height": 700, "minWidth": 640, "minHeight": 700, "resizable": true, "maximizable": false, "theme": "Dark", "backgroundColor": "#0a1628" }
     ],
     "security": {
       "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:"
