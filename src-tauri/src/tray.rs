@@ -2,7 +2,7 @@ use crate::i18n::t;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, Theme, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, Theme, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 const TRAY_ID: &str = "main";
 static QUITTING: AtomicBool = AtomicBool::new(false);
@@ -134,6 +134,17 @@ pub fn open_window(app: &AppHandle, section: &str) {
                 Some((x, y)) => builder.position(x, y),
                 None => builder.center(),
             };
+            // Owned by the main window (stays above it, minimizes with it), which it blocks while open.
+            let builder = match app.get_webview_window("main") {
+                Some(main) => match builder.parent(&main) {
+                    Ok(builder) => builder,
+                    Err(e) => {
+                        eprintln!("tray: settings window parent failed: {e}");
+                        return;
+                    }
+                },
+                None => builder,
+            };
             let built = builder
                 .title(t("tray.settingsWindow"))
                 .inner_size(SETTINGS_SIZE.0, height)
@@ -144,7 +155,18 @@ pub fn open_window(app: &AppHandle, section: &str) {
                 .background_color(tauri::window::Color(0x0a, 0x16, 0x28, 0xff))
                 .build();
             match built {
-                Ok(window) => window,
+                Ok(window) => {
+                    let app = app.clone();
+                    window.on_window_event(move |e| {
+                        if let WindowEvent::Destroyed = e {
+                            if let Some(main) = app.get_webview_window("main") {
+                                let _ = main.set_enabled(true);
+                                let _ = main.set_focus();
+                            }
+                        }
+                    });
+                    window
+                }
                 // A concurrent call may have built it first (duplicate label): show that one.
                 Err(_) => match app.get_webview_window("settings") {
                     Some(window) => window,
@@ -153,6 +175,10 @@ pub fn open_window(app: &AppHandle, section: &str) {
             }
         }
     };
+    // Blocked while the settings are open, incoming calls included: they are answered once the settings are closed.
+    if let Some(main) = app.get_webview_window("main") {
+        let _ = main.set_enabled(false);
+    }
     let _ = window.unminimize();
     let _ = window.show();
     let _ = window.set_focus();
