@@ -1,0 +1,271 @@
+{
+    "common": {
+        "back": "Back",
+        "cancel": "Cancel",
+        "close": "Close",
+        "confirmTitle": "Confirmation",
+        "decrease": "Decrease",
+        "default": "Default",
+        "edit": "Edit",
+        "extension": "Extension",
+        "increase": "Increase",
+        "keypad": "Keypad",
+        "no": "No",
+        "noAccount": "No account set up",
+        "remove": "Delete",
+        "save": "Save",
+        "settings": "Settings",
+        "unknown": "Unknown",
+        "yes": "Yes"
+    },
+    "main": {
+        "held": "{name} - on hold",
+        "waiting": "Call waiting: {name}",
+        "showKeypad": "Show keypad",
+        "hideKeypad": "Hide keypad"
+    },
+    "accounts": {
+        "picker": "Default account",
+        "count": "{count} accounts",
+        "failed": "Account {name}: {reason}",
+        "reg": {
+            "off": "Not registered",
+            "registering": "Registering",
+            "ok": "Registered",
+            "failed": "Registration failed"
+        }
+    },
+    "accountForm": {
+        "titleNew": "New account",
+        "titleEdit": "Edit account",
+        "displayName": "Display name",
+        "password": "Password",
+        "passwordUnchanged": "Unchanged",
+        "server": "Server",
+        "advanced": "Advanced",
+        "authUser": "Authentication username",
+        "pickupPrefix": "Pickup prefix",
+        "voicemailNumber": "Voicemail number",
+        "errors": {
+            "extension": "The extension is required and may only contain digits.",
+            "password": "The password is required.",
+            "server": "The server is required.",
+            "pickupPrefix": "The pickup prefix is required.",
+            "voicemailNumber": "The voicemail number is required."
+        }
+    },
+    "hotkeys": {
+        "title": "Hotkeys",
+        "item": "{target} {name}, {state}",
+        "state": {
+            "idle": "available",
+            "busy": "busy",
+            "ringing": "ringing",
+            "unavailable": "unavailable",
+            "unknown": "unknown"
+        },
+        "editor": {
+            "cellLabel": "{target} {name}, cell {position}. Enter to edit, Alt + arrows to move.",
+            "remove": "Remove",
+            "removeItem": "Remove {target}",
+            "removeMessage": "Remove the {target} button?",
+            "add": "Add a button",
+            "addTitle": "Add a button",
+            "editTitle": "Edit button",
+            "namePlaceholder": "Optional",
+            "label": "Label",
+            "digitsOnly": "The extension may only contain digits.",
+            "duplicate": "{target} already has a supervised button.",
+            "drag": "Drag to move, double-click to edit",
+            "kind": "Type",
+            "target": "Number or code",
+            "title": "Title",
+            "inCall": "During a call",
+            "inCallTransfer": "Transfer the call",
+            "inCallDtmf": "Send as DTMF",
+            "inCallNone": "Do nothing",
+            "targetInvalid": "Only digits, * and # are allowed.",
+            "titleRequired": "The title is required.",
+            "showTarget": "Show the number",
+            "inHistory": "Show in the log"
+        },
+        "speedDialItem": "{target} {name}, speed dial",
+        "codeState": {
+            "on": "on",
+            "off": "off"
+        },
+        "kinds": {
+            "blf": "Extension (BLF)",
+            "speedDial": "Speed dial",
+            "code": "Code with light",
+            "separator": "Separator"
+        }
+    },
+    "call": {
+        "panel": "Current call",
+        "incoming": "Incoming call",
+        "calling": "Calling...",
+        "ringing": "Ringing...",
+        "connecting": "Connecting...",
+        "connected": "Connected",
+        "held": "On hold",
+        "via": "via {account}",
+        "answer": "Answer",
+        "decline": "Decline",
+        "hold": "Hold",
+        "mute": "Mute",
+        "transfer": "Transfer",
+        "hangup": "Hang up",
+        "transferRefused": "Transfer refused",
+        "holdFailed": "Could not put the call on hold",
+        "muteFailed": "Could not mute the microphone",
+        "unmuteFailed": "Could not unmute the microphone",
+        "transferFailed": "Could not transfer the call",
+        "audioUnavailable": "Audio unavailable",
+        "audioError": "Audio error",
+        "busy": "Busy",
+        "declined": "Call declined"
+    },
+    "dial": {
+        "placeholder": "Number",
+        "label": "Number to call",
+        "call": "Call",
+        "voicemailLabel": "Voicemail | Voicemail, {count} new message | Voicemail, {count} new messages"
+    },
+    "recents": {
+        "title": "Log",
+        "voicemail": "Voicemail",
+        "direction": "Direction",
+        "date": "Date",
+        "name": "Name",
+        "number": "Number",
+        "account": "Account",
+        "duration": "Duration",
+        "outgoing": "Outgoing call",
+        "incoming": "Incoming call",
+        "missed": "Missed call",
+        "busy": "Busy or declined",
+        "item": "{kind}: {name}, {when}",
+        "call": "Call",
+        "copyNumber": "Copy number",
+        "remove": "Remove from the list",
+        "empty": "Radio silence, the phone is taking a nap.",
+        "count": "No calls | {count} call | {count} calls",
+        "clear": "Clear history",
+        "clearConfirm": "Clear the whole call history?",
+        "clearDetail": "This cannot be undone.",
+        "clearAction": "Clear"
+    },
+    "transfer": {
+        "title": "Transfer",
+        "placeholder": "Number or extension",
+        "label": "Destination number",
+        "blind": "Blind transfer",
+        "attended": "Attended transfer",
+        "completing": "Transferring...",
+        "consulting": "Consulting: {status}",
+        "online": "connected",
+        "dialing": "calling...",
+        "complete": "Complete transfer"
+    },
+    "update": {
+        "available": "Voxophone {version} is available",
+        "current": "Current version: {version}. Voxophone restarts to finish the update.",
+        "later": "Later",
+        "busy": "Not possible during a call",
+        "downloading": "Downloading {progress} %",
+        "installNow": "Install now",
+        "install": "Install",
+        "failed": "Update failed: {error}"
+    },
+    "settings": {
+        "sections": {
+            "general": "General",
+            "audio": "Audio",
+            "accounts": "Accounts",
+            "advanced": "Advanced",
+            "about": "About"
+        },
+        "general": {
+            "language": "Language",
+            "languageSystem": "System",
+            "languageEn": "English",
+            "languageFr": "Français",
+            "autostart": "Start with Windows",
+            "keepInTray": "Minimize to the system tray",
+            "keepInTrayHint": "Keep Voxophone running after closing the application window",
+            "showOnCall": "Show the window on a call",
+            "showOnCallHint": "Brings the Voxophone window to front on every incoming call"
+        },
+        "audio": {
+            "microphone": "Microphone",
+            "micVolume": "Microphone volume",
+            "noiseSuppression": "Noise suppression",
+            "noiseSuppressionHint": "Reduces the noise around you (building work, keyboard) for the other party",
+            "speaker": "Speaker",
+            "speakerVolume": "Speaker volume",
+            "ring": "Ringtone",
+            "ringtone": "Ringtone sound",
+            "change": "Change...",
+            "stopTest": "Stop the ringtone",
+            "test": "Play the ringtone for a few seconds",
+            "stop": "Stop",
+            "try": "Test",
+            "ringVolume": "Ringtone volume",
+            "defaultDevice": "Default (Windows)",
+            "absentDevice": "{name} (missing)",
+            "audioFiles": "Audio"
+        },
+        "advanced": {
+            "network": "Network",
+            "sipPort": "Local SIP port (0 = automatic)",
+            "sipPortHint": "Applied at the next start."
+        },
+        "accounts": {
+            "extension": "Extension {extension}",
+            "busy": "Not possible during a call on this account",
+            "add": "Add an account",
+            "removeMessage": "Delete the account {name}?",
+            "removeDetail": "Its saved password will be deleted too."
+        },
+        "about": {
+            "version": "Version {version}",
+            "license": "License",
+            "thirdParty": "Third-party components"
+        }
+    },
+    "tray": {
+        "open": "Open",
+        "settings": "Settings",
+        "quit": "Quit",
+        "settingsWindow": "Settings - Voxophone"
+    },
+    "notifications": {
+        "incomingCall": "Incoming call",
+        "callFrom": "Call from {name}"
+    },
+    "registration": {
+        "missingPassword": "Missing password",
+        "badCredentials": "Wrong password or username",
+        "unreachable": "Server unreachable",
+        "error": "Registration error ({code})"
+    },
+    "errors": {
+        "saveConfig": "Could not save the configuration",
+        "savePassword": "Could not save the password",
+        "unknownAccount": "Unknown account",
+        "sipEngineUnavailable": "SIP engine unavailable",
+        "ringtoneRefused": "Ringtone refused: {reason}.",
+        "autostartDev": "Starting with Windows cannot be changed from a development build",
+        "autostartHklm": "Voxophone is still set to start for all users (HKLM registry): remove that entry as an administrator",
+        "clearHistory": "Could not clear the history",
+        "removeHistory": "Could not remove the call from the log"
+    },
+    "ring": {
+        "unreadable": "Custom ringtone unreadable, default ringtone used.",
+        "notFound": "file not found",
+        "tooLarge": "file too large (20 MB at most)",
+        "readFailed": "file unreadable",
+        "unknownFormat": "unrecognized audio format"
+    }
+}

@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { AppWindow, AudioLines, AudioWaveform, PanelBottom, Info, Mic, Music, Network, Play, Plus, Square, Power, Scale, SlidersHorizontal, Speaker, UserRound, Volume2, Wrench, Star, Trash, UserPen, PhoneCall } from "@lucide/vue";
+import { AppWindow, Languages, AudioLines, AudioWaveform, PanelBottom, Info, Mic, Music, Network, Play, Plus, Square, Power, Scale, SlidersHorizontal, Speaker, UserRound, Volume2, Wrench, Star, Trash, UserPen, PhoneCall } from "@lucide/vue";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
-import { nextTick, onMounted, onUnmounted, ref, watchEffect } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, watchEffect } from "vue";
 import AccountForm from "../components/AccountForm.vue";
 import Button from "../components/ui/Button.vue";
 import ConfirmDialog from "../components/ui/ConfirmDialog.vue";
@@ -113,6 +113,12 @@ const options = (input: boolean, current: string | null) =>
         devicesLoaded.value,
     );
 
+const languages = computed(() => [
+    { value: "system", label: t("settings.general.languageSystem") },
+    { value: "en", label: t("settings.general.languageEn") },
+    { value: "fr", label: t("settings.general.languageFr") },
+]);
+
 const fileName = (path: string) => path.split(/[\\/]/).pop() || path;
 
 // Rust test-decodes the file on save and refuses it when it cannot be read.
@@ -174,6 +180,9 @@ function remove() {
 
             <template v-if="settings && saved">
                 <SettingsGroup v-if="store.section === 'general'">
+                    <SettingsRow :icon="Languages" :title="t('settings.general.language')" :error="errorOf('language')">
+                        <Select class="w-64" :model-value="settings.language" :options="languages" :label="t('settings.general.language')" @update:model-value="(v: string) => save({ language: v })" />
+                    </SettingsRow>
                     <SettingsRow :icon="Power" :title="t('settings.general.autostart')" :error="errorOf('autostart')">
                         <Switch :model-value="settings.autostart" :aria-label="t('settings.general.autostart')" @update:model-value="(v: boolean) => save({ autostart: v })" />
                     </SettingsRow>

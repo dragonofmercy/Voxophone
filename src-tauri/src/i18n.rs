@@ -1,15 +1,42 @@
-//! User-visible texts, from the catalog shared with the frontend (`src/locales/<locale>.json`): nested keys, `{name}` placeholders.
+//! User-visible texts, from the catalogs shared with the frontend (`src/locales/<locale>.json`, kept in sync by `catalogs_match`): nested keys, `{name}` placeholders.
 use serde_json::Value;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::LazyLock;
 
-// Only French for now: a language setting comes later, this is the one place the Rust side picks the catalog.
-const CATALOG: &str = include_str!("../../src/locales/fr.json");
+static FR: LazyLock<Value> = LazyLock::new(|| serde_json::from_str(include_str!("../../src/locales/fr.json")).expect("src/locales/fr.json is not valid JSON"));
+static EN: LazyLock<Value> = LazyLock::new(|| serde_json::from_str(include_str!("../../src/locales/en.json")).expect("src/locales/en.json is not valid JSON"));
+// Unit tests across the crate assert French texts; no test switches the locale (it is process-wide).
+static FRENCH: AtomicBool = AtomicBool::new(cfg!(test));
 
-static MESSAGES: LazyLock<Value> = LazyLock::new(|| serde_json::from_str(CATALOG).expect("src/locales/fr.json is not valid JSON"));
+/// Picks the catalog from the `language` setting ("system", "en" or "fr") and returns the locale used ("en" or "fr").
+/// "system" follows the Windows locale: French for any fr-*, else English.
+pub fn set_language(language: &str) -> &'static str {
+    let french = match language {
+        "fr" => true,
+        "en" => false,
+        _ => sys_locale::get_locale().is_some_and(|l| l.to_ascii_lowercase().starts_with("fr")),
+    };
+    FRENCH.store(french, Ordering::Relaxed);
+    locale()
+}
 
-/// The text of a dotted key (`call.holdFailed`); a missing key returns the key itself.
+/// The locale in use: "en" or "fr".
+pub fn locale() -> &'static str {
+    if FRENCH.load(Ordering::Relaxed) {
+        "fr"
+    } else {
+        "en"
+    }
+}
+
+fn lookup<'a>(catalog: &'a Value, key: &str) -> Option<&'a str> {
+    key.split('.').try_fold(catalog, |v, k| v.get(k)).and_then(Value::as_str)
+}
+
+/// The text of a dotted key (`call.holdFailed`) in the current locale; a missing key returns the key itself.
 pub fn t(key: &str) -> String {
-    match key.split('.').try_fold(&*MESSAGES, |v, k| v.get(k)).and_then(Value::as_str) {
+    let catalog = if FRENCH.load(Ordering::Relaxed) { &*FR } else { &*EN };
+    match lookup(catalog, key) {
         Some(text) => text.to_string(),
         None => {
             missing(key);
@@ -60,9 +87,40 @@ mod tests {
 
     #[test]
     fn catalog_parses_and_keys_resolve() {
-        assert!(MESSAGES.is_object());
         assert_eq!(t("tray.quit"), "Quitter");
         assert_eq!(t("errors.saveConfig"), "Impossible d'enregistrer la configuration");
+        assert_eq!(lookup(&EN, "tray.quit"), Some("Quit"));
+    }
+
+    /// Both catalogs have exactly the same keys, and the same placeholders in each text.
+    #[test]
+    fn catalogs_match() {
+        fn walk(fr: &Value, en: &Value, path: &str) {
+            match (fr, en) {
+                (Value::Object(a), Value::Object(b)) => {
+                    let mut ka: Vec<_> = a.keys().collect();
+                    let mut kb: Vec<_> = b.keys().collect();
+                    ka.sort();
+                    kb.sort();
+                    assert_eq!(ka, kb, "keys differ under {path}");
+                    for k in ka {
+                        walk(&a[k], &b[k], &format!("{path}.{k}"));
+                    }
+                }
+                (Value::String(a), Value::String(b)) => {
+                    let names = |s: &str| {
+                        let mut v: Vec<String> = s.split('{').skip(1).filter_map(|p| p.split_once('}').map(|(n, _)| n.to_string())).collect();
+                        v.sort();
+                        v.dedup();
+                        v
+                    };
+                    assert_eq!(names(a), names(b), "placeholders differ at {path}");
+                    assert_eq!(a.matches(" | ").count(), b.matches(" | ").count(), "plural forms differ at {path}");
+                }
+                _ => panic!("type differs at {path}"),
+            }
+        }
+        walk(&FR, &EN, "");
     }
 
     #[test]

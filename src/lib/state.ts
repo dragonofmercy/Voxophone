@@ -3,7 +3,7 @@ import { check, type Update } from "@tauri-apps/plugin-updater";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { markRaw, reactive } from "vue";
 import { getConfig, getHistory, getState, openWindow } from "./api";
-import { t } from "./i18n";
+import { setLocale, t } from "./i18n";
 import type { Account, AppState, BlfState, Config, EndedView, HistoryEntry } from "./types";
 
 /** How long the call panel stays on a busy or declined call. */
@@ -24,8 +24,11 @@ export function duration(s: number) {
 export const view = getCurrentWindow().label;
 
 class Store {
-    app: AppState = { accounts: [], calls: [], blf: [], waiting: null, failedDials: 0, ringError: null, ended: null };
-    config: Config = { accounts: [], settings: { autostart: false, keepInTray: true, showOnCall: true, noiseSuppression: true, capture: null, playback: null, sipPort: 0, ringtone: null, micVolume: 100, speakerVolume: 100, ringVolume: 100 } };
+    app: AppState = { accounts: [], calls: [], blf: [], waiting: null, failedDials: 0, ringError: null, ended: null, locale: "en" };
+    config: Config = {
+        accounts: [],
+        settings: { autostart: false, keepInTray: true, showOnCall: true, noiseSuppression: true, capture: null, playback: null, sipPort: 0, ringtone: null, micVolume: 100, speakerVolume: 100, ringVolume: 100, language: "system" },
+    };
     history: HistoryEntry[] = [];
     /** Last failed command, shown under the account bar until the next action. */
     error: string | null = null;
@@ -83,6 +86,7 @@ class Store {
     // shortcut: history and config are re-read on every state event (both small and local); add a dedicated event if BLF traffic makes this noticeable.
     private apply(s: AppState) {
         this.app = s;
+        setLocale(s.locale);
         const at = s.ended?.atMs ?? null;
         if (this.endedAt !== undefined && at !== null && at !== this.endedAt) {
             this.ended = s.ended;

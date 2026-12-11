@@ -40,8 +40,9 @@ pub fn run() {
                 .build(),
         )
         .setup(move |app| {
-            tray::create(app.handle())?;
+            // The config first: it sets the language of the tray menu.
             app::start(app.handle())?;
+            tray::create(app.handle())?;
             if !hidden {
                 tray::show_window(app.handle());
             }

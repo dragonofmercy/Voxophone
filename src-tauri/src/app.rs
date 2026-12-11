@@ -30,13 +30,14 @@ pub struct App {
 pub fn start(handle: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let dir = handle.path().app_data_dir()?;
     let cfg = store::load(&dir);
+    let locale = crate::i18n::set_language(&cfg.settings.language);
     let (tx, rx) = channel();
     let engine = SipEngine::start(cfg.settings.sip_port, tx).map_err(|e| eprintln!("sip: {e}")).ok();
     let h = handle.clone();
     let ringer = Ringer::start(move |error| h.state::<App>().set_ring_error(&h, error));
     handle.manage(App {
         engine: Mutex::new(engine),
-        state: Mutex::default(),
+        state: Mutex::new(AppState { locale: locale.into(), ..AppState::default() }),
         cfg: Mutex::new(cfg),
         dir,
         secrets: Box::new(KeyringSecrets),
@@ -243,6 +244,9 @@ impl App {
                 mic: settings.mic_volume,
                 speaker: settings.speaker_volume,
             });
+        }
+        if settings.language != old.language {
+            self.state.lock().unwrap().locale = crate::i18n::set_language(&settings.language).into();
         }
         if settings.noise_suppression != old.noise_suppression {
             self.send(SipCommand::SetNoiseSuppression(settings.noise_suppression));

@@ -43,8 +43,16 @@ pub fn set_default_account(app: State<'_, App>, handle: AppHandle, key: String) 
 }
 
 #[tauri::command]
-pub fn save_settings(app: State<'_, App>, settings: Settings) -> Res {
-    app.save_settings(settings)
+pub fn save_settings(handle: AppHandle, app: State<'_, App>, settings: Settings) -> Res {
+    let language = settings.language.clone();
+    let changed = language != app.cfg.lock().unwrap().settings.language;
+    let result = app.save_settings(settings);
+    if changed && app.cfg.lock().unwrap().settings.language == language {
+        // Both windows switch on the state event.
+        crate::tray::retranslate(&handle);
+        app.emit_state(&handle);
+    }
+    result
 }
 
 /// Waits on the SIP thread, so off the main thread.

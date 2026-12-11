@@ -67,6 +67,8 @@ export interface AppState {
     ringError: string | null;
     /** The last outgoing call that found the line busy or was declined. */
     ended: EndedView | null;
+    /** Locale of the UI texts: "en" or "fr". */
+    locale: string;
 }
 
 export interface EndedView {
@@ -103,6 +105,8 @@ export interface Settings {
     micVolume: number;
     speakerVolume: number;
     ringVolume: number;
+    /** "system", "en" or "fr". */
+    language: string;
 }
 
 export interface Config {

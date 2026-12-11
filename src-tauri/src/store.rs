@@ -166,6 +166,8 @@ pub struct Settings {
     pub ring_volume: u16,
     /// RNNoise on the microphone of calls.
     pub noise_suppression: bool,
+    /// UI language: "system" (Windows locale), "en" or "fr" (i18n::set_language).
+    pub language: String,
 }
 
 pub const MAX_CALL_VOLUME: u16 = 200;
@@ -185,6 +187,7 @@ impl Default for Settings {
             mic_volume: 100,
             speaker_volume: 100,
             ring_volume: 100,
+            language: "system".into(),
         }
     }
 }
@@ -386,6 +389,7 @@ mod tests {
                 speaker_volume: 80,
                 ring_volume: 60,
                 noise_suppression: false,
+                language: "en".into(),
             },
             ..Config::default()
         };

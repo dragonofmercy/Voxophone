@@ -187,6 +187,10 @@
             "about": "À propos"
         },
         "general": {
+            "language": "Langue",
+            "languageSystem": "Système",
+            "languageEn": "English",
+            "languageFr": "Français",
             "autostart": "Lancer au démarrage de Windows",
             "keepInTray": "Minimiser dans la barre des tâches",
             "keepInTrayHint": "Faites en sorte que Voxophone continue de fonctionner après avoir fermé la fenêtre de l'application",

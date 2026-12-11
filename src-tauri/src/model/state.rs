@@ -103,6 +103,8 @@ pub struct AppState {
     pub ended: Option<EndedView>,
     /// Set when the custom ringtone could not be played and the default one rang instead (ring.rs).
     pub ring_error: Option<String>,
+    /// Locale of the UI texts ("en" or "fr"), resolved from the language setting by the app.
+    pub locale: String,
     /// Incoming calls beyond the waiting one, oldest first: no UI, promoted to `waiting` when it frees.
     #[serde(skip)]
     pub queue: Vec<CallView>,

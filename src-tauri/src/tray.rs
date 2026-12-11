@@ -7,15 +7,29 @@ use tauri::{AppHandle, Emitter, Manager, Theme, WebviewUrl, WebviewWindowBuilder
 const TRAY_ID: &str = "main";
 static QUITTING: AtomicBool = AtomicBool::new(false);
 
-pub fn create(app: &AppHandle) -> tauri::Result<()> {
-    let menu = Menu::with_items(
+fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    Menu::with_items(
         app,
         &[
             &MenuItem::with_id(app, "open", t("tray.open"), true, None::<&str>)?,
             &MenuItem::with_id(app, "settings", t("tray.settings"), true, None::<&str>)?,
             &MenuItem::with_id(app, "quit", t("tray.quit"), true, None::<&str>)?,
         ],
-    )?;
+    )
+}
+
+/// After a language change: the texts Rust put on screen outside the webviews.
+pub fn retranslate(app: &AppHandle) {
+    if let (Some(tray), Ok(menu)) = (app.tray_by_id(TRAY_ID), menu(app)) {
+        let _ = tray.set_menu(Some(menu));
+    }
+    if let Some(window) = app.get_webview_window("settings") {
+        let _ = window.set_title(&t("tray.settingsWindow"));
+    }
+}
+
+pub fn create(app: &AppHandle) -> tauri::Result<()> {
+    let menu = menu(app)?;
     TrayIconBuilder::with_id(TRAY_ID)
         .icon(app.default_window_icon().cloned().expect("bundle has an icon"))
         .tooltip("Voxophone")
