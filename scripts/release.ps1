@@ -1,11 +1,12 @@
-# Usage: .\release.ps1 0.2.0
+# Usage: .\scripts\release.ps1 0.2.0
 # Bumps the version, moves the CHANGELOG "Unreleased" section under it, builds, then commits, tags, pushes main and the tag,
 # and publishes the GitHub release with both installers and latest.json (read by the in-app updater).
 #Requires -Version 7.3
 param([Parameter(Mandatory)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version)
 $ErrorActionPreference = "Stop"
 $PSNativeCommandUseErrorActionPreference = $true
-Set-Location $PSScriptRoot
+$repo = Join-Path $PSScriptRoot ".."
+Set-Location $repo
 $tag = "v$Version"
 
 if (git status --porcelain) { throw "Working tree is not clean" }
@@ -13,7 +14,7 @@ if ((git branch --show-current) -ne "main") { throw "Releases are made from main
 if (git tag -l $tag) { throw "Tag $tag already exists" }
 
 # The Unreleased section becomes the release notes.
-$changelogPath = Join-Path $PSScriptRoot "CHANGELOG.md"
+$changelogPath = Join-Path $repo "CHANGELOG.md"
 $changelog = [IO.File]::ReadAllText($changelogPath)
 $m = [regex]::Match($changelog, '(?s)## \[Unreleased\][ \t]*\n(.*?)(?=\n## \[|\z)')
 $notes = $m.Groups[1].Value.Trim()
@@ -22,7 +23,7 @@ if (-not $notes) { throw "CHANGELOG.md has nothing under [Unreleased]" }
 $changelog = $changelog.Remove($m.Index, $m.Length).Insert($m.Index, "## [$Version] - $(Get-Date -Format yyyy-MM-dd)`n`n$notes`n")
 
 # Cargo.toml is the only place holding the version (tauri.conf.json falls back to it).
-$cargoPath = Join-Path $PSScriptRoot "src-tauri\Cargo.toml"
+$cargoPath = Join-Path $repo "src-tauri\Cargo.toml"
 $cargo = [regex]::new('(?m)^version = ".*"$').Replace([IO.File]::ReadAllText($cargoPath), "version = `"$Version`"", 1)
 
 [IO.File]::WriteAllText($changelogPath, $changelog)
@@ -35,7 +36,7 @@ try {
     throw
 }
 
-$bundle = Join-Path $PSScriptRoot "src-tauri\target\release\bundle"
+$bundle = Join-Path $repo "src-tauri\target\release\bundle"
 $setupName = "Voxophone_${Version}_x64-setup.exe"
 $setup = Join-Path $bundle "nsis\$setupName"
 $msi = Join-Path $bundle "msi\Voxophone_${Version}_x64_en-US.msi"
