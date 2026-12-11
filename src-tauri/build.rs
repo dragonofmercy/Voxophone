@@ -67,4 +67,6 @@ fn build_shim() {
     for lib in ["ws2_32", "ole32", "winmm", "dsound", "iphlpapi", "advapi32", "user32", "gdi32"] {
         println!("cargo:rustc-link-lib={lib}");
     }
+    // The PJSIP libs name .pdb files that are not shipped with them: harmless, but one LNK4099 warning per object.
+    println!("cargo:rustc-link-arg=/ignore:4099");
 }
