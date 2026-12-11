@@ -1,7 +1,3 @@
-<p align="center">
-  <img src=".github/screenshot.jpg" alt="Voxophone main window" width="760">
-</p>
-
 # Voxophone
 
 [![License](https://badgen.net/github/license/dragonofmercy/voxophone)](LICENSE)
@@ -9,7 +5,11 @@
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D6?logo=windows&logoColor=white)](https://www.microsoft.com/windows)
 [![Donate](https://img.shields.io/badge/Donate-Ko--fi-FF5E5B?logo=kofi&logoColor=white)](https://ko-fi.com/dragonofmercy)
 
-Voxophone is a SIP softphone for Windows 10 and 11, made for an Asterisk/FreePBX server. It sits in the notification area, so closing the window hangs nothing up and calls keep coming in. The interface is in French.
+Voxophone is a SIP softphone for Windows 10 and 11, made for an Asterisk/FreePBX server.
+
+![Voxophone main window](.github/screenshot.jpg)
+
+It sits in the notification area, so closing the window hangs nothing up and calls keep coming in. The interface is in French.
 
 ## What it does
 
