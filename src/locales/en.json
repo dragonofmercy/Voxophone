@@ -139,7 +139,6 @@
         "date": "Date",
         "name": "Name",
         "number": "Number",
-        "account": "Account",
         "duration": "Duration",
         "outgoing": "Outgoing call",
         "incoming": "Incoming call",
@@ -152,7 +151,7 @@
         "empty": "Radio silence, the phone is taking a nap.",
         "count": "No calls | {count} call | {count} calls",
         "clear": "Clear history",
-        "clearConfirm": "Clear the whole call history?",
+        "clearConfirm": "Clear the call history of this account?",
         "clearDetail": "This cannot be undone.",
         "clearAction": "Clear"
     },

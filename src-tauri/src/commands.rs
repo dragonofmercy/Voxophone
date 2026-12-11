@@ -171,8 +171,8 @@ pub fn get_history(app: State<'_, App>) -> Vec<HistoryEntry> {
 }
 
 #[tauri::command]
-pub fn clear_history(app: State<'_, App>, handle: AppHandle) -> Res {
-    store::clear_history(&app.dir).map_err(|e| {
+pub fn clear_history(app: State<'_, App>, handle: AppHandle, key: String) -> Res {
+    store::clear_history(&app.dir, &key).map_err(|e| {
         eprintln!("store: clear history failed: {e}");
         t("errors.clearHistory")
     })?;

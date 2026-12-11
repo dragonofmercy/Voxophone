@@ -11,8 +11,8 @@ import KeySpeedDial from "./KeySpeedDial.vue";
 // One component per kind: each owns its look, state and action.
 const BY_KIND = { blf: KeyBlf, speedDial: KeySpeedDial, code: KeyCode, separator: KeySeparator };
 
-// The grid of the account picked in the account bar (the default one), each hotkey at its own cell; gaps stay empty.
-const account = computed(() => store.config.accounts.find((a) => a.isDefault) ?? store.config.accounts[0]);
+// The grid of the account picked in the account bar, each hotkey at its own cell; gaps stay empty.
+const account = computed(() => store.account);
 const cells = computed(() => gridCells(account.value?.hotkeys ?? []));
 </script>
 

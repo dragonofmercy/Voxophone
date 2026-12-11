@@ -10,18 +10,18 @@ import ContextMenu, { type MenuItem } from "./ui/ContextMenu.vue";
 import LinkButton from "./ui/LinkButton.vue";
 import SectionTitle from "./ui/SectionTitle.vue";
 
-// History is oldest first (at most 200 entries, store.rs).
-const recent = computed(() => store.history.slice().reverse());
+// History is oldest first (at most 200 entries per account, store.rs); only the account picked in the account bar is shown.
+const recent = computed(() => store.history.filter((e) => e.key === store.account?.key).reverse());
 
 const TH = "h-6 border-0 px-2 text-left text-2xs font-semibold text-muted";
 // Header and rows are two tables (the header stays out of the scroll area): fixed layout, same column widths, same scrollbar gutter.
-const COLS = ["w-8", "w-32", "", "w-28", "w-24", "w-16"];
+const COLS = ["w-8", "w-32", "", "w-28", "w-16"];
 const GUTTER = "[scrollbar-gutter:stable]";
 const confirming = ref(false);
 
 function clear() {
     confirming.value = false;
-    store.run(clearHistory());
+    if (store.account) store.run(clearHistory(store.account.key));
 }
 const TD = "h-6.5 border-0 border-b border-dr px-2 whitespace-nowrap";
 
@@ -30,12 +30,11 @@ const kind = (e: HistoryEntry) => (!e.incoming ? t("recents.outgoing") : e.answe
 const missed = (e: HistoryEntry) => e.incoming && !e.answered;
 const direction = (e: HistoryEntry) => (!e.incoming ? "out" : e.answered ? "in" : "missed");
 const DIR_COLOR = { out: "text-accent-hi", in: "text-ok", missed: "text-danger" };
-const account = (e: HistoryEntry) => store.app.accounts.find((a) => a.key === e.key)?.label ?? "";
 const callable = (e: HistoryEntry) => !!e.remote && !store.call;
 
-// Call back from the account that handled it, when it still exists.
+// Call back from the account that handled it (the shown entries are the picked account's).
 function callBack(e: HistoryEntry) {
-    if (callable(e)) store.run(dial(store.app.accounts.some((a) => a.key === e.key) ? e.key : null, e.remote));
+    if (callable(e)) store.run(dial(e.key, e.remote));
 }
 
 // A click does nothing: actions are in the right-click menu (also the Menu key or Shift+F10 on a focused row).
@@ -69,7 +68,6 @@ function menuItems(e: HistoryEntry): MenuItem[] {
                             <th :class="TH">{{ t("recents.date") }}</th>
                             <th :class="TH">{{ t("recents.name") }}</th>
                             <th :class="TH">{{ t("recents.number") }}</th>
-                            <th :class="TH">{{ t("recents.account") }}</th>
                             <th :class="[TH, 'text-right']">{{ t("recents.duration") }}</th>
                         </tr>
                     </thead>
@@ -91,7 +89,6 @@ function menuItems(e: HistoryEntry): MenuItem[] {
                             <th scope="col">{{ t("recents.date") }}</th>
                             <th scope="col">{{ t("recents.name") }}</th>
                             <th scope="col">{{ t("recents.number") }}</th>
-                            <th scope="col">{{ t("recents.account") }}</th>
                             <th scope="col">{{ t("recents.duration") }}</th>
                         </tr>
                     </thead>
@@ -116,7 +113,6 @@ function menuItems(e: HistoryEntry): MenuItem[] {
                             <td :class="[TD, 'text-muted tabular-nums']">{{ when(e.atMs) }}</td>
                             <td :class="[TD, 'truncate font-medium', missed(e) ? 'text-danger' : 'text-text']">{{ who(e) }}</td>
                             <td :class="[TD, 'selectable truncate text-muted tabular-nums']">{{ e.remote }}</td>
-                            <td :class="[TD, 'truncate text-dim']">{{ account(e) }}</td>
                             <td :class="[TD, 'text-right tabular-nums']">
                                 <template v-if="e.answered">{{ duration(e.durationS) }}</template>
                                 <span v-else-if="e.busy" class="inline-flex align-middle text-danger" :title="t('recents.busy')"

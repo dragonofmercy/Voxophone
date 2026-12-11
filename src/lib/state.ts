@@ -47,6 +47,11 @@ class Store {
     /** Account being edited (blank key = new account) in AccountForm. */
     form: Account | null = null;
 
+    /** The account picked in the account bar (the default one): its hotkeys and history are shown. */
+    get account() {
+        return this.config.accounts.find((a) => a.isDefault) ?? this.config.accounts[0];
+    }
+
     /** The consult call of a supervised transfer, once placed. */
     get consult() {
         const t = this.transfer;

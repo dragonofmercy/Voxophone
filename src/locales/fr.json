@@ -139,7 +139,6 @@
         "date": "Date",
         "name": "Nom",
         "number": "Numéro",
-        "account": "Compte",
         "duration": "Durée",
         "outgoing": "Appel sortant",
         "incoming": "Appel entrant",
@@ -152,7 +151,7 @@
         "empty": "Silence radio, le téléphone fait la sieste.",
         "count": "Aucun appel | {count} appel | {count} appels",
         "clear": "Effacer l'historique",
-        "clearConfirm": "Effacer tout l'historique des appels ?",
+        "clearConfirm": "Effacer l'historique des appels de ce compte ?",
         "clearDetail": "Cette action est définitive.",
         "clearAction": "Effacer"
     },

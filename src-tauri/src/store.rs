@@ -290,7 +290,15 @@ pub fn load_history(dir: &Path) -> Vec<HistoryEntry> {
 pub fn append_history(dir: &Path, entry: &HistoryEntry) -> io::Result<()> {
     edit_history(dir, |h| {
         h.push(entry.clone());
-        h.drain(..h.len().saturating_sub(HISTORY_MAX));
+        // At most HISTORY_MAX entries per account: drop that account's oldest.
+        let excess = h.iter().filter(|e| e.key == entry.key).count().saturating_sub(HISTORY_MAX);
+        let mut seen = 0;
+        h.retain(|e| {
+            e.key != entry.key || {
+                seen += 1;
+                seen > excess
+            }
+        });
     })
 }
 
@@ -309,9 +317,9 @@ fn edit_history(dir: &Path, f: impl FnOnce(&mut Vec<HistoryEntry>)) -> io::Resul
     write_json(&dir.join(HISTORY_FILE), &h)
 }
 
-/// Empties the history; refused like `append_history` when the file exists but could not be read.
-pub fn clear_history(dir: &Path) -> io::Result<()> {
-    edit_history(dir, Vec::clear)
+/// Empties the history of an account; refused like `append_history` when the file exists but could not be read.
+pub fn clear_history(dir: &Path, key: &str) -> io::Result<()> {
+    edit_history(dir, |h| h.retain(|e| e.key != key))
 }
 
 pub trait Secrets: Send + Sync {
@@ -505,11 +513,12 @@ mod tests {
     }
 
     #[test]
-    fn history_keeps_last_200() {
+    fn history_keeps_last_200_per_account() {
         let d = tempfile::tempdir().unwrap();
-        for i in 0..205u64 {
+        for i in 0..206u64 {
             let e = HistoryEntry {
-                key: "k".into(),
+                // The first entry is another account's: the cap of "k" leaves it alone.
+                key: if i == 0 { "other".into() } else { "k".into() },
                 remote: "r".into(),
                 name: "r".into(),
                 incoming: false,
@@ -521,13 +530,15 @@ mod tests {
             append_history(d.path(), &e).unwrap();
         }
         let h = load_history(d.path());
-        assert_eq!(h.len(), 200);
-        assert_eq!((h[0].at_ms, h[199].at_ms), (5, 204));
+        assert_eq!(h.len(), 201);
+        assert_eq!((h[0].at_ms, h[1].at_ms, h[200].at_ms), (0, 6, 205));
         let last = h.last().unwrap().clone();
         remove_history(d.path(), last.at_ms, &last.remote).unwrap();
-        assert_eq!(load_history(d.path()).len(), 199);
+        assert_eq!(load_history(d.path()).len(), 200);
         assert!(!load_history(d.path()).contains(&last));
-        clear_history(d.path()).unwrap();
+        clear_history(d.path(), "k").unwrap();
+        assert_eq!(load_history(d.path()).len(), 1);
+        clear_history(d.path(), "other").unwrap();
         assert!(load_history(d.path()).is_empty());
     }
 

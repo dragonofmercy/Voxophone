@@ -184,6 +184,10 @@ impl App {
             Ok(())
         })?;
         self.secrets.delete(key);
+        // Its history is only shown under that account: it would stay in the file, unreachable.
+        if let Err(e) = store::clear_history(&self.dir, key) {
+            eprintln!("store: clear history of {key} failed: {e}");
+        }
         self.send(SipCommand::RemoveAccount(key.into()));
         let cfg = self.cfg.lock().unwrap().clone();
         self.sync_accounts(&cfg);
