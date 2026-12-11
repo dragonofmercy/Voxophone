@@ -1,5 +1,5 @@
 //! Incoming-call ringtone, played with rodio on its own thread (WASAPI output devices through cpal).
-//! Also the one-shot sounds: busy (rejected outgoing call) and hang-up (end of an answered call). The waiting beep and the ringback stay PJSIP tones (vox.c).
+//! Also the one-shot sounds: busy then hang-up (rejected outgoing call) and hang-up (end of an answered call). The waiting beep and the ringback stay PJSIP tones (vox.c).
 use crate::i18n::t;
 use crate::store::{volume_level, Settings, MAX_CALL_VOLUME, MAX_RING_VOLUME};
 use rodio::buffer::SamplesBuffer;
@@ -35,8 +35,8 @@ struct Ring {
 enum Cmd {
     /// Loops until `Stop`, or for the given time (test).
     Play(Ring, Option<Duration>),
-    /// A one-shot sound (busy, hang-up); never cuts a real ring.
-    Once(Ring, &'static [u8]),
+    /// One-shot sounds played in a row (busy, hang-up); never cuts a real ring.
+    Once(Ring, &'static [&'static [u8]]),
     Stop,
     /// Stops a test only, never a real ring.
     StopTest,
@@ -71,21 +71,21 @@ impl Ringer {
 
     /// Busy sound at the speaker (call) volume, on the call playback device.
     pub fn busy(&self, s: &Settings) {
-        self.once(s, BUSY_TONE);
+        self.once(s, &[BUSY_TONE, HANG_UP_TONE]);
     }
 
     /// Hang-up sound, like the busy one.
     pub fn hang_up(&self, s: &Settings) {
-        self.once(s, HANG_UP_TONE);
+        self.once(s, &[HANG_UP_TONE]);
     }
 
-    fn once(&self, s: &Settings, tone: &'static [u8]) {
+    fn once(&self, s: &Settings, tones: &'static [&'static [u8]]) {
         self.send(Cmd::Once(
             Ring {
                 volume: volume_level(s.speaker_volume, MAX_CALL_VOLUME),
                 ..ring(s)
             },
-            tone,
+            tones,
         ));
     }
 
@@ -139,12 +139,12 @@ fn run(rx: Receiver<Cmd>, gain: Arc<AtomicU32>, report: impl Fn(Option<String>))
             }
             // A test or a one-shot sound never cuts a real ring.
             Cmd::Play(_, Some(_)) | Cmd::Once(..) if sink.is_some() && until.is_none() => {}
-            Cmd::Once(ring, tone) => {
+            Cmd::Once(ring, tones) => {
                 drop(sink.take());
-                let samples = decode(&tone.into());
-                let length = samples.as_ref().and_then(|s| s.total_duration()).unwrap_or_default();
+                let samples: Vec<SamplesBuffer> = tones.iter().filter_map(|t| decode(&(*t).into())).collect();
+                let length = samples.iter().filter_map(|s| s.total_duration()).sum::<Duration>();
                 gain.store(ring.volume.to_bits(), Ordering::Relaxed);
-                sink = samples.and_then(|s| open_sink(&ring, s, false, gain.clone()));
+                sink = (!samples.is_empty()).then(|| open_sink(&ring, rodio::source::from_iter(samples), gain.clone())).flatten();
                 until = Some(Instant::now() + length + Duration::from_millis(200));
             }
             Cmd::Play(ring, limit) => {
@@ -153,7 +153,7 @@ fn run(rx: Receiver<Cmd>, gain: Arc<AtomicU32>, report: impl Fn(Option<String>))
                 let (tone, error) = load_tone(ring.ringtone.as_deref());
                 report(error);
                 gain.store(ring.volume.to_bits(), Ordering::Relaxed);
-                sink = decode(&tone).and_then(|s| open_sink(&ring, s, true, gain.clone()));
+                sink = decode(&tone).and_then(|s| open_sink(&ring, s.repeat_infinite(), gain.clone()));
                 until = limit.map(|d| Instant::now() + d);
             }
         }
@@ -168,18 +168,14 @@ fn outputs() -> (Vec<(String, rodio::Device)>, Option<String>) {
     (devices, host.default_output_device().as_ref().and_then(name))
 }
 
-fn open_sink(ring: &Ring, samples: SamplesBuffer, looped: bool, gain: Arc<AtomicU32>) -> Option<MixerDeviceSink> {
+fn open_sink<S: Source + Send + 'static>(ring: &Ring, tone: S, gain: Arc<AtomicU32>) -> Option<MixerDeviceSink> {
     let (devices, default) = outputs();
     let names: Vec<String> = devices.iter().map(|(n, _)| n.clone()).collect();
     let name = target(&names, default.as_deref(), ring.device.as_deref())?;
     let device = devices.iter().find(|(n, _)| *n == name)?.1.clone();
     let mut sink = DeviceSinkBuilder::from_device(device).and_then(|b| b.open_sink_or_fallback()).map_err(|e| eprintln!("ring: cannot open {name}: {e}")).ok()?;
     sink.log_on_drop(false);
-    if looped {
-        sink.mixer().add(live(samples.repeat_infinite(), ring.volume, gain));
-    } else {
-        sink.mixer().add(live(samples, ring.volume, gain));
-    }
+    sink.mixer().add(live(tone, ring.volume, gain));
     Some(sink)
 }
 
