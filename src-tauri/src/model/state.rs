@@ -300,7 +300,8 @@ impl AppState {
                 if self.waiting.as_ref().is_some_and(|w| w.call == *call) {
                     let w = self.waiting.take().unwrap();
                     self.promote_queued();
-                    return vec![Effect::History(history_of(&w, now_ms))];
+                    let hist = Effect::History(history_of(&w, now_ms));
+                    return if *code == 486 { vec![Effect::HangUp, hist] } else { vec![hist] };
                 }
                 let Some(pos) = self.calls.iter().position(|c| c.call == *call) else { return vec![] };
                 let c = self.calls.remove(pos);
@@ -308,14 +309,15 @@ impl AppState {
                 if c.incoming && is_ringing(c.phase) {
                     fx.push(Effect::StopRing);
                 }
-                // 486 Busy Here (also what Asterisk sends when the callee declines), 600 Busy Everywhere, 603 Decline. Any other end of an outgoing or answered call (487 = we cancelled) plays the hang-up sound.
+                // 486 Busy Here (also what Asterisk sends when the callee declines), 600 Busy Everywhere, 603 Decline. Any other end of an outgoing or answered call (487 = we cancelled) plays the hang-up sound, so does an incoming call we
+                // declined (the engine answers 486; a caller who gives up is 487, a missed call stays silent).
                 let mut entry = history_of(&c, now_ms);
                 if !c.incoming && c.since_ms.is_none() && matches!(code, 486 | 600 | 603) {
                     fx.push(Effect::Busy);
                     entry.busy = true;
                     let reason = t(if *code == 603 { "call.declined" } else { "call.busy" });
                     self.ended = Some(EndedView { call: c, reason, at_ms: now_ms });
-                } else if c.since_ms.is_some() || !c.incoming {
+                } else if c.since_ms.is_some() || !c.incoming || *code == 486 {
                     fx.push(Effect::HangUp);
                 }
                 fx.push(Effect::History(entry));
@@ -412,10 +414,12 @@ mod tests {
         s.apply(&phase(1, CallPhase::Confirmed), 1);
         let fx = s.apply(&end(1, 486), 2);
         assert!(!fx.contains(&Effect::Busy) && fx.contains(&Effect::HangUp));
-        // Incoming call rejected: not ours to signal, and never answered: no hang-up sound either.
+        // Incoming call we declined: hang-up sound, never busy; the caller giving up (487) is a silent missed call.
         s.apply(&incoming(2), 0);
         let fx = s.apply(&end(2, 486), 1);
-        assert!(!fx.contains(&Effect::Busy) && !fx.contains(&Effect::HangUp));
+        assert!(!fx.contains(&Effect::Busy) && fx.contains(&Effect::HangUp));
+        s.apply(&incoming(2), 0);
+        assert!(!s.apply(&end(2, 487), 1).contains(&Effect::HangUp));
         // Answered incoming call ended.
         s.apply(&incoming(3), 0);
         s.apply(&phase(3, CallPhase::Confirmed), 1);
@@ -603,6 +607,20 @@ mod tests {
         assert!(matches!(&fx[..], [Effect::History(h)] if h.incoming && !h.answered && h.at_ms == 3));
         assert!(s.queue.is_empty());
         assert_eq!(s.waiting.as_ref().unwrap().call, 2);
+    }
+
+    #[test]
+    fn declined_waiting_call_plays_hang_up() {
+        let mut s = three_calls();
+        let fx = s.apply(
+            &SipEvent::CallState {
+                call: 2,
+                state: CallPhase::Disconnected,
+                code: 486,
+            },
+            9,
+        );
+        assert!(matches!(&fx[..], [Effect::HangUp, Effect::History(h)] if h.incoming && !h.answered));
     }
 
     #[test]
