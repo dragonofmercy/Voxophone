@@ -308,14 +308,14 @@ impl AppState {
                 if c.incoming && is_ringing(c.phase) {
                     fx.push(Effect::StopRing);
                 }
-                // 486 Busy Here (also what Asterisk sends when the callee declines), 600 Busy Everywhere, 603 Decline; 487 (we cancelled) stays silent.
+                // 486 Busy Here (also what Asterisk sends when the callee declines), 600 Busy Everywhere, 603 Decline. Any other end of an outgoing or answered call (487 = we cancelled) plays the hang-up sound.
                 let mut entry = history_of(&c, now_ms);
                 if !c.incoming && c.since_ms.is_none() && matches!(code, 486 | 600 | 603) {
                     fx.push(Effect::Busy);
                     entry.busy = true;
                     let reason = t(if *code == 603 { "call.declined" } else { "call.busy" });
                     self.ended = Some(EndedView { call: c, reason, at_ms: now_ms });
-                } else if c.since_ms.is_some() {
+                } else if c.since_ms.is_some() || !c.incoming {
                     fx.push(Effect::HangUp);
                 }
                 fx.push(Effect::History(entry));
@@ -403,6 +403,7 @@ mod tests {
             s.apply(&out(1), 0);
             let fx = s.apply(&end(1, code), 1);
             assert_eq!(fx.contains(&Effect::Busy), busy, "{code}");
+            assert_eq!(fx.contains(&Effect::HangUp), !busy, "{code}");
             assert!(fx.iter().any(|e| matches!(e, Effect::History(h) if h.busy == busy)), "{code}");
             assert_eq!(s.ended.take().map(|e| e.reason), busy.then(|| t(if code == 603 { "call.declined" } else { "call.busy" })), "{code}");
         }
@@ -611,8 +612,7 @@ mod tests {
         assert!(!s.calls[0].incoming);
         assert_eq!(s.apply(&incoming(4), 6), vec![Effect::WaitingBeep]);
         let fx = s.apply(&phase(3, CallPhase::Disconnected), 7);
-        assert!(matches!(&fx[0], Effect::History(h) if !h.incoming));
-        assert_eq!(fx[1], Effect::Ring);
+        assert!(matches!(&fx[..], [Effect::HangUp, Effect::History(h), Effect::Ring] if !h.incoming));
     }
 
     #[test]
