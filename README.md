@@ -1,3 +1,7 @@
+<p align="center">
+  <img src=".github/screenshot.jpg" alt="Voxophone main window" width="760">
+</p>
+
 # Voxophone
 
 [![License](https://badgen.net/github/license/dragonofmercy/voxophone)](LICENSE)
