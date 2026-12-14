@@ -99,10 +99,15 @@ enum Col {
     Ignore,
     Company,
     First,
-    Name,
+    Last,
+    FullName,
     Mobile,
     Internal,
     Landline,
+    /// Switchboard of the company: a landline only when the row has no other one.
+    CompanyPhone,
+    /// A number whose kind is written in this other column, row by row (Google).
+    Labeled(usize),
 }
 
 fn fold(s: &str) -> String {
@@ -121,26 +126,65 @@ fn fold(s: &str) -> String {
         .collect()
 }
 
-fn column(header: &str) -> Col {
-    let h = fold(header);
+/// Kind of the column, from its folded header alone.
+fn column(h: &str) -> Col {
     let has = |words: &[&str]| words.iter().any(|w| h.contains(w));
-    let is = |words: &[&str]| words.contains(&h.as_str());
-    if h.contains("fax") {
+    let is = |words: &[&str]| words.contains(&h);
+    let company = has(&["societe", "entreprise", "company", "organi"]);
+    if has(&["fax", "telecop", "telex", "teleav", "pager", "assistant", "internet"]) || h.ends_with(" - label") || h.ends_with(" - type") {
         Col::Ignore
-    } else if has(&["societe", "entreprise", "company", "organi"]) {
-        Col::Company
     } else if is(&["prenom", "first name", "given name"]) {
         Col::First
-    } else if is(&["nom", "name", "nom de famille", "last name", "family name", "surname", "nom complet", "full name", "display name", "nom affiche"]) {
-        Col::Name
+    } else if is(&["nom de famille", "last name", "family name", "surname"]) {
+        Col::Last
+    } else if is(&["nom", "name", "nom complet", "full name", "display name", "nom affiche"]) {
+        Col::FullName
     } else if has(&["mobile", "portable", "natel"]) {
         Col::Mobile
     } else if has(&["interne", "internal", "extension"]) || is(&["poste"]) {
         Col::Internal
     } else if has(&["tel", "phone", "fixe"]) || is(&["numero", "number"]) {
-        Col::Landline
+        if company {
+            Col::CompanyPhone
+        } else {
+            Col::Landline
+        }
+    } else if company && !has(&["title", "titre", "department", "departement", "type", "id", "yomi", "symbol", "location", "job"]) {
+        Col::Company
     } else {
         Col::Ignore
+    }
+}
+
+/// Kind of each column of the header line.
+fn columns(header: &[String]) -> Vec<Col> {
+    let names: Vec<String> = header.iter().map(|h| fold(h)).collect();
+    let mut cols: Vec<Col> = names.iter().map(|h| column(h)).collect();
+    // "Nom" next to "Prenom" is the last name, unless another column is ("Name,Given Name,Family Name").
+    let last = cols.contains(&Col::First) && !cols.contains(&Col::Last);
+    for (col, h) in cols.iter_mut().zip(&names) {
+        if last && matches!(h.as_str(), "nom" | "name") {
+            *col = Col::Last;
+        }
+        // Google: "Phone 1 - Label" (or "Type") names the kind of "Phone 1 - Value".
+        if let Some(phone) = h.strip_suffix(" - value").filter(|p| p.starts_with("phone ")) {
+            let label = names.iter().position(|n| n.strip_prefix(phone).is_some_and(|end| matches!(end, " - label" | " - type")));
+            *col = label.map_or(Col::Landline, Col::Labeled);
+        }
+    }
+    cols
+}
+
+/// Kind of a number from its Google label.
+fn labeled(label: &str) -> Col {
+    let l = fold(label);
+    let has = |words: &[&str]| words.iter().any(|w| l.contains(w));
+    if has(&["fax", "telecop"]) {
+        Col::Ignore
+    } else if has(&["mobile", "portable"]) {
+        Col::Mobile
+    } else {
+        Col::Landline
     }
 }
 
@@ -153,10 +197,17 @@ fn decode(bytes: &[u8]) -> String {
     bytes
         .iter()
         .map(|&b| match b {
+            0x80 => '\u{20AC}',
+            0x85 => '\u{2026}',
             0x8A => '\u{160}',
             0x8C => '\u{152}',
             0x8E => '\u{17d}',
-            0x92 => '\'',
+            0x91 => '\u{2018}',
+            0x92 => '\u{2019}',
+            0x93 => '\u{201C}',
+            0x94 => '\u{201D}',
+            0x96 => '\u{2013}',
+            0x97 => '\u{2014}',
             0x9A => '\u{161}',
             0x9C => '\u{153}',
             0x9E => '\u{17e}',
@@ -164,6 +215,11 @@ fn decode(bytes: &[u8]) -> String {
             b => b as char,
         })
         .collect()
+}
+
+/// Typographic quotes, dashes and ellipsis in ASCII. On a cell only: in the whole text they would pass for CSV quotes.
+fn ascii_punctuation(cell: &str) -> String {
+    cell.replace(['\u{2018}', '\u{2019}'], "'").replace(['\u{201C}', '\u{201D}'], "\"").replace(['\u{2013}', '\u{2014}'], "-").replace('\u{2026}', "...")
 }
 
 /// RFC 4180 records: quoted fields may hold the separator, doubled quotes and line breaks.
@@ -198,9 +254,26 @@ fn read_records(text: &str, sep: char) -> Vec<Vec<String>> {
     rows
 }
 
-/// First dialable number among the cells (a cell may list several: `:::`, `;` or `,`).
+/// A number Excel turned into 4,17911E+10: its digits are lost.
+fn is_scientific(s: &str) -> bool {
+    let digit = |c: Option<char>| c.is_some_and(|c| c.is_ascii_digit());
+    s.match_indices(['e', 'E']).any(|(i, _)| {
+        let exponent = &s[i + 1..];
+        digit(s[..i].chars().next_back()) && digit(exponent.strip_prefix(['+', '-']).unwrap_or(exponent).chars().next())
+    })
+}
+
+/// First dialable number among the cells. A cell may list several: `:::`, `;`, `,`, ` / ` or a line break.
 fn first_number<'a>(cells: impl Iterator<Item = &'a str>) -> String {
-    cells.flat_map(|c| c.replace(":::", ";").replace(',', ";").split(';').map(clean_number).collect::<Vec<_>>()).find(|n| !n.is_empty()).unwrap_or_default()
+    cells
+        .flat_map(|cell| {
+            let cell = cell.replace(":::", ";").replace(" / ", ";");
+            // Before the split at commas, which can be the decimal one.
+            let parts = cell.split([';', '\n', '\r']).filter(|p| !is_scientific(p));
+            parts.flat_map(|p| p.split(',')).map(clean_number).collect::<Vec<_>>()
+        })
+        .find(|n| !n.is_empty())
+        .unwrap_or_default()
 }
 
 /// Contacts (blank id and key) of a CSV file and the number of rows skipped (no name or no number; blank lines do not count).
@@ -211,22 +284,28 @@ pub fn parse_csv(bytes: &[u8]) -> Option<(Vec<Contact>, usize)> {
     let count = |s: char| first_line.matches(s).count();
     let sep = [';', ',', '\t'].into_iter().max_by_key(|&s| (count(s), s == ';')).unwrap();
     let mut rows = read_records(&text, sep).into_iter().filter(|r| r.iter().any(|c| !c.trim().is_empty()));
-    let cols: Vec<Col> = rows.next()?.iter().map(|h| column(h)).collect();
-    let has = |wanted: &[Col]| cols.iter().any(|c| wanted.contains(c));
-    if !has(&[Col::Name, Col::First, Col::Company]) || !has(&[Col::Mobile, Col::Internal, Col::Landline]) {
+    let cols = columns(&rows.next()?);
+    let has = |wanted: fn(&Col) -> bool| cols.iter().any(wanted);
+    if !has(|c| matches!(c, Col::FullName | Col::Last | Col::First | Col::Company)) || !has(|c| matches!(c, Col::Mobile | Col::Internal | Col::Landline | Col::CompanyPhone | Col::Labeled(_))) {
         return None;
     }
     let (mut contacts, mut skipped) = (Vec::new(), 0);
     for row in rows {
-        let cells = |kind: Col| cols.iter().zip(&row).filter(move |(c, _)| **c == kind).map(|(_, v)| v.trim());
+        let row: Vec<String> = row.iter().map(|v| ascii_punctuation(v.trim())).collect();
+        let kind_of = |c: &Col| match c {
+            Col::Labeled(at) => labeled(row.get(*at).map_or("", String::as_str)),
+            c => *c,
+        };
+        let cells = |kind: Col| cols.iter().zip(&row).filter(move |(c, _)| kind_of(c) == kind).map(|(_, v)| v.as_str());
         let text = |kind: Col| cells(kind).find(|v| !v.is_empty()).unwrap_or("").to_string();
         let company = text(Col::Company);
-        let name = [text(Col::First), text(Col::Name)].iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join(" ");
+        // The full name or first + last, never both.
+        let name = Some(text(Col::FullName)).filter(|n| !n.is_empty()).unwrap_or_else(|| format!("{} {}", text(Col::First), text(Col::Last)).trim().to_string());
         let c = Contact {
             name: if name.is_empty() { company.clone() } else { name },
             company,
             internal: first_number(cells(Col::Internal)),
-            landline: first_number(cells(Col::Landline)),
+            landline: first_number(cells(Col::Landline).chain(cells(Col::CompanyPhone))),
             mobile: first_number(cells(Col::Mobile)),
             ..Default::default()
         };
@@ -244,8 +323,11 @@ pub fn parse_csv(bytes: &[u8]) -> Option<(Vec<Contact>, usize)> {
 pub fn merge(contacts: &mut Vec<Contact>, scope: &Scope, rows: Vec<Contact>) -> (usize, usize) {
     let identity = |c: &Contact| (c.name.trim().to_lowercase(), c.company.trim().to_lowercase());
     let mut index = HashMap::new();
-    for (i, c) in contacts.iter().enumerate().filter(|(_, c)| scope.sees(c)) {
-        index.entry(identity(c)).or_insert(i);
+    // Its own contacts first, as in `visible`.
+    for own in [true, false] {
+        for (i, c) in contacts.iter().enumerate().filter(|(_, c)| (c.key == scope.key) == own && scope.sees(c)) {
+            index.entry(identity(c)).or_insert(i);
+        }
     }
     let (mut added, mut updated) = (0, 0);
     for row in rows {
@@ -375,6 +457,83 @@ mod tests {
         assert_eq!((rows[0].name.as_str(), rows[0].company.as_str(), rows[0].landline.as_str()), ("Anne Dupont", "ACME", "0211234567"));
     }
 
+    fn parse(csv: &str) -> Vec<Contact> {
+        parse_csv(csv.as_bytes()).unwrap().0
+    }
+
+    #[test]
+    fn csv_outlook_french_ignores_fax_and_the_like() {
+        let rows = parse("Pr\u{e9}nom;Nom;Soci\u{e9}t\u{e9};T\u{e9}l\u{e9}copie (bureau);T\u{e9}l\u{e9}phone (bureau);T\u{e9}l. mobile\nAnne;Dupont;ACME;021 000 00 00;021 123 45 67;079 111 22 33\n");
+        assert_eq!((rows[0].name.as_str(), rows[0].company.as_str()), ("Anne Dupont", "ACME"));
+        assert_eq!((rows[0].landline.as_str(), rows[0].mobile.as_str()), ("0211234567", "0791112233"));
+        for ignored in ["T\u{e9}lex", "T\u{e9}l\u{e9}avertisseur", "Pager Phone", "T\u{e9}l\u{e9}phone de l'assistant(e)", "Assistant's Phone", "Site internet", "Business Fax"] {
+            let rows = parse(&format!("Nom;{ignored};T\u{e9}l\u{e9}phone\nAnne;11;20\n"));
+            assert_eq!((rows[0].internal.as_str(), rows[0].landline.as_str()), ("", "20"), "{ignored}");
+        }
+    }
+
+    #[test]
+    fn csv_outlook_com_company_is_not_its_main_phone() {
+        let rows = parse("First Name,Last Name,Company Main Phone,Business Phone,Company\nAnne,Dupont,021 000 00 00,021 123 45 67,ACME\nBob,Martin,021 000 00 00,,ACME\n");
+        assert_eq!((rows[0].company.as_str(), rows[0].landline.as_str()), ("ACME", "0211234567"));
+        assert_eq!((rows[1].company.as_str(), rows[1].landline.as_str()), ("ACME", "0210000000"));
+    }
+
+    #[test]
+    fn csv_google_old_format() {
+        let rows = parse("Name,Given Name,Family Name,Organization 1 - Type,Organization 1 - Name,Organization 1 - Title,Phone 1 - Type,Phone 1 - Value\nAnne Dupont,Anne,Dupont,Work,ACME,CEO,Mobile,079 111 22 33\n,Bob,Martin,,,,,20\n");
+        assert_eq!((rows[0].name.as_str(), rows[0].company.as_str(), rows[0].landline.as_str(), rows[0].mobile.as_str()), ("Anne Dupont", "ACME", "", "0791112233"));
+        assert_eq!((rows[1].name.as_str(), rows[1].company.as_str(), rows[1].landline.as_str()), ("Bob Martin", "", "20"));
+        assert_eq!(
+            parse("Nom;Pr\u{e9}nom;Nom complet;Mobile\nDupont;Anne;Anne C. Dupont;1\nDupont;Anne;;1\n").iter().map(|c| c.name.as_str()).collect::<Vec<_>>(),
+            ["Anne C. Dupont", "Anne Dupont"]
+        );
+    }
+
+    #[test]
+    fn csv_google_label_gives_the_kind_of_number() {
+        let rows = parse("First Name,Last Name,Phone 1 - Label,Phone 1 - Value,Phone 2 - Label,Phone 2 - Value\nAnne,Dupont,Mobile,079 111 22 33,Work,021 123 45 67\nBob,Martin,Work Fax,021 000 00 00,* Portable,079 1\n");
+        assert_eq!((rows[0].landline.as_str(), rows[0].mobile.as_str()), ("0211234567", "0791112233"));
+        assert_eq!((rows[1].landline.as_str(), rows[1].mobile.as_str()), ("", "0791"));
+        // A digit in a label is no number.
+        assert_eq!(parse_csv(b"Name,Phone 1 - Label,Phone 1 - Value\nAnne,Line 2,\n"), Some((vec![], 1)));
+    }
+
+    #[test]
+    fn csv_scientific_notation_is_no_number() {
+        for cell in ["4,17911E+10", "4.17911E+10", " 4E+10 ", "4,17911e10"] {
+            assert_eq!(first_number([cell].into_iter()), "", "{cell}");
+        }
+        assert_eq!(first_number(["4,17911E+10; 021 1"].into_iter()), "0211");
+        let (rows, skipped) = parse_csv(b"Nom;Interne;Mobile\nAnne;20;4,17911E+10\nBob;;4,17911E+10\n").unwrap();
+        assert_eq!((rows.len(), skipped), (1, 1));
+        let accounts = vec!["a".to_string()];
+        let scope = Scope {
+            key: "a",
+            accounts: &accounts,
+            per_account: true,
+        };
+        let mut contacts = vec![contact("a", "Anne", "20", "", "0791112233")];
+        assert_eq!(merge(&mut contacts, &scope, rows), (0, 0));
+        assert_eq!(contacts[0].mobile, "0791112233");
+    }
+
+    #[test]
+    fn csv_several_numbers_in_a_cell() {
+        for cell in ["021 123 45 67\n022 1", "021 123 45 67\r\n022 1", "021 123 45 67 / 022 1", "021/123 45 67", "n/a / 021 123 45 67", "021 123 45 67 ::: 022 1"] {
+            assert_eq!(first_number([cell].into_iter()), "0211234567", "{cell}");
+        }
+    }
+
+    #[test]
+    fn csv_windows_1252_punctuation() {
+        // The curly quotes are text, not the quotes of the CSV.
+        let (rows, _) = parse_csv(b"Nom;Soci\xE9t\xE9;Mobile\n\x93Chez\x94 l\x91\x92ami;\"A \x96 B; \x93C\x94 \x97\x85 \x80\";1\n").unwrap();
+        assert_eq!(rows[0].name, "\"Chez\" l''ami");
+        assert_eq!(rows[0].company, "A - B; \"C\" -... \u{20AC}");
+        assert_eq!(rows[0].mobile, "1");
+    }
+
     #[test]
     fn csv_windows_1252() {
         let (rows, _) = parse_csv(b"Nom;Mobile\r\nLec\x9Cur H\xE9l\xE8ne;079 1\r\n").unwrap();
@@ -462,5 +621,18 @@ mod tests {
         let mut contacts = vec![contact("b", "Bob", "21", "", "")];
         assert_eq!(merge(&mut contacts, &scope, vec![contact("", "Bob", "22", "", "")]), (0, 1));
         assert_eq!(contacts, [contact("b", "Bob", "22", "", "")]);
+    }
+
+    #[test]
+    fn merge_shared_updates_its_own_copy_first() {
+        let accounts = vec!["a".to_string(), "b".to_string()];
+        let scope = Scope {
+            key: "a",
+            accounts: &accounts,
+            per_account: false,
+        };
+        let mut contacts = vec![contact("b", "Bob", "21", "", ""), contact("a", "Bob", "21", "", "")];
+        assert_eq!(merge(&mut contacts, &scope, vec![contact("", "Bob", "22", "", "")]), (0, 1));
+        assert_eq!(contacts, [contact("b", "Bob", "21", "", ""), contact("a", "Bob", "22", "", "")]);
     }
 }
