@@ -256,10 +256,11 @@ pub fn delete_directory(app: State<'_, App>, handle: AppHandle, id: String) -> R
     Ok(())
 }
 
-/// The state tells how it goes.
+/// The state tells how it goes, from the request on.
 #[tauri::command]
-pub fn update_directory(app: State<'_, App>, id: String) {
+pub fn update_directory(app: State<'_, App>, handle: AppHandle, id: String) {
     app.update_directory(&id);
+    app.emit_state(&handle);
 }
 
 /// Async: a sync command runs on the main thread, where building a window deadlocks on Windows.

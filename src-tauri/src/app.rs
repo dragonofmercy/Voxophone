@@ -652,7 +652,7 @@ fn local_ips(servers: &[String]) -> Vec<IpAddr> {
     ips
 }
 
-/// Sleep/resume or a network switch changes the local address: PJSIP must re-register from the new one.
+/// Sleep/resume or a network switch changes the local address: PJSIP must re-register from the new one, and the directories may be reachable again.
 fn run_watchdog(handle: AppHandle) {
     let mut last = None;
     loop {
@@ -660,6 +660,8 @@ fn run_watchdog(handle: AppHandle) {
         let servers: Vec<String> = app.cfg.lock().unwrap().accounts.iter().map(|a| a.server.clone()).collect();
         if network_changed(&mut last, local_ips(&servers)) {
             app.send(SipCommand::NetworkChanged);
+            app.want_all();
+            app.emit_state(&handle);
         }
         std::thread::sleep(WATCHDOG_PERIOD);
     }

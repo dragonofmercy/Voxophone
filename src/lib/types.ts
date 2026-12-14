@@ -76,6 +76,7 @@ export interface AppState {
 /** How a directory is doing (its settings are in the Config). */
 export interface DirectoryView {
     id: string;
+    /** Running or queued. */
     updating: boolean;
     /** Last successful update, null = never. */
     updatedMs: number | null;

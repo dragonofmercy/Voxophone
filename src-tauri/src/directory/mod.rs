@@ -3,7 +3,7 @@ pub mod ews;
 pub mod winhttp;
 
 use crate::app::{now_ms, App};
-use crate::i18n::t;
+use crate::i18n::{t, t_args};
 use crate::model::contacts::Contact;
 use crate::model::state::DirectoryView;
 use crate::store::{self, Directory, DirectoryCopy};
@@ -15,6 +15,8 @@ use tauri::{AppHandle, Emitter, Manager};
 use winhttp::HttpError;
 
 const PERIOD: Duration = Duration::from_secs(60 * 60);
+/// Before the second try of an automatic update that found the server unreachable: the network may not be up yet (start, resume from sleep).
+const RETRY: Duration = Duration::from_secs(60);
 
 /// Its lock also keeps a directory's settings and its password together: both are changed, or read to sign in, while it is held,
 /// so a password never goes to another server than its own. Never held during a fetch.
@@ -24,7 +26,13 @@ pub struct Updates {
     generations: HashMap<String, u64>,
     /// Ids to update as soon as possible.
     wanted: BTreeSet<String>,
-    /// Ids whose sign-in was refused: left alone by the hourly update, as repeated refusals lock the Windows account.
+    /// Id of the one being updated; it can be wanted again at the same time.
+    running: Option<String>,
+    /// Wanted ids nobody asked for by hand: they get a second try when the server is unreachable.
+    automatic: HashSet<String>,
+    /// When to try an unreachable server again.
+    retries: HashMap<String, Instant>,
+    /// Ids whose sign-in was refused, or whose password is missing: left alone by the hourly update, as repeated refusals lock the Windows account.
     refused: HashSet<String>,
 }
 
@@ -44,6 +52,34 @@ struct Job {
     /// None = its password is missing.
     server: Option<Server>,
     generation: u64,
+    automatic: bool,
+}
+
+/// Why an update failed.
+#[derive(Debug)]
+enum Failure {
+    NoPassword,
+    /// The path of the folder being read, and the error.
+    Folder(String, EwsError),
+}
+
+impl Failure {
+    /// For the user.
+    fn text(&self) -> String {
+        match self {
+            // Not about the folder.
+            Failure::NoPassword | Failure::Folder(_, EwsError::Http(HttpError::Unreachable | HttpError::Certificate | HttpError::Timeout | HttpError::Auth)) => self.cause(),
+            Failure::Folder(path, _) => t_args("directories.errors.inFolder", &[("folder", path), ("error", &self.cause())]),
+        }
+    }
+
+    /// Without the folder: for the log, which holds no name.
+    fn cause(&self) -> String {
+        match self {
+            Failure::NoPassword => t("registration.missingPassword"),
+            Failure::Folder(_, e) => e.text(),
+        }
+    }
 }
 
 /// Credential Manager user of the directory's password.
@@ -65,10 +101,10 @@ fn check_server(d: &mut Directory) -> Result<(), String> {
 }
 
 /// The contacts of all the folders, ready to show. Stops at the first error: after a refused sign-in, each new request could count as one more.
-fn fetch(transport: &dyn Transport, directory: &Directory) -> Result<Vec<Contact>, EwsError> {
+fn fetch(transport: &dyn Transport, directory: &Directory) -> Result<Vec<Contact>, Failure> {
     let mut found = Vec::new();
     for folder in &directory.folders {
-        found.extend(ews::contacts(transport, &folder.id)?);
+        found.extend(ews::contacts(transport, &folder.id).map_err(|e| Failure::Folder(folder.path.clone(), e))?);
     }
     for (i, c) in found.iter_mut().enumerate() {
         c.id = format!("{}:{i}", directory.id);
@@ -80,26 +116,28 @@ fn fetch(transport: &dyn Transport, directory: &Directory) -> Result<Vec<Contact
 /// The `directories` thread.
 pub fn run(handle: AppHandle, woken: Receiver<()>) {
     let app = handle.state::<App>();
+    let mut next = Instant::now();
     loop {
-        app.want_all();
-        let next = Instant::now() + PERIOD;
-        loop {
-            while let Some(job) = app.begin_update() {
-                app.emit_state(&handle);
-                let result = match &job.server {
-                    Some(server) => fetch(server, &job.directory),
-                    None => Err(EwsError::Http(HttpError::Auth)),
-                };
-                if app.finish_update(&job, result) {
-                    emit_contacts(&handle);
-                }
-                app.emit_state(&handle);
+        let now = Instant::now();
+        if now >= next {
+            app.want_all();
+            next = now + PERIOD;
+        }
+        app.want_retries(now);
+        while let Some(job) = app.begin_update() {
+            app.emit_state(&handle);
+            let result = match &job.server {
+                Some(server) => fetch(server, &job.directory),
+                None => Err(Failure::NoPassword),
+            };
+            if app.finish_update(&job, result) {
+                emit_contacts(&handle);
             }
-            match woken.recv_timeout(next.saturating_duration_since(Instant::now())) {
-                Ok(()) => {}
-                Err(RecvTimeoutError::Timeout) => break,
-                Err(RecvTimeoutError::Disconnected) => return,
-            }
+            app.emit_state(&handle);
+        }
+        let until = app.next_retry().map_or(next, |at| at.min(next));
+        if woken.recv_timeout(until.saturating_duration_since(Instant::now())) == Err(RecvTimeoutError::Disconnected) {
+            return;
         }
     }
 }
@@ -112,8 +150,13 @@ pub fn emit_contacts(handle: &AppHandle) {
 }
 
 impl App {
-    /// Rebuilds the views from the config and the copies. Under the `updates` lock, once the thread runs.
+    /// Shows the directories of the config.
     pub fn sync_directories(&self) {
+        self.sync_views(&self.updates.lock().unwrap());
+    }
+
+    /// Rebuilds the views from the config, the copies and the updates; their errors stay.
+    fn sync_views(&self, updates: &Updates) {
         let ids: Vec<String> = self.cfg.lock().unwrap().directories.iter().map(|d| d.id.clone()).collect();
         let copies: HashMap<String, (u64, u32)> = self.copies.lock().unwrap().iter().map(|c| (c.id.clone(), (c.updated_ms, c.contacts.len() as u32))).collect();
         let mut state = self.state.lock().unwrap();
@@ -122,12 +165,12 @@ impl App {
             .into_iter()
             .map(|id| {
                 let copy = copies.get(&id);
-                let running = old.iter().find(|v| v.id == id);
                 DirectoryView {
-                    updating: running.is_some_and(|v| v.updating),
+                    // Queued shows as running: another directory may be slow.
+                    updating: updates.wanted.contains(&id) || updates.running.as_ref() == Some(&id),
                     updated_ms: copy.map(|c| c.0),
                     count: copy.map_or(0, |c| c.1),
-                    error: running.and_then(|v| v.error.clone()),
+                    error: old.iter().find(|v| v.id == id).and_then(|v| v.error.clone()),
                     id,
                 }
             })
@@ -200,10 +243,11 @@ impl App {
         let same = old.is_some_and(|old| Directory { name: d.name.clone(), ..old } == d);
         if typed.is_some() || !same {
             updates.drop_running(&d.id);
+            self.set_error(&d.id, None);
             updates.wanted.insert(d.id);
             let _ = self.wake.send(());
         }
-        self.sync_directories();
+        self.sync_views(&updates);
         Ok(())
     }
 
@@ -221,25 +265,41 @@ impl App {
         updates.drop_running(id);
         updates.refused.remove(id);
         self.change_copies(|copies| copies.retain(|c| c.id != id));
-        self.sync_directories();
+        self.sync_views(&updates);
         Ok(())
     }
 
     /// Asks for an update, even when the sign-in was refused; nothing to do while one runs.
     pub fn update_directory(&self, id: &str) {
         let mut updates = self.updates.lock().unwrap();
-        let running = self.state.lock().unwrap().directories.iter().any(|v| v.id == id && v.updating);
-        if !running {
+        if updates.running.as_deref() != Some(id) {
             updates.wanted.insert(id.into());
             let _ = self.wake.send(());
+            self.sync_views(&updates);
         }
     }
 
-    /// Asks for an update of every directory, except those whose sign-in was refused.
-    fn want_all(&self) {
+    /// Asks for an update of every directory, except those whose sign-in was refused: at start, every hour and when the network changes.
+    pub fn want_all(&self) {
         let mut updates = self.updates.lock().unwrap();
         let ids: Vec<String> = self.cfg.lock().unwrap().directories.iter().map(|d| d.id.clone()).filter(|id| !updates.refused.contains(id)).collect();
-        updates.wanted.extend(ids);
+        updates.wanted.extend(ids.iter().cloned());
+        updates.automatic.extend(ids);
+        let _ = self.wake.send(());
+        self.sync_views(&updates);
+    }
+
+    /// Asks for the second tries due at `now`.
+    fn want_retries(&self, now: Instant) {
+        let mut updates = self.updates.lock().unwrap();
+        let due: Vec<String> = updates.retries.iter().filter(|(_, at)| **at <= now).map(|(id, _)| id.clone()).collect();
+        updates.retries.retain(|_, at| *at > now);
+        updates.wanted.extend(due);
+        self.sync_views(&updates);
+    }
+
+    fn next_retry(&self) -> Option<Instant> {
+        self.updates.lock().unwrap().retries.values().min().copied()
     }
 
     /// Takes the next wanted update, with the settings and the password of now.
@@ -253,24 +313,30 @@ impl App {
             }
         };
         let server = self.directory_login(&directory, None).ok().map(|login| Server { host: directory.server.clone(), login });
-        self.set_view(&directory.id, |v| v.updating = true);
+        updates.running = Some(directory.id.clone());
+        updates.retries.remove(&directory.id);
+        self.sync_views(&updates);
         Some(Job {
             server,
             generation: updates.generation(&directory.id),
+            automatic: updates.automatic.remove(&directory.id),
             directory,
         })
     }
 
     /// Keeps the result of an update, unless the directory was deleted or changed meanwhile. True when its contacts changed.
-    fn finish_update(&self, job: &Job, result: Result<Vec<Contact>, EwsError>) -> bool {
+    fn finish_update(&self, job: &Job, result: Result<Vec<Contact>, Failure>) -> bool {
         let id = &job.directory.id;
         let mut updates = self.updates.lock().unwrap();
+        updates.running = None;
         if updates.generation(id) != job.generation {
-            self.set_view(id, |v| v.updating = false);
+            self.sync_views(&updates);
             return false;
         }
-        // Without a password nothing was sent.
-        let refused = job.server.is_some() && result == Err(EwsError::Http(HttpError::Auth));
+        let refused = matches!(result, Err(Failure::NoPassword | Failure::Folder(_, EwsError::Http(HttpError::Auth))));
+        if job.automatic && matches!(result, Err(Failure::Folder(_, EwsError::Http(HttpError::Unreachable)))) {
+            updates.retries.insert(id.clone(), Instant::now() + RETRY);
+        }
         let (changed, error) = match result {
             Ok(contacts) => {
                 let new = DirectoryCopy { id: id.clone(), updated_ms: now_ms(), contacts };
@@ -288,17 +354,20 @@ impl App {
                 (changed, None)
             }
             Err(e) => {
-                eprintln!("directories: update of {id} failed: {}", e.text());
+                eprintln!("directories: update of {id} failed: {}", e.cause());
                 (false, Some(e.text()))
             }
         };
         if refused {
             updates.refused.insert(id.clone());
+            // Asked for by a network change meanwhile: it would be refused again.
+            updates.wanted.remove(id);
+            updates.automatic.remove(id);
         } else {
             updates.refused.remove(id);
         }
-        self.sync_directories();
-        self.set_view(id, |v| (v.updating, v.error) = (false, error));
+        self.set_error(id, error);
+        self.sync_views(&updates);
         changed
     }
 
@@ -315,9 +384,9 @@ impl App {
         out
     }
 
-    fn set_view(&self, id: &str, f: impl FnOnce(&mut DirectoryView)) {
+    fn set_error(&self, id: &str, error: Option<String>) {
         if let Some(view) = self.state.lock().unwrap().directories.iter_mut().find(|v| v.id == id) {
-            f(view);
+            view.error = error;
         }
     }
 }
@@ -401,7 +470,7 @@ mod tests {
         assert_eq!(
             view(&app, "d"),
             DirectoryView {
-                error: Some(t("directories.errors.folder")),
+                error: Some("More : Dossier introuvable : rechargez la liste des dossiers".into()),
                 ..first
             }
         );
@@ -420,7 +489,7 @@ mod tests {
         let mut d = with_user("d", "user");
         d.folders.push(DirectoryFolder { id: "f2".into(), path: "More".into() });
         let fake = Fake::new(vec![Err(HttpError::Auth), Err(HttpError::Auth)]);
-        assert_eq!(fetch(&fake, &d), Err(EwsError::Http(HttpError::Auth)));
+        assert_eq!(fetch(&fake, &d).unwrap_err().text(), t("directories.errors.auth"));
         assert_eq!(fake.requests(), 1, "no other folder is tried");
 
         let (app, _dir) = app(config(d.clone()));
@@ -511,7 +580,7 @@ mod tests {
                 assert!(app.all_contacts().is_empty() && store::load_directories(&app.dir, &config(start.clone())).is_empty(), "{i}");
                 assert!(app.updates.lock().unwrap().refused.is_empty(), "{i}");
                 let state = app.state.lock().unwrap().directories.clone();
-                assert!(state.iter().all(|v| !v.updating && v.error.is_none() && v.updated_ms.is_none()), "{i}");
+                assert!(state.iter().all(|v| v.updating && v.error.is_none() && v.updated_ms.is_none()), "{i}");
                 assert_eq!(state.len(), usize::from(i > 0));
             }
         }
@@ -697,5 +766,125 @@ mod tests {
         assert_eq!(app.copies.lock().unwrap()[0].contacts[0].internal, "21");
         app.delete_account("b").unwrap();
         assert_eq!(app.copies.lock().unwrap().len(), 1);
+    }
+
+    fn moved() -> Directory {
+        Directory {
+            server: "other.example.com".into(),
+            ..with_user("d", "user")
+        }
+    }
+
+    #[test]
+    fn queued_update_shows_at_once() {
+        let mut c = config(directory("d"));
+        c.directories.push(directory("e"));
+        let (app, _dir) = app(c);
+        app.sync_directories();
+        app.update_directory("d");
+        let running = app.begin_update().unwrap();
+        app.update_directory("e");
+        assert!(view(&app, "d").updating && view(&app, "e").updating);
+        // Queued once, running once: neither is doubled.
+        app.update_directory("d");
+        app.update_directory("e");
+        assert_eq!(wanted(&app), ["e"]);
+        app.finish_update(&running, Ok(vec![]));
+        assert!(!view(&app, "d").updating && view(&app, "e").updating);
+        update(&app, vec![answer(&[])]);
+        assert!(app.begin_update().is_none());
+    }
+
+    #[test]
+    fn changed_settings_clear_the_old_error() {
+        let (app, _dir) = app(config(directory("d")));
+        app.sync_directories();
+        app.update_directory("d");
+        update(&app, vec![Err(HttpError::Certificate)]);
+        let renamed = Directory { name: "Renamed".into(), ..directory("d") };
+        app.save_directory(renamed, None).unwrap();
+        assert_eq!(view(&app, "d").error, Some(t("directories.errors.certificate")), "nothing is tried again");
+        app.save_directory(Directory { username: None, ..moved() }, None).unwrap();
+        assert_eq!(view(&app, "d").error, None);
+    }
+
+    #[test]
+    fn update_after_a_save_takes_the_new_server_and_password() {
+        let (app, _dir) = app(config(with_user("d", "user")));
+        app.secrets.set("directory:d", "old").unwrap();
+        app.sync_directories();
+        app.update_directory("d");
+        let late = app.begin_update().unwrap();
+        app.save_directory(moved(), Some("new".into())).unwrap();
+        app.finish_update(&late, Ok(vec![]));
+        let server = app.begin_update().unwrap().server.unwrap();
+        assert_eq!((server.host.as_str(), server.login), ("other.example.com", Some(("user".into(), "new".into()))));
+    }
+
+    #[test]
+    fn leftover_password_is_not_used() {
+        let (app, _dir) = app(config(directory("d")));
+        app.secrets.set("directory:d", "leftover").unwrap();
+        assert_eq!(app.save_directory(with_user("d", "user"), None), Err(t("directories.errors.password")));
+        assert_eq!(app.directory_server(with_user("d", "user"), None).err(), Some(t("directories.errors.password")));
+    }
+
+    #[test]
+    fn failure_names_the_folder_only_when_it_is_about_it() {
+        let text = |answer| fetch(&Fake::new(vec![answer]), &directory("d")).unwrap_err().text();
+        assert_eq!(text(Ok(refused("ErrorAccessDenied"))), "Phones : Accès refusé à ce dossier");
+        assert_eq!(text(Ok("<html/>".into())), format!("Phones : {}", t("directories.errors.invalid")));
+        for (e, key) in [(HttpError::Unreachable, "unreachable"), (HttpError::Certificate, "certificate"), (HttpError::Timeout, "timeout"), (HttpError::Auth, "auth")] {
+            assert_eq!(text(Err(e)), t(&format!("directories.errors.{key}")));
+        }
+    }
+
+    #[test]
+    fn unreachable_server_is_retried_once() {
+        let (app, _dir) = app(config(directory("d")));
+        app.sync_directories();
+        let soon = || Instant::now() + RETRY;
+        app.want_all();
+        assert_eq!(app.next_retry(), None);
+        update(&app, vec![Err(HttpError::Unreachable)]);
+        assert!(app.next_retry().is_some_and(|at| at <= soon()));
+        app.want_retries(Instant::now());
+        assert!(wanted(&app).is_empty(), "not yet");
+        app.want_retries(soon());
+        assert_eq!((wanted(&app), app.next_retry()), (vec!["d".to_string()], None));
+        update(&app, vec![Err(HttpError::Unreachable)]);
+        assert_eq!(app.next_retry(), None, "once");
+        // Neither for another failure nor by hand.
+        app.want_all();
+        update(&app, vec![Err(HttpError::Certificate)]);
+        app.update_directory("d");
+        update(&app, vec![Err(HttpError::Unreachable)]);
+        assert_eq!(app.next_retry(), None);
+        // An update run meanwhile takes its place.
+        app.want_all();
+        update(&app, vec![Err(HttpError::Unreachable)]);
+        app.update_directory("d");
+        update(&app, vec![answer(&[])]);
+        assert_eq!(app.next_retry(), None);
+    }
+
+    #[test]
+    fn network_change_during_an_update() {
+        let (app, _dir) = app(config(with_user("d", "user")));
+        app.secrets.set("directory:d", "old").unwrap();
+        app.sync_directories();
+        app.want_all();
+        // The new update keeps its own retry.
+        let running = app.begin_update().unwrap();
+        app.want_all();
+        app.finish_update(&running, fetch(&Fake::new(vec![Err(HttpError::Unreachable)]), &running.directory));
+        update(&app, vec![Err(HttpError::Unreachable)]);
+        assert!(app.next_retry().is_some());
+        // But a sign-in refused meanwhile cancels it.
+        app.want_all();
+        let running = app.begin_update().unwrap();
+        app.want_all();
+        app.finish_update(&running, fetch(&Fake::new(vec![Err(HttpError::Auth)]), &running.directory));
+        assert!(wanted(&app).is_empty() && !view(&app, "d").updating);
     }
 }

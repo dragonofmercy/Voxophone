@@ -316,6 +316,7 @@
             "username": "L'identifiant est obligatoire.",
             "password": "Indiquez le mot de passe. Il est aussi à redonner quand le serveur ou l'identifiant change.",
             "noFolder": "Cochez au moins un dossier.",
+            "inFolder": "{folder} : {error}",
             "unreachable": "Serveur injoignable",
             "timeout": "Le serveur ne répond pas",
             "certificate": "Le certificat du serveur n'est pas valable pour ce nom. Essayez l'adresse utilisée pour le webmail.",

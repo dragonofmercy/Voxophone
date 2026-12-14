@@ -316,6 +316,7 @@
             "username": "The user name is required.",
             "password": "Enter the password. It is also needed again when the server or the user name changes.",
             "noFolder": "Tick at least one folder.",
+            "inFolder": "{folder}: {error}",
             "unreachable": "Server unreachable",
             "timeout": "The server does not answer",
             "certificate": "The server's certificate is not valid for this name. Try the address used for webmail.",
