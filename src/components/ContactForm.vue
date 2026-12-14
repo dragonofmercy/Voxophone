@@ -62,7 +62,7 @@ function submit() {
                 </label>
             </div>
             <div class="grid grid-cols-3 gap-3">
-                <label v-for="field in ['internal', 'landline', 'mobile'] as const" :key="field">
+                <label v-for="field in ['home', 'work', 'mobile'] as const" :key="field">
                     <FieldLabel>{{ t(`contacts.${field}`) }}</FieldLabel>
                     <Input v-model="c[field]" class="w-full" inputmode="tel" autocomplete="off" />
                 </label>

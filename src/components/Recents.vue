@@ -43,7 +43,7 @@ function addable(e: HistoryEntry) {
     return !!key && !visible(e.key).some((c) => numbers(c).some((n) => matchKey(n) === key));
 }
 function addContact(e: HistoryEntry) {
-    store.editContact({ lastName: e.name === e.remote ? "" : e.name, [e.remote.length <= 5 ? "internal" : "landline"]: e.remote });
+    store.editContact({ lastName: e.name === e.remote ? "" : e.name, work: e.remote });
 }
 function menuItems(e: HistoryEntry): MenuItem[] {
     return [

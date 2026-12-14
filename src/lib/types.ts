@@ -168,8 +168,8 @@ export interface Contact {
     /** Also holds a name that is not known in two parts. */
     lastName: string;
     company: string;
-    internal: string;
-    landline: string;
+    home: string;
+    work: string;
     mobile: string;
     /** Id of the directory it comes from, absent for a local contact. The `id` of a directory contact changes with the updates. */
     directory?: string;

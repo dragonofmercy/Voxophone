@@ -160,7 +160,7 @@ class Store {
     /** Opens ContactForm on a new contact of the picked account filled with `c`, on the Contacts tab. */
     editContact(c: Partial<Contact> = {}) {
         this.error = null;
-        this.contact = { id: "", key: this.account?.key ?? "", firstName: "", lastName: "", company: "", internal: "", landline: "", mobile: "", ...c };
+        this.contact = { id: "", key: this.account?.key ?? "", firstName: "", lastName: "", company: "", home: "", work: "", mobile: "", ...c };
         this.tab = "contacts";
     }
 

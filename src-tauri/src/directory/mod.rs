@@ -794,7 +794,7 @@ mod tests {
         assert_eq!((imported.added, imported.updated), (1, 0));
         assert_eq!(names(imported.contacts), ["Local", "Alice", "Alice"]);
         assert_eq!(names(store::load_contacts(&app.dir).0), ["Local", "Alice"]);
-        assert_eq!(app.copies.lock().unwrap()[0].contacts[0].internal, "21");
+        assert_eq!(app.copies.lock().unwrap()[0].contacts[0].work, "21");
         app.delete_account("b").unwrap();
         assert_eq!(app.copies.lock().unwrap().len(), 1);
     }

@@ -12,9 +12,10 @@ const MAX_FOLDERS: usize = 500;
 const PAGE: u32 = 500;
 // shortcut: at most 100 000 contacts per folder; raise it if a real folder ever holds more
 const MAX_PAGES: usize = 200;
-/// Where a landline comes from, best first.
-const LANDLINES: [&str; 7] = ["BusinessPhone", "CompanyMainPhone", "BusinessPhone2", "PrimaryPhone", "HomePhone", "HomePhone2", "OtherTelephone"];
-const MOBILE: &str = "MobilePhone";
+// Where each number comes from, best first.
+const HOME: [&str; 2] = ["HomePhone", "HomePhone2"];
+const WORK: [&str; 5] = ["BusinessPhone", "CompanyMainPhone", "BusinessPhone2", "PrimaryPhone", "OtherTelephone"];
+const MOBILE: [&str; 1] = ["MobilePhone"];
 
 /// Sends a SOAP envelope and gives the answer's body.
 pub trait Transport {
@@ -205,9 +206,7 @@ fn contact(item: Node) -> Option<Contact> {
         return None;
     }
     let phones = child(item, "PhoneNumbers")?;
-    let number = |key: &str| first_number(phones.children().filter(|n| n.attribute("Key") == Some(key)).filter_map(|n| n.text()));
-    let landlines: Vec<String> = LANDLINES.into_iter().map(number).filter(|n| !n.is_empty()).collect();
-    let short = |n: &&String| n.chars().filter(char::is_ascii_digit).count() <= 5;
+    let number = |keys: &[&str]| first_number(keys.iter().flat_map(|key| phones.children().filter(move |n| n.attribute("Key") == Some(key)).filter_map(|n| n.text())));
     let company = child_text(item, "CompanyName");
     let instead = [child_text(item, "FileAs"), company].into_iter().find(|n| !n.is_empty()).unwrap_or("");
     let (first_name, last_name) = split_name(child_text(item, "GivenName"), child_text(item, "Surname"), child_text(item, "DisplayName"), instead);
@@ -218,18 +217,18 @@ fn contact(item: Node) -> Option<Contact> {
         first_name,
         last_name,
         company: company.to_string(),
-        internal: landlines.first().filter(short).cloned().unwrap_or_default(),
-        landline: landlines.iter().find(|n| !short(n)).cloned().unwrap_or_default(),
-        mobile: number(MOBILE),
+        home: number(&HOME),
+        work: number(&WORK),
+        mobile: number(&MOBILE),
         ..Default::default()
     };
-    (!landlines.is_empty() || !c.mobile.is_empty()).then_some(c)
+    c.numbers().iter().any(|n| !n.is_empty()).then_some(c)
 }
 
 /// Every contact of a folder with a name and a number; id, key and directory are left blank. All pages or an error, never a part.
 pub fn contacts(transport: &dyn Transport, folder: &str) -> Result<Vec<Contact>, EwsError> {
     let fields: String = ["DisplayName", "GivenName", "Surname", "FileAs", "CompanyName"].iter().map(|f| format!(r#"<t:FieldURI FieldURI="contacts:{f}"/>"#)).collect();
-    let phones: String = LANDLINES.iter().chain([&MOBILE]).map(|k| format!(r#"<t:IndexedFieldURI FieldURI="contacts:PhoneNumber" FieldIndex="{k}"/>"#)).collect();
+    let phones: String = HOME.iter().chain(&WORK).chain(&MOBILE).map(|k| format!(r#"<t:IndexedFieldURI FieldURI="contacts:PhoneNumber" FieldIndex="{k}"/>"#)).collect();
     let parent = folder_id(folder);
     let mut found = Vec::new();
     let mut offset = 0;
@@ -397,12 +396,11 @@ pub mod tests {
 
     #[test]
     fn maps_numbers() {
-        let numbers = |tag: &str, phones: &[(&str, &str)]| read(&item(tag, &[("DisplayName", "Alice")], phones)).pop().map(|c| [c.internal, c.landline, c.mobile]);
-        let some = |internal: &str, landline: &str, mobile: &str| Some([internal.to_string(), landline.to_string(), mobile.to_string()]);
+        let numbers = |tag: &str, phones: &[(&str, &str)]| read(&item(tag, &[("DisplayName", "Alice")], phones)).pop().map(|c| [c.home, c.work, c.mobile]);
+        let some = |home: &str, work: &str, mobile: &str| Some([home.to_string(), work.to_string(), mobile.to_string()]);
         assert_eq!(numbers("Contact", &[("MobilePhone", "079 123 45 67"), ("BusinessPhone", "+41 21 123 45 67")]), some("", "+41211234567", "0791234567"));
-        assert_eq!(numbers("Contact", &[("HomePhone", "021 123 45 67"), ("BusinessPhone", "21")]), some("21", "0211234567", ""));
-        // A short number after a long one is not the extension.
-        assert_eq!(numbers("Contact", &[("BusinessPhone", "021 123 45 67"), ("HomePhone", "21")]), some("", "0211234567", ""));
+        assert_eq!(numbers("Contact", &[("HomePhone", "021 123 45 67"), ("BusinessPhone", "21")]), some("0211234567", "21", ""));
+        assert_eq!(numbers("Contact", &[("BusinessPhone", "021 123 45 67"), ("BusinessPhone2", "21")]), some("", "0211234567", ""));
         assert_eq!(numbers("Contact", &[("BusinessPhone", " "), ("CompanyMainPhone", "021 123 45 60")]), some("", "0211234560", ""));
         // Two numbers typed in one field: the first one, as on CSV import.
         assert_eq!(numbers("Contact", &[("BusinessPhone", "021 123 45 67 / 021 123 45 68")]), some("", "0211234567", ""));

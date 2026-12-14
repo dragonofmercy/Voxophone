@@ -687,8 +687,8 @@ mod tests {
             key: "a".into(),
             last_name: "H\u{e9}l\u{e8}ne".into(),
             company: "ACME".into(),
-            internal: "20".into(),
-            landline: "0211234567".into(),
+            home: "20".into(),
+            work: "0211234567".into(),
             mobile: "+41791112233".into(),
             ..Default::default()
         }];

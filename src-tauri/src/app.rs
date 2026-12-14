@@ -616,14 +616,14 @@ fn check_contact(mut c: Contact) -> Result<Contact, String> {
     if c.first_name.is_empty() && c.last_name.is_empty() {
         return Err(t("errors.contactName"));
     }
-    for n in [&mut c.internal, &mut c.landline, &mut c.mobile] {
+    for n in [&mut c.home, &mut c.work, &mut c.mobile] {
         let clean = contacts::clean_number(n);
         if clean.is_empty() && !n.trim().is_empty() {
             return Err(t_args("errors.contactNumberInvalid", &[("number", n.trim())]));
         }
         *n = clean;
     }
-    if c.internal.is_empty() && c.landline.is_empty() && c.mobile.is_empty() {
+    if c.numbers().iter().all(|n| n.is_empty()) {
         return Err(t("errors.contactNumber"));
     }
     Ok(c)
@@ -983,7 +983,7 @@ pub mod tests {
     fn contact_is_checked_and_cleaned() {
         let typed = Contact {
             company: " ACME ".into(),
-            landline: " ".into(),
+            work: " ".into(),
             ..contact("1", "a", " Anne ", "021 123")
         };
         let want = Contact {

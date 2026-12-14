@@ -9,8 +9,8 @@ export const matchKey = (number: string) => {
     return kept.replace(/\D/g, "").length >= 9 ? kept.slice(-9) : kept;
 };
 
-/** Non-empty numbers of a contact, internal first. */
-export const numbers = (c: Contact) => [c.internal, c.landline, c.mobile].filter(Boolean);
+/** Non-empty numbers of a contact. */
+export const numbers = (c: Contact) => [c.home, c.work, c.mobile].filter(Boolean);
 
 const startingWith = (c: Contact, part: NamePart) => (part === "first" ? `${c.firstName} ${c.lastName}` : `${c.lastName} ${c.firstName}`).trim();
 

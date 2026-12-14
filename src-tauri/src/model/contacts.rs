@@ -22,8 +22,10 @@ pub struct Contact {
     #[serde(alias = "name")]
     pub last_name: String,
     pub company: String,
-    pub internal: String,
-    pub landline: String,
+    pub home: String,
+    /// Extensions included. Files written before had it as `landline`.
+    #[serde(alias = "landline")]
+    pub work: String,
     pub mobile: String,
     /// Id of the directory it comes from; blank for a local contact.
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -32,7 +34,7 @@ pub struct Contact {
 
 impl Contact {
     pub fn numbers(&self) -> [&str; 3] {
-        [&self.internal, &self.landline, &self.mobile]
+        [&self.home, &self.work, &self.mobile]
     }
 
     /// The whole name as shown, starting with `part`.
@@ -143,9 +145,9 @@ enum Col {
     Last,
     FullName,
     Mobile,
-    Internal,
-    Landline,
-    /// Switchboard of the company: a landline only when the row has no other one.
+    Home,
+    Work,
+    /// Switchboard of the company: a work number only when the row has no other one.
     CompanyPhone,
     /// A number whose kind is written in this other column, row by row (Google).
     Labeled(usize),
@@ -167,6 +169,9 @@ fn fold(s: &str) -> String {
         .collect()
 }
 
+/// Words of a folded header or label for a number at home.
+const HOME: [&str; 5] = ["home", "domicile", "maison", "prive", "personnel"];
+
 /// Kind of the column, from its folded header alone.
 fn column(h: &str) -> Col {
     let has = |words: &[&str]| words.iter().any(|w| h.contains(w));
@@ -183,12 +188,14 @@ fn column(h: &str) -> Col {
     } else if has(&["mobile", "portable", "natel"]) {
         Col::Mobile
     } else if has(&["interne", "internal", "extension"]) || is(&["poste"]) {
-        Col::Internal
-    } else if has(&["tel", "phone", "fixe"]) || is(&["numero", "number"]) {
+        Col::Work
+    } else if has(&["tel", "phone", "fixe"]) || is(&["numero", "number", "home", "domicile", "prive", "work", "travail", "professionnel"]) {
         if company {
             Col::CompanyPhone
+        } else if has(&HOME) {
+            Col::Home
         } else {
-            Col::Landline
+            Col::Work
         }
     } else if company && !has(&["title", "titre", "department", "departement", "type", "id", "yomi", "symbol", "location", "job"]) {
         Col::Company
@@ -210,7 +217,7 @@ fn columns(header: &[String]) -> Vec<Col> {
         // Google: "Phone 1 - Label" (or "Type") names the kind of "Phone 1 - Value".
         if let Some(phone) = h.strip_suffix(" - value").filter(|p| p.starts_with("phone ")) {
             let label = names.iter().position(|n| n.strip_prefix(phone).is_some_and(|end| matches!(end, " - label" | " - type")));
-            *col = label.map_or(Col::Landline, Col::Labeled);
+            *col = label.map_or(Col::Work, Col::Labeled);
         }
     }
     cols
@@ -224,8 +231,10 @@ fn labeled(label: &str) -> Col {
         Col::Ignore
     } else if has(&["mobile", "portable"]) {
         Col::Mobile
+    } else if has(&HOME) {
+        Col::Home
     } else {
-        Col::Landline
+        Col::Work
     }
 }
 
@@ -343,7 +352,7 @@ pub fn parse_csv(bytes: &[u8]) -> Option<(Vec<Contact>, usize)> {
     let mut rows = read_records(&text, sep).into_iter().filter(|r| r.iter().any(|c| !c.trim().is_empty()));
     let cols = columns(&rows.next()?);
     let has = |wanted: fn(&Col) -> bool| cols.iter().any(wanted);
-    if !has(|c| matches!(c, Col::FullName | Col::Last | Col::First | Col::Company)) || !has(|c| matches!(c, Col::Mobile | Col::Internal | Col::Landline | Col::CompanyPhone | Col::Labeled(_))) {
+    if !has(|c| matches!(c, Col::FullName | Col::Last | Col::First | Col::Company)) || !has(|c| matches!(c, Col::Mobile | Col::Home | Col::Work | Col::CompanyPhone | Col::Labeled(_))) {
         return None;
     }
     let (mut contacts, mut skipped) = (Vec::new(), 0);
@@ -361,8 +370,8 @@ pub fn parse_csv(bytes: &[u8]) -> Option<(Vec<Contact>, usize)> {
             first_name,
             last_name,
             company,
-            internal: first_number(cells(Col::Internal)),
-            landline: first_number(cells(Col::Landline).chain(cells(Col::CompanyPhone))),
+            home: first_number(cells(Col::Home)),
+            work: first_number(cells(Col::Work).chain(cells(Col::CompanyPhone))),
             mobile: first_number(cells(Col::Mobile)),
             ..Default::default()
         };
@@ -397,7 +406,7 @@ pub fn merge(contacts: &mut Vec<Contact>, scope: &Scope, rows: Vec<Contact>) -> 
                     (c.first_name, c.last_name) = (row.first_name, row.last_name);
                     changed = true;
                 }
-                for (field, new) in [(&mut c.internal, row.internal), (&mut c.landline, row.landline), (&mut c.mobile, row.mobile)] {
+                for (field, new) in [(&mut c.home, row.home), (&mut c.work, row.work), (&mut c.mobile, row.mobile)] {
                     if !new.is_empty() && *field != new {
                         *field = new;
                         changed = true;
@@ -423,13 +432,13 @@ pub fn merge(contacts: &mut Vec<Contact>, scope: &Scope, rows: Vec<Contact>) -> 
 mod tests {
     use super::*;
 
-    fn contact(key: &str, name: &str, internal: &str, landline: &str, mobile: &str) -> Contact {
+    fn contact(key: &str, name: &str, home: &str, work: &str, mobile: &str) -> Contact {
         Contact {
             id: format!("id-{name}"),
             key: key.into(),
             last_name: name.into(),
-            internal: internal.into(),
-            landline: landline.into(),
+            home: home.into(),
+            work: work.into(),
             mobile: mobile.into(),
             ..Default::default()
         }
@@ -506,8 +515,8 @@ mod tests {
         assert_eq!((c.id.as_str(), c.key.as_str()), ("", ""));
         assert_eq!(c.name(NamePart::First), "Anne Dupont");
         assert_eq!(c.company, "Caf\u{e9}; Bar");
-        assert_eq!(c.internal, "20");
-        assert_eq!(c.landline, "0211234567");
+        // Both are work numbers: the first one is kept.
+        assert_eq!((c.home.as_str(), c.work.as_str()), ("", "20"));
         assert_eq!(c.mobile, "");
     }
 
@@ -517,10 +526,10 @@ mod tests {
         let (rows, skipped) = parse_csv(outlook.as_bytes()).unwrap();
         assert_eq!(skipped, 0);
         assert_eq!((rows[0].name(NamePart::First).as_str(), rows[0].company.as_str()), ("Anne Dupont", "ACME"));
-        assert_eq!((rows[0].landline.as_str(), rows[0].mobile.as_str()), ("0211234567", "0791112233"));
+        assert_eq!((rows[0].work.as_str(), rows[0].mobile.as_str()), ("0211234567", "0791112233"));
         let google = "First Name,Last Name,Organization Name,Phone 1 - Label,Phone 1 - Value\nAnne,Dupont,ACME,Work,021 123 45 67\n";
         let (rows, _) = parse_csv(google.as_bytes()).unwrap();
-        assert_eq!((rows[0].name(NamePart::First).as_str(), rows[0].company.as_str(), rows[0].landline.as_str()), ("Anne Dupont", "ACME", "0211234567"));
+        assert_eq!((rows[0].name(NamePart::First).as_str(), rows[0].company.as_str(), rows[0].work.as_str()), ("Anne Dupont", "ACME", "0211234567"));
     }
 
     fn parse(csv: &str) -> Vec<Contact> {
@@ -531,28 +540,32 @@ mod tests {
     fn csv_outlook_french_ignores_fax_and_the_like() {
         let rows = parse("Pr\u{e9}nom;Nom;Soci\u{e9}t\u{e9};T\u{e9}l\u{e9}copie (bureau);T\u{e9}l\u{e9}phone (bureau);T\u{e9}l. mobile\nAnne;Dupont;ACME;021 000 00 00;021 123 45 67;079 111 22 33\n");
         assert_eq!((rows[0].name(NamePart::First).as_str(), rows[0].company.as_str()), ("Anne Dupont", "ACME"));
-        assert_eq!((rows[0].landline.as_str(), rows[0].mobile.as_str()), ("0211234567", "0791112233"));
+        assert_eq!((rows[0].work.as_str(), rows[0].mobile.as_str()), ("0211234567", "0791112233"));
         for ignored in ["T\u{e9}lex", "T\u{e9}l\u{e9}avertisseur", "Pager Phone", "T\u{e9}l\u{e9}phone de l'assistant(e)", "Assistant's Phone", "Site internet", "Business Fax"] {
             let rows = parse(&format!("Nom;{ignored};T\u{e9}l\u{e9}phone\nAnne;11;20\n"));
-            assert_eq!((rows[0].internal.as_str(), rows[0].landline.as_str()), ("", "20"), "{ignored}");
+            assert_eq!((rows[0].home.as_str(), rows[0].work.as_str()), ("", "20"), "{ignored}");
+        }
+        for home in ["Home Phone", "T\u{e9}l\u{e9}phone (domicile)", "T\u{e9}l. priv\u{e9}", "Domicile"] {
+            let rows = parse(&format!("Nom;{home};T\u{e9}l\u{e9}phone\nAnne;11;20\n"));
+            assert_eq!((rows[0].home.as_str(), rows[0].work.as_str()), ("11", "20"), "{home}");
         }
     }
 
     #[test]
     fn csv_outlook_com_company_is_not_its_main_phone() {
         let rows = parse("First Name,Last Name,Company Main Phone,Business Phone,Company\nAnne,Dupont,021 000 00 00,021 123 45 67,ACME\nBob,Martin,021 000 00 00,,ACME\n");
-        assert_eq!((rows[0].company.as_str(), rows[0].landline.as_str()), ("ACME", "0211234567"));
-        assert_eq!((rows[1].company.as_str(), rows[1].landline.as_str()), ("ACME", "0210000000"));
+        assert_eq!((rows[0].company.as_str(), rows[0].work.as_str()), ("ACME", "0211234567"));
+        assert_eq!((rows[1].company.as_str(), rows[1].work.as_str()), ("ACME", "0210000000"));
     }
 
     #[test]
     fn csv_google_old_format() {
         let rows = parse("Name,Given Name,Family Name,Organization 1 - Type,Organization 1 - Name,Organization 1 - Title,Phone 1 - Type,Phone 1 - Value\nAnne Dupont,Anne,Dupont,Work,ACME,CEO,Mobile,079 111 22 33\n,Bob,Martin,,,,,20\n");
         assert_eq!(
-            (rows[0].name(NamePart::First).as_str(), rows[0].company.as_str(), rows[0].landline.as_str(), rows[0].mobile.as_str()),
+            (rows[0].name(NamePart::First).as_str(), rows[0].company.as_str(), rows[0].work.as_str(), rows[0].mobile.as_str()),
             ("Anne Dupont", "ACME", "", "0791112233")
         );
-        assert_eq!((rows[1].name(NamePart::First).as_str(), rows[1].company.as_str(), rows[1].landline.as_str()), ("Bob Martin", "", "20"));
+        assert_eq!((rows[1].name(NamePart::First).as_str(), rows[1].company.as_str(), rows[1].work.as_str()), ("Bob Martin", "", "20"));
         assert_eq!(
             parse("Nom;Pr\u{e9}nom;Nom complet;Mobile\nDupont;Anne;Anne C. Dupont;1\nDupont;Anne;;1\n").iter().map(|c| c.name(NamePart::First)).collect::<Vec<_>>(),
             ["Anne Dupont", "Anne Dupont"]
@@ -562,8 +575,10 @@ mod tests {
     #[test]
     fn csv_google_label_gives_the_kind_of_number() {
         let rows = parse("First Name,Last Name,Phone 1 - Label,Phone 1 - Value,Phone 2 - Label,Phone 2 - Value\nAnne,Dupont,Mobile,079 111 22 33,Work,021 123 45 67\nBob,Martin,Work Fax,021 000 00 00,* Portable,079 1\n");
-        assert_eq!((rows[0].landline.as_str(), rows[0].mobile.as_str()), ("0211234567", "0791112233"));
-        assert_eq!((rows[1].landline.as_str(), rows[1].mobile.as_str()), ("", "0791"));
+        assert_eq!((rows[0].work.as_str(), rows[0].mobile.as_str()), ("0211234567", "0791112233"));
+        assert_eq!((rows[1].work.as_str(), rows[1].mobile.as_str()), ("", "0791"));
+        let rows = parse("Name,Phone 1 - Label,Phone 1 - Value,Phone 2 - Label,Phone 2 - Value\nAnne,Home,11,Work,20\n");
+        assert_eq!((rows[0].home.as_str(), rows[0].work.as_str()), ("11", "20"));
         // A digit in a label is no number.
         assert_eq!(parse_csv(b"Name,Phone 1 - Label,Phone 1 - Value\nAnne,Line 2,\n"), Some((vec![], 1)));
     }
@@ -578,7 +593,7 @@ mod tests {
         assert_eq!((rows.len(), skipped), (1, 1));
         let accounts = vec!["a".to_string()];
         let scope = scope("a", &accounts, true, &[]);
-        let mut contacts = vec![contact("a", "Anne", "20", "", "0791112233")];
+        let mut contacts = vec![contact("a", "Anne", "", "20", "0791112233")];
         assert_eq!(merge(&mut contacts, &scope, rows), (0, 0));
         assert_eq!(contacts[0].mobile, "0791112233");
     }
@@ -624,7 +639,7 @@ mod tests {
         let (rows, skipped) = parse_csv(csv.as_bytes()).unwrap();
         assert_eq!(skipped, 0);
         assert_eq!(rows[0].name(NamePart::First), "Say \"hi\"\nthere");
-        assert_eq!(rows[0].landline, "0211");
+        assert_eq!(rows[0].work, "0211");
         assert_eq!(rows[1].name(NamePart::First), "ACME");
     }
 
@@ -642,7 +657,7 @@ mod tests {
             key: "a".into(),
             last_name: "Anne Dupont".into(),
             company: "X".into(),
-            landline: "0211234567".into(),
+            work: "0211234567".into(),
             ..Default::default()
         }];
         let row = || Contact {
@@ -655,7 +670,7 @@ mod tests {
         assert_eq!(merge(&mut contacts, &scope_a, vec![row()]), (0, 1));
         assert_eq!(contacts.len(), 1);
         let c = &contacts[0];
-        assert_eq!((c.id.as_str(), c.key.as_str(), c.landline.as_str(), c.mobile.as_str()), ("x1", "a", "0211234567", "0791112233"));
+        assert_eq!((c.id.as_str(), c.key.as_str(), c.work.as_str(), c.mobile.as_str()), ("x1", "a", "0211234567", "0791112233"));
         assert_eq!(merge(&mut contacts, &scope_a, vec![row()]), (0, 0));
         let scope_b = scope("b", &accounts, true, &[]);
         assert_eq!(merge(&mut contacts, &scope_b, vec![row()]), (1, 0));
@@ -672,7 +687,7 @@ mod tests {
         let rows = vec![contact("", "Anne", "20", "", ""), contact("", " ANNE ", "", "", "0791112233")];
         assert_eq!(merge(&mut contacts, &scope, rows), (1, 1));
         assert_eq!(contacts.len(), 1);
-        assert_eq!((contacts[0].name(NamePart::First).as_str(), contacts[0].internal.as_str(), contacts[0].mobile.as_str()), ("Anne", "20", "0791112233"));
+        assert_eq!((contacts[0].name(NamePart::First).as_str(), contacts[0].home.as_str(), contacts[0].mobile.as_str()), ("Anne", "20", "0791112233"));
     }
 
     #[test]
@@ -693,10 +708,10 @@ mod tests {
         assert_eq!(contacts, [contact("b", "Bob", "21", "", ""), contact("a", "Bob", "22", "", "")]);
     }
 
-    fn dir_contact(directory: &str, name: &str, landline: &str) -> Contact {
+    fn dir_contact(directory: &str, name: &str, work: &str) -> Contact {
         Contact {
             last_name: name.into(),
-            landline: landline.into(),
+            work: work.into(),
             directory: directory.into(),
             ..Default::default()
         }
@@ -767,8 +782,8 @@ mod tests {
         for part in [NamePart::First, NamePart::Last] {
             assert_eq!((c("", "Support").name(part), c("Anne", "").name(part)), ("Support".into(), "Anne".into()));
         }
-        let old: Contact = serde_json::from_str(r#"{"id":"1","name":"Anne Dupont"}"#).unwrap();
-        assert_eq!((old.first_name.as_str(), old.last_name.as_str()), ("", "Anne Dupont"));
+        let old: Contact = serde_json::from_str(r#"{"id":"1","name":"Anne Dupont","landline":"021"}"#).unwrap();
+        assert_eq!((old.first_name.as_str(), old.last_name.as_str(), old.work.as_str()), ("", "Anne Dupont", "021"));
     }
 
     #[test]
