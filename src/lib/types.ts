@@ -104,6 +104,8 @@ export interface Account {
     voicemailNumber: string;
     hotkeys: Hotkey[];
     isDefault: boolean;
+    /** Off: not registered and hidden from the main window. */
+    enabled: boolean;
     /** Ids of the directories whose contacts this account sees. */
     directories: string[];
 }

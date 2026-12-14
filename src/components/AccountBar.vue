@@ -56,5 +56,5 @@ function pick(key: string) {
             <p v-if="a.reg.kind === 'failed'" class="selectable mt-1 mb-0 text-sm text-danger">{{ a.key === current.key ? a.reg.reason : t("accounts.failed", { name: a.label, reason: a.reg.reason }) }}</p>
         </template>
     </div>
-    <p v-else class="my-[1em] flex flex-col items-start gap-2 text-muted">{{ t("common.noAccount") }}</p>
+    <p v-else class="my-[1em] flex flex-col items-start gap-2 text-muted">{{ store.config.accounts.length ? t("accounts.allDisabled") : t("common.noAccount") }}</p>
 </template>

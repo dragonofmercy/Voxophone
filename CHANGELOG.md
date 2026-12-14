@@ -4,7 +4,7 @@ All notable changes to Voxophone are listed here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
-- Several SIP accounts registered at once, with a default account for outgoing calls
+- Several SIP accounts registered at once, with a default account for outgoing calls; an account can be disabled without deleting it
 - Registration status dot with the reason in plain words when it fails, and automatic retries
 - Incoming and outgoing calls, hold, mute and DTMF keypad
 - Blind and attended transfers

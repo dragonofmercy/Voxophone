@@ -55,6 +55,7 @@ pub fn run() {
             commands::save_account,
             commands::delete_account,
             commands::set_default_account,
+            commands::set_account_enabled,
             commands::save_settings,
             commands::list_audio_devices,
             commands::test_ring,

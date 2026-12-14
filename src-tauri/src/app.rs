@@ -159,12 +159,15 @@ impl App {
     }
 
     fn sync_accounts(&self, cfg: &Config) {
-        let views = cfg.accounts.iter().map(|a| (a.key.clone(), label(a), a.is_default)).collect();
+        let views = cfg.accounts.iter().filter(|a| a.enabled).map(|a| (a.key.clone(), label(a), a.is_default)).collect();
         self.state.lock().unwrap().set_accounts(views);
     }
 
-    /// (Re)adds the account to the engine when `readd`, then (re)sends its BLF watch list.
+    /// (Re)adds the account to the engine when `readd`, then (re)sends its BLF watch list. Nothing for a disabled account.
     fn register(&self, a: &Account, readd: bool) {
+        if !a.enabled {
+            return;
+        }
         let extensions = watched_targets(&a.hotkeys);
         self.state.lock().unwrap().set_watched(&a.key, extensions.clone());
         if readd {
@@ -323,7 +326,7 @@ impl App {
                 return Err(t("errors.unknownAccount"));
             }
             cfg.accounts.retain(|a| a.key != key);
-            set_default(cfg, None);
+            cfg.set_default(None);
             Ok(())
         })?;
         if let Err(e) = self.secrets.delete(key) {
@@ -351,11 +354,30 @@ impl App {
             if !cfg.accounts.iter().any(|a| a.key == key) {
                 return Err(t("errors.unknownAccount"));
             }
-            set_default(cfg, Some(key));
+            cfg.set_default(Some(key));
             Ok(())
         })?;
         let cfg = self.cfg.lock().unwrap().clone();
         self.sync_accounts(&cfg);
+        Ok(())
+    }
+
+    /// Disconnects the account (calls on it are cut) and hides it from the main window, or brings it back.
+    pub fn set_account_enabled(&self, key: &str, on: bool) -> Result<(), String> {
+        let account = self.update_config(|cfg| {
+            let account = cfg.accounts.iter_mut().find(|a| a.key == key).ok_or_else(|| t("errors.unknownAccount"))?;
+            account.enabled = on;
+            let account = account.clone();
+            cfg.set_default(None);
+            Ok(account)
+        })?;
+        let cfg = self.cfg.lock().unwrap().clone();
+        self.sync_accounts(&cfg);
+        if on {
+            self.register(&account, true);
+        } else {
+            self.send(SipCommand::RemoveAccount(key.into()));
+        }
         Ok(())
     }
 
@@ -459,16 +481,8 @@ fn upsert_account(cfg: &mut Config, mut account: Account) -> Account {
         Some(slot) => *slot = account.clone(),
         None => cfg.accounts.push(account.clone()),
     }
-    set_default(cfg, account.is_default.then_some(account.key.as_str()));
+    cfg.set_default(account.is_default.then_some(account.key.as_str()));
     cfg.accounts.iter().find(|a| a.key == account.key).cloned().unwrap_or(account)
-}
-
-/// Exactly one default: `key` if given and present, else the current default, else the first account.
-fn set_default(cfg: &mut Config, key: Option<&str>) {
-    let chosen = key.and_then(|k| cfg.accounts.iter().position(|a| a.key == k)).or_else(|| cfg.accounts.iter().position(|a| a.is_default)).unwrap_or(0);
-    for (i, a) in cfg.accounts.iter_mut().enumerate() {
-        a.is_default = i == chosen;
-    }
 }
 
 /// Targets to subscribe to: supervised extensions and feature codes with a state.
@@ -895,11 +909,53 @@ pub mod tests {
     #[test]
     fn set_default_keeps_exactly_one() {
         let mut c = cfg();
-        set_default(&mut c, Some("a"));
+        c.set_default(Some("a"));
         assert!(c.accounts[0].is_default && !c.accounts[1].is_default);
         c.accounts.remove(0);
-        set_default(&mut c, None);
+        c.set_default(None);
         assert!(c.accounts[0].is_default);
+    }
+
+    #[test]
+    fn disabled_account_is_disconnected_and_hidden() {
+        let fake = crate::sip::fake::FakeShim::default();
+        let log = fake.calls.clone();
+        let (tx, _rx) = channel();
+        let (app, _dir) = app(cfg());
+        *app.engine.lock().unwrap() = Some(SipEngine::start_with(Box::new(fake), 0, tx).unwrap());
+        app.secrets.set("b", "pw").unwrap();
+        app.start_accounts();
+        let shown = || app.state.lock().unwrap().accounts.iter().map(|a| (a.key.clone(), a.is_default)).collect::<Vec<_>>();
+        let default = || app.cfg.lock().unwrap().accounts.iter().map(|a| a.is_default).collect::<Vec<_>>();
+        app.set_account_enabled("b", false).unwrap();
+        assert_eq!(shown(), [("a".to_string(), true)], "the default moves to an enabled account");
+        assert!(!store::load(&app.dir).accounts[1].enabled);
+        assert_eq!(app.secrets.get("b").as_deref(), Some("pw"));
+        // Neither an edit nor a restart connects it, nor can it be the default.
+        let b = app.cfg.lock().unwrap().accounts[1].clone();
+        app.save_account(
+            Account {
+                display_name: "B2".into(),
+                is_default: true,
+                ..b
+            },
+            Some("new".into()),
+        )
+        .unwrap();
+        app.start_accounts();
+        app.set_default_account("b").unwrap();
+        assert_eq!(default(), [true, false]);
+        app.set_account_enabled("a", false).unwrap();
+        assert!(shown().is_empty());
+        assert_eq!(default(), [false, false]);
+        assert_eq!(resolve_key(&app.cfg.lock().unwrap(), None), None);
+        app.set_account_enabled("b", true).unwrap();
+        assert_eq!(shown(), [("b".to_string(), true)]);
+        assert_eq!(app.state.lock().unwrap().accounts[0].reg, RegView::Registering);
+        assert_eq!(app.set_account_enabled("zz", true), Err(t("errors.unknownAccount")));
+        app.engine.lock().unwrap().take().unwrap().shutdown();
+        let b: Vec<String> = log.lock().unwrap().iter().filter(|c| ["add 102", "remove 2"].contains(&c.as_str())).cloned().collect();
+        assert_eq!(b, ["add 102", "remove 2", "add 102"]);
     }
 
     #[test]

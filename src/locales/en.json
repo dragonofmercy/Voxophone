@@ -28,6 +28,7 @@
     "accounts": {
         "picker": "Default account",
         "count": "{count} accounts",
+        "allDisabled": "All accounts are disabled",
         "failed": "Account {name}: {reason}",
         "reg": {
             "off": "Not registered",
@@ -273,6 +274,9 @@
         },
         "accounts": {
             "extension": "Extension {extension}",
+            "extensionDisabled": "Extension {extension} - disabled",
+            "enable": "Enable the account",
+            "disable": "Disable the account",
             "busy": "Not possible during a call on this account",
             "add": "Add an account",
             "removeMessage": "Delete the account {name}?",

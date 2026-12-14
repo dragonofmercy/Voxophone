@@ -47,7 +47,7 @@ import SettingsPane from "../components/ui/SettingsPane.vue";
 import SettingsRow from "../components/ui/SettingsRow.vue";
 import Slider from "../components/ui/Slider.vue";
 import Switch from "../components/ui/Switch.vue";
-import { deleteAccount, deleteDirectory, listAudioDevices, previewVolumes, saveSettings, setDefaultAccount, stopRingTest, testRing, updateDirectory } from "../lib/api";
+import { deleteAccount, deleteDirectory, listAudioDevices, previewVolumes, saveSettings, setAccountEnabled, setDefaultAccount, stopRingTest, testRing, updateDirectory } from "../lib/api";
 import logo from "../assets/logo.svg";
 import { i18n, t } from "../lib/i18n";
 import { store } from "../lib/state";
@@ -304,11 +304,21 @@ function removeDirectory() {
 
             <template v-if="store.section === 'accounts'">
                 <SettingsGroup v-if="store.config.accounts.length">
-                    <SettingsRow v-for="a in store.config.accounts" :key="a.key" :icon="UserRound" :title="label(a)" :description="t('settings.accounts.extension', { extension: a.extension })">
+                    <SettingsRow v-for="a in store.config.accounts" :key="a.key" :icon="UserRound" :title="label(a)" :description="t(a.enabled ? 'settings.accounts.extension' : 'settings.accounts.extensionDisabled', { extension: a.extension })">
                         <div class="flex shrink-0 gap-1">
                             <!-- Never "no default": the current default cannot be unset, only another account picked. -->
-                            <Button size="icon" :aria-pressed="a.isDefault" :disabled="a.isDefault" :class="{ 'text-warn': a.isDefault }" @click="store.run(setDefaultAccount(a.key))" :title="t('common.default')">
+                            <Button size="icon" :aria-pressed="a.isDefault" :disabled="a.isDefault || !a.enabled" :class="{ 'text-warn': a.isDefault }" @click="store.run(setDefaultAccount(a.key))" :title="t('common.default')">
                                 <Star size="16" aria-hidden="true" />
+                            </Button>
+                            <Button
+                                size="icon"
+                                :aria-pressed="a.enabled"
+                                :disabled="busy(a.key)"
+                                :class="{ 'text-ok': a.enabled }"
+                                :title="busy(a.key) ? t('settings.accounts.busy') : a.enabled ? t('settings.accounts.disable') : t('settings.accounts.enable')"
+                                @click="store.run(setAccountEnabled(a.key, !a.enabled))"
+                            >
+                                <Power size="16" aria-hidden="true" />
                             </Button>
                             <Button size="icon" @click="store.editAccount(a)" :title="t('common.edit')">
                                 <UserPen size="16" aria-hidden="true" />

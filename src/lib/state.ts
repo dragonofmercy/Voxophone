@@ -71,9 +71,9 @@ class Store {
     /** Directory being edited (blank id = new) in DirectoryForm. */
     directory: Directory | null = null;
 
-    /** The account picked in the account bar (the default one): its hotkeys and history are shown. */
+    /** The account picked in the account bar (the default one): its hotkeys and history are shown. None while every account is disabled. */
     get account() {
-        return this.config.accounts.find((a) => a.isDefault) ?? this.config.accounts[0];
+        return this.config.accounts.find((a) => a.isDefault);
     }
 
     /** The consult call of a supervised transfer, once placed. */
@@ -167,7 +167,7 @@ class Store {
         this.error = null;
         this.form = a
             ? { ...a, hotkeys: a.hotkeys.map((e) => ({ ...e })), directories: [...a.directories] }
-            : { key: "", displayName: "", extension: "", authUser: null, server: "", pickupPrefix: "**", voicemailNumber: "*97", hotkeys: [], isDefault: false, directories: [] };
+            : { key: "", displayName: "", extension: "", authUser: null, server: "", pickupPrefix: "**", voicemailNumber: "*97", hotkeys: [], isDefault: false, enabled: true, directories: [] };
     }
 
     /** Opens DirectoryForm on a copy of `d`, or on a new directory. */

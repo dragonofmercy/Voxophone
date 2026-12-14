@@ -8,6 +8,7 @@ export const getHistory = () => invoke<HistoryEntry[]>("get_history");
 export const clearHistory = (key: string) => invoke<void>("clear_history", { key });
 export const removeHistory = (atMs: number, remote: string) => invoke<void>("remove_history", { atMs, remote });
 export const setDefaultAccount = (key: string) => invoke<void>("set_default_account", { key });
+export const setAccountEnabled = (key: string, on: boolean) => invoke<void>("set_account_enabled", { key, on });
 export const dial = (key: string | null, input: string) => invoke<void>("dial", { key, input });
 export const voicemail = () => invoke<void>("voicemail");
 export const pickup = (key: string, extension: string) => invoke<void>("pickup", { key, extension });

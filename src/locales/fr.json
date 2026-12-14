@@ -28,6 +28,7 @@
     "accounts": {
         "picker": "Compte par défaut",
         "count": "{count} comptes",
+        "allDisabled": "Tous les comptes sont désactivés",
         "failed": "Compte {name} : {reason}",
         "reg": {
             "off": "Non enregistré",
@@ -273,6 +274,9 @@
         },
         "accounts": {
             "extension": "Poste {extension}",
+            "extensionDisabled": "Poste {extension} - désactivé",
+            "enable": "Activer le compte",
+            "disable": "Désactiver le compte",
             "busy": "Impossible pendant un appel sur ce compte",
             "add": "Ajouter un compte",
             "removeMessage": "Supprimer le compte {name} ?",

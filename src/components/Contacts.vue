@@ -36,7 +36,7 @@ function menuItems(c: Contact): MenuItem[] {
     // The same number can be in two fields: once in the menu, whose items are keyed by label.
     const unique = [...new Set(numbers(c))];
     return [
-        ...unique.map((number) => ({ label: t("contacts.call", { number }), icon: Phone, disabled: !!store.call || !store.account, action: () => store.run(dial(store.account.key, number)) })),
+        ...unique.map((number) => ({ label: t("contacts.call", { number }), icon: Phone, disabled: !!store.call || !store.account, action: () => store.run(dial(store.account!.key, number)) })),
         ...unique.map((number) => ({ label: t("contacts.copy", { number }), icon: Copy, action: () => store.run(navigator.clipboard.writeText(number)) })),
         // Directories are read only.
         ...(c.directory
@@ -60,7 +60,7 @@ const imported = ref<Omit<ImportResult, "contacts"> | null>(null);
 watch([query, menu, () => store.contact, () => store.tab, () => store.account?.key], () => (imported.value = null));
 
 function pickFile() {
-    const key = store.account.key;
+    const key = store.account!.key;
     imported.value = null;
     store.run(
         open({ multiple: false, directory: false, filters: [{ name: t("contacts.csvFiles"), extensions: ["csv", "txt"] }] }).then(async (path) => {

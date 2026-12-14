@@ -28,6 +28,8 @@ pub struct Account {
     #[serde(alias = "blf", deserialize_with = "hotkeys_compat")]
     pub hotkeys: Vec<Hotkey>,
     pub is_default: bool,
+    /// Off: not registered and hidden from the main window; everything it has is kept.
+    pub enabled: bool,
     /// Ids of the directories whose contacts this account sees.
     pub directories: Vec<String>,
 }
@@ -147,6 +149,7 @@ impl Account {
             voicemail_number: "*97".into(),
             hotkeys: Vec::new(),
             is_default: false,
+            enabled: true,
             directories: Vec::new(),
         }
     }
@@ -315,12 +318,19 @@ fn write_json<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
 pub fn load(dir: &Path) -> Config {
     let (mut cfg, blocked): (Config, bool) = read_json(&dir.join(CONFIG_FILE));
     cfg.save_blocked = blocked;
-    // Exactly one default account: the first flagged one, else the first.
-    let first = cfg.accounts.iter().position(|a| a.is_default).unwrap_or(0);
-    for (i, a) in cfg.accounts.iter_mut().enumerate() {
-        a.is_default = i == first;
-    }
+    cfg.set_default(None);
     cfg
+}
+
+impl Config {
+    /// Exactly one default among the enabled accounts (none without any): `key` if given and one of them, else the current default, else the first.
+    pub fn set_default(&mut self, key: Option<&str>) {
+        let find = |f: &dyn Fn(&Account) -> bool| self.accounts.iter().position(|a| a.enabled && f(a));
+        let chosen = find(&|a| key == Some(a.key.as_str())).or_else(|| find(&|a| a.is_default)).or_else(|| find(&|_| true));
+        for (i, a) in self.accounts.iter_mut().enumerate() {
+            a.is_default = Some(i) == chosen;
+        }
+    }
 }
 
 pub fn save(dir: &Path, cfg: &Config) -> io::Result<()> {

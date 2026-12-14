@@ -48,6 +48,13 @@ pub fn set_default_account(app: State<'_, App>, handle: AppHandle, key: String) 
 }
 
 #[tauri::command]
+pub fn set_account_enabled(app: State<'_, App>, handle: AppHandle, key: String, on: bool) -> Res {
+    app.set_account_enabled(&key, on)?;
+    app.emit_state(&handle);
+    Ok(())
+}
+
+#[tauri::command]
 pub fn save_settings(handle: AppHandle, app: State<'_, App>, settings: Settings) -> Res {
     let old = app.cfg.lock().unwrap().settings.clone();
     let result = app.save_settings(settings);
