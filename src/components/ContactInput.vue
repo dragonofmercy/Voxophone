@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, useId, useTemplateRef, watch, type HTMLAttributes } from "vue";
 import { holds, numbers, search, visible } from "../lib/contacts";
-import { cn } from "../lib/utils";
+import { cn, listPlace } from "../lib/utils";
 import Input from "./ui/Input.vue";
 
 // Number field suggesting the contacts the account sees while typing; picking one puts its number in the field and never dials.
@@ -24,7 +24,7 @@ function suggest(text: string) {
     if (text.trim().length < 2) return [];
     const fits = (number: string) => hasLetter(text) || holds(number, text);
     return search(visible(props.account), text)
-        .flatMap((c) => [...new Set(numbers(c).map((n) => n.number))].filter(fits).map((number) => ({ key: `${c.id} ${number}`, name: c.name, company: c.company, number })))
+        .flatMap((c) => [...new Set(numbers(c))].filter(fits).map((number) => ({ key: `${c.id} ${number}`, name: c.name, company: c.company, number })))
         .slice(0, 6);
 }
 const options = computed(() => (value.value === query.value ? suggest(query.value) : []));
@@ -71,15 +71,12 @@ function key(e: KeyboardEvent) {
     e.preventDefault();
 }
 
-// Popover in the top layer, placed by hand under the field, upward when it does not fit below (as in ui/Select).
+// Popover in the top layer, as in ui/Select.
 const place = ref<Record<string, string>>({});
 watch(options, (o) => {
     listen(o.length > 0);
     if (!o.length) return;
-    const r = root.value!.getBoundingClientRect();
-    const below = window.innerHeight - r.bottom;
-    const up = below < o.length * 32 + 16 && r.top > below;
-    place.value = { left: `${r.left}px`, width: `${r.width}px`, ...(up ? { bottom: `${window.innerHeight - r.top + 4}px` } : { top: `${r.bottom + 4}px` }) };
+    place.value = listPlace(root.value!, o.length * 32 + 16);
 });
 watch(list, (el) => el?.showPopover());
 

@@ -1,6 +1,6 @@
 <script setup lang="ts" generic="O extends { value: string; label: string }">
 import { computed, nextTick, onUnmounted, ref, useTemplateRef, watch, type HTMLAttributes } from "vue";
-import { cn } from "../../lib/utils";
+import { cn, listPlace } from "../../lib/utils";
 
 // Custom select: a native select does not follow the dark theme. Slots `value` (closed field) and `option` get the option object, for richer content than the label.
 const value = defineModel<string>({ required: true });
@@ -13,15 +13,11 @@ const list = useTemplateRef("list");
 const selected = computed(() => props.options.find((o) => o.value === value.value));
 
 // The list is a popover: in the top layer, so a dialog around (overflow, modal) cannot clip or cover it.
-// Placed by hand under the field (fixed); upward when it does not fit below in the window.
 const place = ref<Record<string, string>>({});
 function toggle() {
     open.value = !open.value;
     if (!open.value) return;
-    const r = root.value!.getBoundingClientRect();
-    const need = Math.min(props.options.length * 32 + 16, 210);
-    const up = window.innerHeight - r.bottom < need && r.top > window.innerHeight - r.bottom;
-    place.value = { left: `${r.left}px`, width: `${r.width}px`, ...(up ? { bottom: `${window.innerHeight - r.top + 4}px` } : { top: `${r.bottom + 4}px` }) };
+    place.value = listPlace(root.value!, Math.min(props.options.length * 32 + 16, 210));
     nextTick(() => list.value?.showPopover());
 }
 // The list does not follow the field: close it when anything but the list itself scrolls, or the window resizes.

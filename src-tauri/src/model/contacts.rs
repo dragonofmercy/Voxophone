@@ -20,7 +20,7 @@ pub struct Contact {
 }
 
 impl Contact {
-    fn numbers(&self) -> [&str; 3] {
+    pub fn numbers(&self) -> [&str; 3] {
         [&self.internal, &self.landline, &self.mobile]
     }
 }
@@ -426,6 +426,10 @@ mod tests {
         assert_ne!(match_key("*97"), match_key("97"));
     }
 
+    fn scope<'a>(key: &'a str, accounts: &'a [String], per_account: bool, directories: &'a [String]) -> Scope<'a> {
+        Scope { key, accounts, per_account, directories }
+    }
+
     #[test]
     fn names() {
         let contacts = vec![
@@ -435,12 +439,7 @@ mod tests {
             contact("b", "OnlyB", "", "", "0799999999"),
         ];
         let accounts = vec!["a".to_string(), "b".to_string()];
-        let scope = |key, per_account| Scope {
-            key,
-            accounts: &accounts,
-            per_account,
-            directories: &[],
-        };
+        let scope = |key, per_account| scope(key, &accounts, per_account, &[]);
         assert_eq!(contact_name(&contacts, &scope("a", true), "0041211234567").as_deref(), Some("Alice"));
         assert_eq!(contact_name(&contacts, &scope("b", true), "0041211234567").as_deref(), Some("Bob"));
         assert_eq!(contact_name(&contacts, &scope("b", false), "0041211234567").as_deref(), Some("Bob"));
@@ -538,12 +537,7 @@ mod tests {
         let (rows, skipped) = parse_csv(b"Nom;Interne;Mobile\nAnne;20;4,17911E+10\nBob;;4,17911E+10\n").unwrap();
         assert_eq!((rows.len(), skipped), (1, 1));
         let accounts = vec!["a".to_string()];
-        let scope = Scope {
-            key: "a",
-            accounts: &accounts,
-            per_account: true,
-            directories: &[],
-        };
+        let scope = scope("a", &accounts, true, &[]);
         let mut contacts = vec![contact("a", "Anne", "20", "", "0791112233")];
         assert_eq!(merge(&mut contacts, &scope, rows), (0, 0));
         assert_eq!(contacts[0].mobile, "0791112233");
@@ -617,23 +611,13 @@ mod tests {
             mobile: "0791112233".into(),
             ..Default::default()
         };
-        let scope_a = Scope {
-            key: "a",
-            accounts: &accounts,
-            per_account: true,
-            directories: &[],
-        };
+        let scope_a = scope("a", &accounts, true, &[]);
         assert_eq!(merge(&mut contacts, &scope_a, vec![row()]), (0, 1));
         assert_eq!(contacts.len(), 1);
         let c = &contacts[0];
         assert_eq!((c.id.as_str(), c.key.as_str(), c.landline.as_str(), c.mobile.as_str()), ("x1", "a", "0211234567", "0791112233"));
         assert_eq!(merge(&mut contacts, &scope_a, vec![row()]), (0, 0));
-        let scope_b = Scope {
-            key: "b",
-            accounts: &accounts,
-            per_account: true,
-            directories: &[],
-        };
+        let scope_b = scope("b", &accounts, true, &[]);
         assert_eq!(merge(&mut contacts, &scope_b, vec![row()]), (1, 0));
         assert_eq!(contacts.len(), 2);
         assert_eq!(contacts[1].key, "b");
@@ -643,12 +627,7 @@ mod tests {
     #[test]
     fn merge_row_repeated_in_the_file_updates_the_added_contact() {
         let accounts = vec!["a".to_string()];
-        let scope = Scope {
-            key: "a",
-            accounts: &accounts,
-            per_account: true,
-            directories: &[],
-        };
+        let scope = scope("a", &accounts, true, &[]);
         let mut contacts = vec![];
         let rows = vec![contact("", "Anne", "20", "", ""), contact("", " ANNE ", "", "", "0791112233")];
         assert_eq!(merge(&mut contacts, &scope, rows), (1, 1));
@@ -659,12 +638,7 @@ mod tests {
     #[test]
     fn merge_shared_updates_the_contact_of_another_account() {
         let accounts = vec!["a".to_string(), "b".to_string()];
-        let scope = Scope {
-            key: "a",
-            accounts: &accounts,
-            per_account: false,
-            directories: &[],
-        };
+        let scope = scope("a", &accounts, false, &[]);
         let mut contacts = vec![contact("b", "Bob", "21", "", "")];
         assert_eq!(merge(&mut contacts, &scope, vec![contact("", "Bob", "22", "", "")]), (0, 1));
         assert_eq!(contacts, [contact("b", "Bob", "22", "", "")]);
@@ -673,12 +647,7 @@ mod tests {
     #[test]
     fn merge_shared_updates_its_own_copy_first() {
         let accounts = vec!["a".to_string(), "b".to_string()];
-        let scope = Scope {
-            key: "a",
-            accounts: &accounts,
-            per_account: false,
-            directories: &[],
-        };
+        let scope = scope("a", &accounts, false, &[]);
         let mut contacts = vec![contact("b", "Bob", "21", "", ""), contact("a", "Bob", "21", "", "")];
         assert_eq!(merge(&mut contacts, &scope, vec![contact("", "Bob", "22", "", "")]), (0, 1));
         assert_eq!(contacts, [contact("b", "Bob", "21", "", ""), contact("a", "Bob", "22", "", "")]);
@@ -698,27 +667,13 @@ mod tests {
         let accounts = vec!["a".to_string(), "b".to_string()];
         let (d1, none) = (vec!["d1".to_string()], vec![]);
         let c = dir_contact("d1", "Dora", "021");
-        let sees = |key, directories: &[String], per_account| {
-            Scope {
-                key,
-                accounts: &accounts,
-                per_account,
-                directories,
-            }
-            .sees(&c)
-        };
+        let sees = |key, directories: &[String], per_account| scope(key, &accounts, per_account, directories).sees(&c);
         assert!(sees("a", &d1, true));
         assert!(!sees("b", &none, true));
         assert!(!sees("b", &["d2".to_string()], true));
         assert!(sees("b", &none, false));
         // A blank key is not a deleted account for a directory contact.
-        assert!(!Scope {
-            key: "a",
-            accounts: &accounts,
-            per_account: true,
-            directories: &none
-        }
-        .sees(&c));
+        assert!(!sees("a", &none, true));
     }
 
     #[test]
@@ -727,12 +682,7 @@ mod tests {
         let d1 = vec!["d1".to_string()];
         let n = "0211234567";
         let contacts = [dir_contact("d1", "Dir", n), contact("b", "Other", "", n, ""), contact("a", "Own", "", n, "")];
-        let scope = Scope {
-            key: "a",
-            accounts: &accounts,
-            per_account: false,
-            directories: &d1,
-        };
+        let scope = scope("a", &accounts, false, &d1);
         let key = match_key(n);
         for (list, want) in [(&contacts[..], "Own"), (&contacts[..2], "Other"), (&contacts[..1], "Dir")] {
             assert_eq!(contact_name(list, &scope, n).as_deref(), Some(want));
@@ -744,12 +694,7 @@ mod tests {
     fn merge_never_touches_directories() {
         let accounts = vec!["a".to_string()];
         let d1 = vec!["d1".to_string()];
-        let scope = Scope {
-            key: "a",
-            accounts: &accounts,
-            per_account: false,
-            directories: &d1,
-        };
+        let scope = scope("a", &accounts, false, &d1);
         for per_account in [false, true] {
             let mut contacts = vec![dir_contact("d1", "Dora", "021")];
             let row = Contact {

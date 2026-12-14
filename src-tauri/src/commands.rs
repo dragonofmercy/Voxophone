@@ -35,6 +35,7 @@ pub fn save_account(app: State<'_, App>, handle: AppHandle, account: Account, pa
 pub fn delete_account(app: State<'_, App>, handle: AppHandle, key: String) -> Res {
     // Also on error: the account is gone even when its contacts could not be deleted.
     let deleted = app.delete_account(&key);
+    directory::emit_contacts(&handle);
     app.emit_state(&handle);
     deleted
 }
@@ -167,11 +168,7 @@ pub fn voicemail(app: State<'_, App>) -> Res {
 /// Oldest first.
 #[tauri::command]
 pub fn get_history(app: State<'_, App>) -> Vec<HistoryEntry> {
-    let cfg = app.cfg.lock().unwrap().clone();
-    let contacts = app.all_contacts();
-    let mut history = store::load_history(&app.dir);
-    crate::app::name_history(&cfg, &contacts, &mut history);
-    history
+    app.history()
 }
 
 #[tauri::command]

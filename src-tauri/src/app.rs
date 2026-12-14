@@ -8,7 +8,7 @@ use crate::ring::Ringer;
 use crate::sip::{AccountCfg, SipCommand, SipEngine, SipEvent};
 use crate::store::{self, Account, Config, DirectoryCopy, Hotkey, HotkeyKind, KeyringSecrets, Secrets, Settings};
 use crate::tray;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::net::{IpAddr, UdpSocket};
 use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -223,13 +223,24 @@ impl App {
 
     /// The local contacts, then those of the directories.
     pub fn all_contacts(&self) -> Vec<Contact> {
-        let local = self.contacts.lock().unwrap().list.clone();
-        self.with_directories(local)
+        self.contacts_where(|_| true)
     }
 
-    fn with_directories(&self, mut contacts: Vec<Contact>) -> Vec<Contact> {
-        contacts.extend(self.copies.lock().unwrap().iter().flat_map(|c| c.contacts.iter().cloned()));
+    fn contacts_where(&self, keep: impl Fn(&Contact) -> bool) -> Vec<Contact> {
+        let mut contacts: Vec<Contact> = self.contacts.lock().unwrap().list.iter().filter(|c| keep(c)).cloned().collect();
+        contacts.extend(self.copies.lock().unwrap().iter().flat_map(|c| &c.contacts).filter(|c| keep(c)).cloned());
         contacts
+    }
+
+    /// The calls of all accounts with their names of now, oldest first.
+    pub fn history(&self) -> Vec<HistoryEntry> {
+        let cfg = self.cfg.lock().unwrap().clone();
+        let mut history = store::load_history(&self.dir);
+        // Read again on each state event: only the contacts it can name are copied and indexed.
+        let numbers: HashSet<String> = history.iter().map(|e| contacts::match_key(&e.remote)).collect();
+        let contacts = self.contacts_where(|c| c.numbers().iter().any(|n| numbers.contains(&contacts::match_key(n))));
+        name_history(&cfg, &contacts, &mut history);
+        history
     }
 
     /// Adds the contact (blank or unknown id) or replaces it, keeping the account it was created on. Like the two below, gives `all_contacts`.
@@ -243,7 +254,7 @@ impl App {
             contact.id = uuid::Uuid::new_v4().to_string();
         }
         let accounts = account_keys(&self.cfg.lock().unwrap());
-        let local = self.update_contacts(|list| {
+        self.update_contacts(|list| {
             match list.iter_mut().find(|c| c.id == contact.id) {
                 Some(slot) => {
                     contact.key = slot.key.clone();
@@ -252,28 +263,26 @@ impl App {
                 None if !accounts.contains(&contact.key) => return Err(t("errors.unknownAccount")),
                 None => list.push(contact),
             }
-            Ok(list.clone())
+            Ok(())
         })?;
-        Ok(self.with_directories(local))
+        Ok(self.all_contacts())
     }
 
     pub fn delete_contact(&self, id: &str) -> Result<Vec<Contact>, String> {
         if is_remote(id) {
             return Ok(self.all_contacts());
         }
-        let local = self.update_contacts(|list| {
+        self.update_contacts(|list| {
             list.retain(|c| c.id != id);
-            Ok(list.clone())
+            Ok(())
         })?;
-        Ok(self.with_directories(local))
+        Ok(self.all_contacts())
     }
 
     /// Merges the CSV file at `path` into the contacts the account `key` sees.
     pub fn import_contacts(&self, key: &str, path: &str) -> Result<ImportResult, String> {
-        let (accounts, per_account, directories) = {
-            let cfg = self.cfg.lock().unwrap();
-            (account_keys(&cfg), cfg.settings.phonebook_per_account, account_directories(&cfg, key).to_vec())
-        };
+        let cfg = self.cfg.lock().unwrap().clone();
+        let accounts = account_keys(&cfg);
         if !accounts.iter().any(|a| a == key) {
             return Err(t("errors.unknownAccount"));
         }
@@ -282,18 +291,9 @@ impl App {
             t("errors.csvRead")
         })?;
         let (rows, skipped) = contacts::parse_csv(&bytes).ok_or_else(|| t("errors.csvColumns"))?;
-        let scope = Scope {
-            key,
-            accounts: &accounts,
-            per_account,
-            directories: &directories,
-        };
-        let (local, added, updated) = self.update_contacts(|list| {
-            let (added, updated) = contacts::merge(list, &scope, rows);
-            Ok((list.clone(), added, updated))
-        })?;
+        let (added, updated) = self.update_contacts(|list| Ok(contacts::merge(list, &scope(&cfg, &accounts, key), rows)))?;
         Ok(ImportResult {
-            contacts: self.with_directories(local),
+            contacts: self.all_contacts(),
             added,
             updated,
             skipped,
@@ -307,10 +307,7 @@ impl App {
         let saved = self.update_config(|cfg| Ok(upsert_account(cfg, account)))?;
         // Only once the account is saved: no orphan secret, no new password for an unsaved account.
         let stored = match &password {
-            Some(pw) => self.secrets.set(&saved.key, pw).map_err(|e| {
-                eprintln!("secrets: {e}");
-                t("errors.savePassword")
-            }),
+            Some(pw) => self.secrets.set(&saved.key, pw).map_err(secret_error),
             None => Ok(()),
         };
         let cfg = self.cfg.lock().unwrap().clone();
@@ -418,6 +415,12 @@ impl App {
         }
         autostart
     }
+}
+
+/// Logs why Credential Manager refused a password, and gives the text for the user.
+pub fn secret_error(e: String) -> String {
+    eprintln!("secrets: {e}");
+    t("errors.savePassword")
 }
 
 fn label(a: &Account) -> String {
@@ -548,26 +551,23 @@ pub fn hotkey_name(accounts: &[Account], key: &str, number: &str) -> Option<Stri
     hotkeys.filter(|h| h.kind != HotkeyKind::Separator && h.target.trim() == number).map(|h| h.name.trim()).find(|n| !n.is_empty()).map(String::from)
 }
 
-/// Ids of the directories ticked on the account `key`.
-fn account_directories<'a>(cfg: &'a Config, key: &str) -> &'a [String] {
-    cfg.accounts.iter().find(|a| a.key == key).map_or(&[], |a| &a.directories)
-}
-
 fn account_keys(cfg: &Config) -> Vec<String> {
     cfg.accounts.iter().map(|a| a.key.clone()).collect()
 }
 
+/// What the account `key` sees; `accounts` = `account_keys`.
+fn scope<'a>(cfg: &'a Config, accounts: &'a [String], key: &'a str) -> Scope<'a> {
+    Scope {
+        key,
+        accounts,
+        per_account: cfg.settings.phonebook_per_account,
+        directories: cfg.accounts.iter().find(|a| a.key == key).map_or(&[], |a| &a.directories),
+    }
+}
+
 /// The name shown for a call of the account with `number`: a hotkey label, else a contact. None keeps the caller's own name.
 pub fn call_name(cfg: &Config, contacts: &[Contact], key: &str, number: &str) -> Option<String> {
-    hotkey_name(&cfg.accounts, key, number).or_else(|| {
-        let scope = Scope {
-            key,
-            accounts: &account_keys(cfg),
-            per_account: cfg.settings.phonebook_per_account,
-            directories: account_directories(cfg, key),
-        };
-        contacts::contact_name(contacts, &scope, number)
-    })
+    hotkey_name(&cfg.accounts, key, number).or_else(|| contacts::contact_name(contacts, &scope(cfg, &account_keys(cfg), key), number))
 }
 
 /// Names the entries when read, in the order of `call_name`: hotkeys and contacts may have changed since the call.
@@ -581,15 +581,7 @@ pub fn name_history(cfg: &Config, contacts: &[Contact], history: &mut [HistoryEn
         } else if let Some(label) = hotkey_name(&cfg.accounts, &e.key, &e.remote) {
             e.name = label;
         } else {
-            let index = names.entry(e.key.clone()).or_insert_with(|| {
-                let scope = Scope {
-                    key: &e.key,
-                    accounts: &accounts,
-                    per_account: cfg.settings.phonebook_per_account,
-                    directories: account_directories(cfg, &e.key),
-                };
-                contacts::name_index(contacts, &scope)
-            });
+            let index = names.entry(e.key.clone()).or_insert_with(|| contacts::name_index(contacts, &scope(cfg, &accounts, &e.key)));
             if let Some(name) = index.get(&contacts::match_key(&e.remote)) {
                 e.name = name.clone();
             }

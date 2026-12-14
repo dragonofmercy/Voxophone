@@ -2,13 +2,13 @@
 pub mod ews;
 pub mod winhttp;
 
-use crate::app::{now_ms, App};
+use crate::app::{now_ms, secret_error, App};
 use crate::i18n::{t, t_args};
 use crate::model::contacts::Contact;
 use crate::model::state::DirectoryView;
 use crate::store::{self, Directory, DirectoryCopy};
 use ews::{EwsError, Server, Transport};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
@@ -22,14 +22,13 @@ const RETRY: Duration = Duration::from_secs(60);
 /// so a password never goes to another server than its own. Never held during a fetch.
 #[derive(Default)]
 pub struct Updates {
-    /// Per directory, raised when it is deleted or saved with anything but a new name: a result fetched before that is dropped.
-    generations: HashMap<String, u64>,
-    /// Ids to update as soon as possible.
-    wanted: BTreeSet<String>,
-    /// Id of the one being updated; it can be wanted again at the same time.
+    /// Ids to update as soon as possible; true = automatic, nobody asked for it by hand: it gets a second try when the server is unreachable.
+    wanted: BTreeMap<String, bool>,
+    /// Id of the one being updated (one at a time, by the `directories` thread); it can be wanted again at the same time.
+    /// Cleared when that directory is deleted or saved with anything but a new name: the result is then dropped.
     running: Option<String>,
-    /// Wanted ids nobody asked for by hand: they get a second try when the server is unreachable.
-    automatic: HashSet<String>,
+    /// Why the last update of a directory failed, for the user.
+    errors: HashMap<String, String>,
     /// When to try an unreachable server again.
     retries: HashMap<String, Instant>,
     /// Ids whose sign-in was refused, or whose password is missing: the automatic updates leave them alone, as repeated refusals lock the Windows account.
@@ -38,12 +37,16 @@ pub struct Updates {
 }
 
 impl Updates {
-    fn generation(&self, id: &str) -> u64 {
-        self.generations.get(id).copied().unwrap_or(0)
+    /// The directory was deleted or changed: forgets what was found out about it.
+    fn forget(&mut self, id: &str) {
+        self.running.take_if(|running| running == id);
+        self.refused.remove(id);
+        self.errors.remove(id);
     }
 
-    fn drop_running(&mut self, id: &str) {
-        *self.generations.entry(id.into()).or_default() += 1;
+    /// An update wanted for another reason than `want_all`; it stays automatic if it was.
+    fn want(&mut self, id: String) {
+        self.wanted.entry(id).or_insert(false);
     }
 }
 
@@ -52,7 +55,6 @@ struct Job {
     directory: Directory,
     /// None = its password is missing.
     server: Option<Server>,
-    generation: u64,
     automatic: bool,
 }
 
@@ -156,22 +158,21 @@ impl App {
         self.sync_views(&self.updates.lock().unwrap());
     }
 
-    /// Rebuilds the views from the config, the copies and the updates; their errors stay.
+    /// Rebuilds the views from the config, the copies and the updates.
     fn sync_views(&self, updates: &Updates) {
         let ids: Vec<String> = self.cfg.lock().unwrap().directories.iter().map(|d| d.id.clone()).collect();
         let copies: HashMap<String, (u64, u32)> = self.copies.lock().unwrap().iter().map(|c| (c.id.clone(), (c.updated_ms, c.contacts.len() as u32))).collect();
         let mut state = self.state.lock().unwrap();
-        let old = std::mem::take(&mut state.directories);
         state.directories = ids
             .into_iter()
             .map(|id| {
                 let copy = copies.get(&id);
                 DirectoryView {
                     // Queued shows as running: another directory may be slow.
-                    updating: updates.wanted.contains(&id) || updates.running.as_ref() == Some(&id),
+                    updating: updates.wanted.contains_key(&id) || updates.running.as_ref() == Some(&id),
                     updated_ms: copy.map(|c| c.0),
                     count: copy.map_or(0, |c| c.1),
-                    error: old.iter().find(|v| v.id == id).and_then(|v| v.error.clone()),
+                    error: updates.errors.get(&id).cloned(),
                     id,
                 }
             })
@@ -218,19 +219,13 @@ impl App {
         let key = secret_key(&d.id);
         let previous = self.secrets.get(&key);
         let store_typed = || match &typed {
-            Some(password) => self.secrets.set(&key, password).map_err(|e| {
-                eprintln!("secrets: {e}");
-                t("errors.savePassword")
-            }),
+            Some(password) => self.secrets.set(&key, password).map_err(secret_error),
             None => Ok(()),
         };
         let moved = self.cfg.lock().unwrap().directories.iter().any(|o| o.id == d.id && (&o.server, &o.username) != (&d.server, &d.username));
         // A crash in between must never leave a password with a server it was not typed for: at worst it is missing.
         if moved {
-            self.secrets.delete(&key).map_err(|e| {
-                eprintln!("secrets: {e}");
-                t("errors.savePassword")
-            })?;
+            self.secrets.delete(&key).map_err(secret_error)?;
         } else {
             store_typed()?;
         }
@@ -253,10 +248,8 @@ impl App {
         let stored = if moved { store_typed() } else { Ok(()) };
         let same = old.is_some_and(|old| Directory { name: d.name.clone(), ..old } == d);
         if typed.is_some() || !same {
-            updates.drop_running(&d.id);
-            updates.refused.remove(&d.id);
-            self.set_error(&d.id, None);
-            updates.wanted.insert(d.id);
+            updates.forget(&d.id);
+            updates.want(d.id);
             let _ = self.wake.send(());
         }
         self.sync_views(&updates);
@@ -276,8 +269,7 @@ impl App {
         if let Err(e) = self.secrets.delete(&secret_key(id)) {
             eprintln!("secrets: {e}");
         }
-        updates.drop_running(id);
-        updates.refused.remove(id);
+        updates.forget(id);
         self.change_copies(|copies| copies.retain(|c| c.id != id));
         self.sync_views(&updates);
         Ok(())
@@ -287,7 +279,7 @@ impl App {
     pub fn update_directory(&self, id: &str) {
         let mut updates = self.updates.lock().unwrap();
         if updates.running.as_deref() != Some(id) {
-            updates.wanted.insert(id.into());
+            updates.want(id.into());
             let _ = self.wake.send(());
             self.sync_views(&updates);
         }
@@ -297,8 +289,7 @@ impl App {
     pub fn want_all(&self) {
         let mut updates = self.updates.lock().unwrap();
         let ids: Vec<String> = self.cfg.lock().unwrap().directories.iter().map(|d| d.id.clone()).filter(|id| !updates.refused.contains(id)).collect();
-        updates.wanted.extend(ids.iter().cloned());
-        updates.automatic.extend(ids);
+        updates.wanted.extend(ids.into_iter().map(|id| (id, true)));
         let _ = self.wake.send(());
         self.sync_views(&updates);
     }
@@ -308,7 +299,7 @@ impl App {
         let mut updates = self.updates.lock().unwrap();
         let due: Vec<String> = updates.retries.iter().filter(|(_, at)| **at <= now).map(|(id, _)| id.clone()).collect();
         updates.retries.retain(|_, at| *at > now);
-        updates.wanted.extend(due);
+        due.into_iter().for_each(|id| updates.want(id));
         self.sync_views(&updates);
     }
 
@@ -319,32 +310,25 @@ impl App {
     /// Takes the next wanted update, with the settings and the password of now.
     fn begin_update(&self) -> Option<Job> {
         let mut updates = self.updates.lock().unwrap();
-        let directory = loop {
-            let id = updates.wanted.pop_first()?;
+        let (directory, automatic) = loop {
+            let (id, automatic) = updates.wanted.pop_first()?;
             let found = self.cfg.lock().unwrap().directories.iter().find(|d| d.id == id).cloned();
             if let Some(directory) = found {
-                break directory;
+                break (directory, automatic);
             }
         };
         let server = self.directory_login(&directory, None).ok().map(|login| Server { host: directory.server.clone(), login });
         updates.running = Some(directory.id.clone());
         updates.retries.remove(&directory.id);
         self.sync_views(&updates);
-        Some(Job {
-            server,
-            generation: updates.generation(&directory.id),
-            automatic: updates.automatic.remove(&directory.id),
-            directory,
-        })
+        Some(Job { server, automatic, directory })
     }
 
     /// Keeps the result of an update, unless the directory was deleted or changed meanwhile. True when its contacts changed.
     fn finish_update(&self, job: &Job, result: Result<Vec<Contact>, Failure>) -> bool {
         let id = &job.directory.id;
         let mut updates = self.updates.lock().unwrap();
-        updates.running = None;
-        if updates.generation(id) != job.generation {
-            self.sync_views(&updates);
+        if updates.running.take().as_ref() != Some(id) {
             return false;
         }
         let refused = matches!(result, Err(Failure::NoPassword | Failure::Folder(_, EwsError::Http(HttpError::Auth))));
@@ -352,10 +336,11 @@ impl App {
         if job.automatic && matches!(result, Err(Failure::Folder(_, EwsError::Http(HttpError::Unreachable | HttpError::Timeout)))) {
             updates.retries.insert(id.clone(), Instant::now() + RETRY);
         }
-        let (changed, error) = match result {
+        let changed = match result {
             Ok(contacts) => {
+                updates.errors.remove(id);
                 let new = DirectoryCopy { id: id.clone(), updated_ms: now_ms(), contacts };
-                let changed = self.change_copies(|copies| match copies.iter_mut().find(|c| c.id == *id) {
+                self.change_copies(|copies| match copies.iter_mut().find(|c| c.id == *id) {
                     Some(slot) => {
                         let changed = slot.contacts != new.contacts;
                         *slot = new;
@@ -365,23 +350,21 @@ impl App {
                         copies.push(new);
                         true
                     }
-                });
-                (changed, None)
+                })
             }
             Err(e) => {
                 eprintln!("directories: update of {id} failed: {}", e.cause());
-                (false, Some(e.text()))
+                updates.errors.insert(id.clone(), e.text());
+                false
             }
         };
         if refused {
             updates.refused.insert(id.clone());
             // Asked for by a network change meanwhile: it would be refused again.
             updates.wanted.remove(id);
-            updates.automatic.remove(id);
         } else if signed_in {
             updates.refused.remove(id);
         }
-        self.set_error(id, error);
         self.sync_views(&updates);
         changed
     }
@@ -397,12 +380,6 @@ impl App {
             eprintln!("store: save directories failed: {e}");
         }
         out
-    }
-
-    fn set_error(&self, id: &str, error: Option<String>) {
-        if let Some(view) = self.state.lock().unwrap().directories.iter_mut().find(|v| v.id == id) {
-            view.error = error;
-        }
     }
 }
 
@@ -465,7 +442,7 @@ mod tests {
     }
 
     fn wanted(app: &App) -> Vec<String> {
-        app.updates.lock().unwrap().wanted.iter().cloned().collect()
+        app.updates.lock().unwrap().wanted.keys().cloned().collect()
     }
 
     #[test]
@@ -775,6 +752,28 @@ mod tests {
         assert_eq!(name(&cfg, "b", "22"), None, "not ticked");
         cfg.settings.phonebook_per_account = false;
         assert_eq!(name(&cfg, "b", "22").as_deref(), Some("Alice"));
+    }
+
+    #[test]
+    fn history_finds_names_in_every_form_of_a_number() {
+        let (app, _dir) = app(config(directory("d")));
+        app.contacts.lock().unwrap().list = vec![contact("1", "a", "Local", "0211234567"), contact("2", "a", "Unused", "30")];
+        app.want_all();
+        update(&app, vec![answer(&[("Remote", "079 111 22 33")])]);
+        for remote in ["0041211234567", "+41791112233", "99"] {
+            let entry = HistoryEntry {
+                key: "a".into(),
+                remote: remote.into(),
+                name: "saved".into(),
+                incoming: true,
+                answered: true,
+                at_ms: 0,
+                duration_s: 0,
+                busy: false,
+            };
+            store::append_history(&app.dir, &entry).unwrap();
+        }
+        assert_eq!(app.history().into_iter().map(|e| e.name).collect::<Vec<_>>(), ["Local", "Remote", "saved"]);
     }
 
     #[test]

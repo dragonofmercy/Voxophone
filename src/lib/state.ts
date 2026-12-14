@@ -44,6 +44,7 @@ class Store {
         },
         directories: [],
     };
+    /** Main window only. */
     history: HistoryEntry[] = [];
     /** Contacts of all accounts and directories (main window only), replaced by the results of the mutating commands. */
     contacts: Contact[] = [];
@@ -51,8 +52,6 @@ class Store {
     tab: "recents" | "contacts" | "directory" = "recents";
     /** Contact being edited in ContactForm (blank id = new). */
     contact: Contact | null = null;
-    /** Account keys seen by the last config (main window): deleting an account can remove contacts, so a change re-reads them. */
-    private contactKeys: string | null = null;
     /** Last failed command, shown under the account bar until the next action. */
     error: string | null = null;
     /** Transfer panel open for `call` (the first call), with its target field. `consulting` during a supervised transfer: `call` is on hold and the other call is the consult call. */
@@ -111,7 +110,7 @@ class Store {
         const unlisten = [await listen<AppState>("state", (e) => this.apply(e.payload))];
         getState().then((s) => this.apply(s), this.fail);
         if (view === "main") {
-            // Sent when the contacts of a directory changed.
+            // Sent when the contacts of a directory changed or an account was deleted.
             unlisten.push(await listen("contacts", () => this.loadContacts()));
             this.loadContacts();
         }
@@ -135,7 +134,7 @@ class Store {
         this.endedAt = at;
         // The panel belongs to one call: close it when that call is no longer the current one (ended, or replaced by the waiting call).
         if (this.transfer && this.transfer.call !== s.calls[0]?.call) this.transfer = null;
-        getHistory().then((h) => (this.history = h), this.fail);
+        if (view === "main") getHistory().then((h) => (this.history = h), this.fail);
         this.reloadConfig();
     }
 
@@ -145,13 +144,8 @@ class Store {
             // Callbacks run one at a time: only the first answer to arrive sees `loaded` false, so the first-launch form opens once.
             const first = !this.loaded;
             this.loaded = true;
-            this.config = c;
-            const keys = c.accounts.map((a) => a.key).join("\n");
-            if (view === "main" && keys !== this.contactKeys) {
-                // The first config only records the keys: init() reads the contacts.
-                if (this.contactKeys !== null) this.loadContacts();
-                this.contactKeys = keys;
-            }
+            // Kept when equal: a new object would filter and draw the contact list again on every state event.
+            if (JSON.stringify(c) !== JSON.stringify(this.config)) this.config = c;
             // First launch with no account: the main window opens the settings window on Comptes, which opens the form.
             if (first && !c.accounts.length) {
                 if (view === "main") openWindow("accounts").catch(this.fail);

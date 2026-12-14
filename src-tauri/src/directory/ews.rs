@@ -87,12 +87,17 @@ fn folder_id(id: &str) -> String {
 
 /// First element with this local name under `node`, at any depth.
 fn find<'a, 'i>(node: Node<'a, 'i>, name: &str) -> Option<Node<'a, 'i>> {
-    node.descendants().find(|n| n.tag_name().name() == name)
+    node.descendants().find(|n| n.has_tag_name(name))
+}
+
+/// Child element with this local name.
+fn child<'a, 'i>(node: Node<'a, 'i>, name: &str) -> Option<Node<'a, 'i>> {
+    node.children().find(|n| n.has_tag_name(name))
 }
 
 /// Trimmed text of the child element with this local name; blank when absent.
 fn child_text<'a>(node: Node<'a, '_>, name: &str) -> &'a str {
-    node.children().find(|n| n.tag_name().name() == name).and_then(|n| n.text()).unwrap_or("").trim()
+    child(node, name).and_then(|n| n.text()).unwrap_or("").trim()
 }
 
 /// Drops the characters XML 1.0 forbids, raw or as references (`&#x1;`): Exchange sends those of old contacts, and one would make the whole answer unreadable.
@@ -158,7 +163,7 @@ fn subfolders(transport: &dyn Transport, parent: &str) -> Result<Vec<Subfolder>,
         folders
             .map(|f| {
                 Some(Subfolder {
-                    id: f.children().find(|n| n.tag_name().name() == "FolderId")?.attribute("Id")?.to_string(),
+                    id: child(f, "FolderId")?.attribute("Id")?.to_string(),
                     name: child_text(f, "DisplayName").to_string(),
                     class: child_text(f, "FolderClass").to_string(),
                     count: number(f, "TotalCount"),
@@ -196,10 +201,10 @@ pub fn contact_folders(transport: &dyn Transport) -> Result<Vec<FolderInfo>, Ews
 
 /// None for anything but a contact with a name and a number.
 fn contact(item: Node) -> Option<Contact> {
-    if item.tag_name().name() != "Contact" {
+    if !item.has_tag_name("Contact") {
         return None;
     }
-    let phones = item.children().find(|n| n.tag_name().name() == "PhoneNumbers")?;
+    let phones = child(item, "PhoneNumbers")?;
     let number = |key: &str| first_number(phones.children().filter(|n| n.attribute("Key") == Some(key)).filter_map(|n| n.text()));
     let landlines: Vec<String> = LANDLINES.into_iter().map(number).filter(|n| !n.is_empty()).collect();
     let short = |n: &&String| n.chars().filter(char::is_ascii_digit).count() <= 5;

@@ -23,10 +23,9 @@ const COLS = ["", "w-40", "w-60"];
 
 const query = ref("");
 const field = useTemplateRef("field");
-// shortcut: every row is rendered, again on each state event; render the visible rows only if phonebooks of several thousand contacts feel slow.
+// shortcut: every row is rendered; render the visible rows only if phonebooks of several thousand contacts feel slow.
 const all = computed(() => visible(store.account?.key ?? "").filter((c) => !c.directory === local));
 const shown = computed(() => search(all.value, query.value));
-const numberList = (c: Contact) => numbers(c).map((n) => n.number);
 // Named on each contact only when there are several to tell apart.
 const directories = computed(() => activeDirectories(store.account?.key ?? ""));
 const directoryName = (c: Contact) => (directories.value.length > 1 ? directories.value.find((d) => d.id === c.directory)?.name : undefined);
@@ -35,7 +34,7 @@ const directoryName = (c: Contact) => (directories.value.length > 1 ? directorie
 const menu = ref<{ contact: Contact; x: number; y: number } | null>(null);
 function menuItems(c: Contact): MenuItem[] {
     // The same number can be in two fields: once in the menu, whose items are keyed by label.
-    const unique = [...new Set(numberList(c))];
+    const unique = [...new Set(numbers(c))];
     return [
         ...unique.map((number) => ({ label: t("contacts.call", { number }), icon: Phone, disabled: !!store.call || !store.account, action: () => store.run(dial(store.account.key, number)) })),
         ...unique.map((number) => ({ label: t("contacts.copy", { number }), icon: Copy, action: () => store.run(navigator.clipboard.writeText(number)) })),
@@ -83,7 +82,7 @@ watch(
 <template>
     <section class="flex min-h-0 flex-1 flex-col gap-1.5">
         <ContactForm v-if="local && store.contact" />
-        <!-- Not rendered behind another tab: the list would be filtered and drawn again at each state event. -->
+        <!-- Not rendered behind another tab: the list would be filtered and drawn at each change of the contacts. -->
         <template v-else-if="store.tab === tab">
             <Input ref="field" v-model="query" type="search" class="h-7 flex-none px-2 text-sm" :placeholder="t('contacts.search')" :aria-label="t('contacts.search')" autocomplete="off" />
             <Alert v-if="imported" variant="success" class="flex-none px-2 py-1.5">{{ t("contacts.imported", imported) }}</Alert>
@@ -126,7 +125,7 @@ watch(
                                 tabindex="0"
                                 class="hover:bg-accent/10 focus-visible:bg-accent/10 focus-visible:outline-none"
                                 :class="{ 'bg-accent/10': menu?.contact === c }"
-                                :aria-label="[c.name, c.company, ...numberList(c), directoryName(c)].filter(Boolean).join(', ')"
+                                :aria-label="[c.name, c.company, ...numbers(c), directoryName(c)].filter(Boolean).join(', ')"
                                 @contextmenu.prevent="menu = { contact: c, ...menuPoint($event) }"
                             >
                                 <td :class="[TD, 'font-medium text-text']">
@@ -138,7 +137,7 @@ watch(
                                     </div>
                                 </td>
                                 <td :class="[TD, 'truncate text-muted']">{{ c.company }}</td>
-                                <td :class="[TD, 'selectable truncate text-muted tabular-nums']">{{ numberList(c).join(", ") }}</td>
+                                <td :class="[TD, 'selectable truncate text-muted tabular-nums']">{{ numbers(c).join(", ") }}</td>
                             </tr>
                         </tbody>
                     </table>

@@ -1,3 +1,5 @@
+import { computed } from "vue";
+import { i18n } from "./i18n";
 import { store } from "./state";
 import type { Contact } from "./types";
 
@@ -8,21 +10,17 @@ export const matchKey = (number: string) => {
 };
 
 /** Non-empty numbers of a contact, internal first. */
-export const numbers = (c: Contact) =>
-    (
-        [
-            { kind: "internal", number: c.internal },
-            { kind: "landline", number: c.landline },
-            { kind: "mobile", number: c.mobile },
-        ] as const
-    ).filter((n) => n.number);
+export const numbers = (c: Contact) => [c.internal, c.landline, c.mobile].filter(Boolean);
+
+// Sorted once per list: sorting thousands of names at each keystroke is slow.
+const sorted = computed(() => [...store.contacts].sort((a, b) => a.name.localeCompare(b.name, i18n.global.locale.value)));
 
 /** Contacts an account sees (Scope::sees): all when shared, else its own, those of a deleted account and of the ticked directories; sorted by name. */
 export function visible(key: string): Contact[] {
     const keys = store.config.accounts.map((a) => a.key);
     const ticked = store.config.accounts.find((a) => a.key === key)?.directories ?? [];
     const perAccount = store.config.settings.phonebookPerAccount;
-    return store.contacts.filter((c) => !perAccount || (c.directory ? ticked.includes(c.directory) : c.key === key || !keys.includes(c.key))).sort((a, b) => a.name.localeCompare(b.name, store.app.locale));
+    return sorted.value.filter((c) => !perAccount || (c.directory ? ticked.includes(c.directory) : c.key === key || !keys.includes(c.key)));
 }
 
 /** Directories whose contacts an account sees: all when the address book is shared, else the ticked ones. */
@@ -49,7 +47,7 @@ export function search(contacts: Contact[], query: string): Contact[] {
     // A query with no letter is a number: also compared without separators (021 12 finds 0211234567).
     const plain = !/\p{L}/u.test(query);
     return contacts.filter((c) => {
-        const text = fold([c.name, c.company, ...numbers(c).map((n) => n.number)].join(" "));
-        return words.every((w) => text.includes(w)) || (plain && numbers(c).some((n) => holds(n.number, query)));
+        const text = fold([c.name, c.company, ...numbers(c)].join(" "));
+        return words.every((w) => text.includes(w)) || (plain && numbers(c).some((n) => holds(n, query)));
     });
 }

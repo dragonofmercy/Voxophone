@@ -40,7 +40,7 @@ const menu = ref<{ entry: HistoryEntry; x: number; y: number } | null>(null);
 // Nothing to add for a caller without a number, or one already in the phonebook.
 function addable(e: HistoryEntry) {
     const key = matchKey(e.remote);
-    return !!key && !visible(e.key).some((c) => numbers(c).some((n) => matchKey(n.number) === key));
+    return !!key && !visible(e.key).some((c) => numbers(c).some((n) => matchKey(n) === key));
 }
 function addContact(e: HistoryEntry) {
     store.editContact({ name: e.name === e.remote ? "" : e.name, [e.remote.length <= 5 ? "internal" : "landline"]: e.remote });

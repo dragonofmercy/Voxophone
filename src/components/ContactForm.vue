@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref, useTemplateRef, watch } from "vue";
+import { nextTick, onMounted, ref, useTemplateRef } from "vue";
 import { saveContact } from "../lib/api";
 import { t } from "../lib/i18n";
 import { store } from "../lib/state";
@@ -17,17 +17,7 @@ let saving = false;
 const name = useTemplateRef("name");
 const alert = useTemplateRef("alert");
 
-// Also when another editContact replaces the contact of an open form.
-watch(
-    () => store.contact,
-    (contact) => {
-        if (!contact) return;
-        c.value = { ...contact };
-        error.value = "";
-        nextTick(() => name.value?.$el.focus());
-    },
-    { immediate: true },
-);
+onMounted(() => nextTick(() => name.value?.$el.focus()));
 
 const close = () => (store.contact = null);
 
@@ -44,7 +34,7 @@ function submit() {
                 if (store.contact === sent) close();
             },
             (e) => {
-                // The form was closed or moved to another contact meanwhile: the error is not about what it shows.
+                // The form was closed meanwhile, maybe opened again on another contact: the error is not about what it shows.
                 if (store.contact !== sent) return store.fail(e);
                 error.value = String(e);
                 nextTick(() => alert.value?.$el.scrollIntoView({ block: "nearest" }));
