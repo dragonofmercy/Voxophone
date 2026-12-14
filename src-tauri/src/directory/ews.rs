@@ -10,6 +10,8 @@ const PATH: &str = "/EWS/Exchange.asmx";
 // shortcut: at most 500 folders listed, one request each; walk from a folder picked by the user if a server ever has more
 const MAX_FOLDERS: usize = 500;
 const PAGE: u32 = 500;
+// shortcut: at most 100 000 contacts per folder; raise it if a real folder ever holds more
+const MAX_PAGES: usize = 200;
 /// Where a landline comes from, best first.
 const LANDLINES: [&str; 7] = ["BusinessPhone", "CompanyMainPhone", "BusinessPhone2", "PrimaryPhone", "HomePhone", "HomePhone2", "OtherTelephone"];
 const MOBILE: &str = "MobilePhone";
@@ -148,6 +150,9 @@ fn subfolders(transport: &dyn Transport, parent: &str) -> Result<Vec<Subfolder>,
         r#"<m:FindFolder Traversal="Shallow"><m:FolderShape><t:BaseShape>Default</t:BaseShape><t:AdditionalProperties><t:FieldURI FieldURI="folder:FolderClass"/></t:AdditionalProperties></m:FolderShape><m:ParentFolderIds>{parent}</m:ParentFolderIds></m:FindFolder>"#
     );
     call(transport, &operation, |root| {
+        if root.attribute("IncludesLastItemInRange") == Some("false") {
+            return None;
+        }
         let number = |f, name| child_text(f, name).parse().unwrap_or(0);
         let folders = find(root, "Folders")?.children().filter(Node::is_element);
         folders
@@ -171,8 +176,8 @@ pub fn contact_folders(transport: &dyn Transport) -> Result<Vec<FolderInfo>, Ews
     for visited in 0..MAX_FOLDERS {
         let Some((parent, prefix)) = queue.pop_front() else { break };
         let folders = match subfolders(transport, &parent) {
-            // Often a folder the user has no right on: left out with its children.
-            Err(EwsError::Server(_)) if visited > 0 => continue,
+            // A folder the user has no right on, or deleted meanwhile: left out with its children.
+            Err(EwsError::Server(code)) if visited > 0 && matches!(code.as_str(), "ErrorAccessDenied" | "ErrorFolderNotFound" | "ErrorItemNotFound") => continue,
             folders => folders?,
         };
         for f in folders {
@@ -219,7 +224,7 @@ pub fn contacts(transport: &dyn Transport, folder: &str) -> Result<Vec<Contact>,
     let parent = folder_id(folder);
     let mut found = Vec::new();
     let mut offset = 0;
-    loop {
+    for _ in 0..MAX_PAGES {
         let operation = format!(
             r#"<m:FindItem Traversal="Shallow"><m:ItemShape><t:BaseShape>IdOnly</t:BaseShape><t:AdditionalProperties>{fields}{phones}</t:AdditionalProperties></m:ItemShape><m:IndexedPageItemView MaxEntriesReturned="{PAGE}" Offset="{offset}" BasePoint="Beginning"/><m:ParentFolderIds>{parent}</m:ParentFolderIds></m:FindItem>"#
         );
@@ -236,6 +241,7 @@ pub fn contacts(transport: &dyn Transport, folder: &str) -> Result<Vec<Contact>,
             None => return Ok(found),
         }
     }
+    Err(EwsError::Invalid)
 }
 
 #[cfg(test)]
@@ -310,11 +316,15 @@ mod tests {
     #[test]
     fn walks_folders() {
         let t = Fake::new(vec![
-            Ok(folders(&[folder("Folder", "b&amp;&quot;1", "IPF.Note", "B", 4, 1), folder("ContactsFolder", "a1", "IPF.Contact", "A", 12, 0)])),
+            Ok(folders(&[
+                folder("Folder", "b&amp;&quot;1", "IPF.Note", "B", 4, 1),
+                folder("ContactsFolder", "d1", "IPF.Contact", "D", 5, 0),
+                folder("ContactsFolder", "a1", "IPF.Contact", "A", 12, 0),
+            ])),
             Ok(folders(&[folder("ContactsFolder", "c1", "IPF.Contact.Custom", "C", 3, 0)])),
         ]);
         let info = |id: &str, path: &str, count| FolderInfo { id: id.into(), path: path.into(), count };
-        assert_eq!(contact_folders(&t), Ok(vec![info("a1", "A", 12), info("c1", "B/C", 3)]));
+        assert_eq!(contact_folders(&t), Ok(vec![info("a1", "A", 12), info("c1", "B/C", 3), info("d1", "D", 5)]));
         let bodies = t.bodies.borrow();
         assert_eq!(bodies.len(), 2);
         assert!(bodies[0].contains(r#"<t:DistinguishedFolderId Id="publicfoldersroot"/>"#) && bodies[0].contains(r#"Traversal="Shallow""#));
@@ -328,7 +338,17 @@ mod tests {
         let t = Fake::new(vec![root(), Ok(refused("ErrorAccessDenied")), Ok(folders(&[folder("ContactsFolder", "e", "IPF.Contact", "E", 1, 0)]))]);
         let paths: Vec<String> = contact_folders(&t).unwrap().into_iter().map(|f| f.path).collect();
         assert_eq!(paths, ["D/E"]);
-        // The server going away is not a matter of rights: no partial list.
+        for code in ["ErrorFolderNotFound", "ErrorItemNotFound"] {
+            let t = Fake::new(vec![root(), Ok(refused(code)), Ok(folders(&[]))]);
+            assert_eq!(contact_folders(&t), Ok(vec![]));
+        }
+        // Anything else is not a matter of rights: no partial list.
+        let t = Fake::new(vec![root(), Ok(refused("ErrorServerBusy"))]);
+        assert_eq!(contact_folders(&t), Err(EwsError::Server("ErrorServerBusy".into())));
+        let part = folders(&[]).replace(r#"IncludesLastItemInRange="true""#, r#"IncludesLastItemInRange="false""#);
+        for answers in [vec![Ok(part.clone())], vec![root(), Ok(part)]] {
+            assert_eq!(contact_folders(&Fake::new(answers)), Err(EwsError::Invalid));
+        }
         let t = Fake::new(vec![root(), Err(HttpError::Timeout)]);
         assert_eq!(contact_folders(&t), Err(EwsError::Http(HttpError::Timeout)));
         let t = Fake::new(vec![Ok(refused("ErrorAccessDenied"))]);
@@ -355,6 +375,14 @@ mod tests {
         assert!(bodies[0].contains(r#"Offset="0""#) && bodies[0].contains(r#"MaxEntriesReturned="500""#) && bodies[0].contains(r#"<t:FolderId Id="a&amp;b"/>"#));
         assert!(bodies[1].contains(r#"Offset="500""#));
         assert!(bodies.iter().all(|b| Document::parse(b).is_ok()));
+    }
+
+    #[test]
+    fn contact_paging_is_bounded() {
+        // Always one more page, each one advancing.
+        let t = Fake::new((1..=MAX_PAGES as u32).map(|n| Ok(page(n, false, ""))).collect());
+        assert_eq!(contacts(&t, "f"), Err(EwsError::Invalid));
+        assert_eq!(t.requests(), MAX_PAGES);
     }
 
     #[test]

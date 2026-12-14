@@ -1,12 +1,15 @@
-//! One authenticated HTTPS POST through WinHTTP: the Windows session (Negotiate, NTLM), certificate store and system proxy. The only unsafe code of the directories.
+//! One authenticated HTTPS POST through WinHTTP: the Windows session (Negotiate, NTLM), certificate store, no proxy. The only unsafe code of the directories.
 use std::ffi::c_void;
 use std::ptr::{null, null_mut};
+use std::time::{Duration, Instant};
 use windows_sys::Win32::Networking::WinHttp::*;
 
 const MAX_ROUNDS: usize = 3;
 const MAX_BODY: usize = 32 * 1024 * 1024;
 const CONNECT_TIMEOUT_MS: i32 = 10_000;
 const TRANSFER_TIMEOUT_MS: i32 = 30_000;
+/// For the whole body: the timeout above starts again at each part received.
+const BODY_DEADLINE: Duration = Duration::from_secs(60);
 
 /// Holds the password: never give it a Debug that shows it.
 pub enum Auth<'a> {
@@ -103,8 +106,9 @@ pub fn post(host: &str, path: &str, body: &str, auth: &Auth) -> Result<Vec<u8>, 
     let (agent, host, verb, path) = (wide("Voxophone"), wide(host), wide("POST"), wide(path));
     let headers = wide("Content-Type: text/xml; charset=utf-8\r\n");
 
-    // SAFETY: `agent` is NUL-terminated and outlives the call; no proxy names with the automatic proxy.
-    let session = Handle::new(unsafe { WinHttpOpen(agent.as_ptr(), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, null(), null(), 0) })?;
+    // No proxy: one could ask for the credentials of the Windows session before TLS starts. The server is on premises.
+    // SAFETY: `agent` is NUL-terminated and outlives the call; no proxy names without a proxy.
+    let session = Handle::new(unsafe { WinHttpOpen(agent.as_ptr(), WINHTTP_ACCESS_TYPE_NO_PROXY, null(), null(), 0) })?;
     // SAFETY: the session handle is open.
     check(unsafe { WinHttpSetTimeouts(session.0, CONNECT_TIMEOUT_MS, CONNECT_TIMEOUT_MS, TRANSFER_TIMEOUT_MS, TRANSFER_TIMEOUT_MS) })?;
     // SAFETY: the session handle is open and outlives this one (dropped in reverse order); `host` is NUL-terminated.
@@ -120,11 +124,15 @@ pub fn post(host: &str, path: &str, body: &str, auth: &Auth) -> Result<Vec<u8>, 
     };
     request.set_option(WINHTTP_OPTION_AUTOLOGON_POLICY, autologon)?;
 
+    // Once, not at each round: WinHTTP keeps them on the request.
+    // SAFETY: the request handle is open; `headers` is NUL-terminated (length -1).
+    check(unsafe { WinHttpAddRequestHeaders(request.0, headers.as_ptr(), u32::MAX, WINHTTP_ADDREQ_FLAG_ADD) })?;
+
     let mut tried = 0;
     for _ in 0..MAX_ROUNDS {
         let length = body.len() as u32;
-        // SAFETY: the request handle is open; `headers` is NUL-terminated (length -1); `body` is `length` bytes long and lives past the answer.
-        check(unsafe { WinHttpSendRequest(request.0, headers.as_ptr(), u32::MAX, body.as_ptr().cast(), length, length, 0) })?;
+        // SAFETY: the request handle is open; no more headers; `body` is `length` bytes long and lives past the answer.
+        check(unsafe { WinHttpSendRequest(request.0, null(), 0, body.as_ptr().cast(), length, length, 0) })?;
         // SAFETY: the request handle is open and a request was sent.
         if unsafe { WinHttpReceiveResponse(request.0, null_mut()) } == 0 {
             match last_error() {
@@ -133,7 +141,7 @@ pub fn post(host: &str, path: &str, body: &str, auth: &Auth) -> Result<Vec<u8>, 
             }
         }
         match (status(&request)?, auth) {
-            (200 | 500, _) => return read_body(&request),
+            (code @ (200 | 500), _) => return answer(code, read_body(&request)?),
             (401, Auth::Password { username, password }) => {
                 let (mut offered, mut first, mut target) = (0, 0, 0);
                 // SAFETY: the request handle has its answer; the three outputs are live u32.
@@ -152,6 +160,15 @@ pub fn post(host: &str, path: &str, body: &str, auth: &Auth) -> Result<Vec<u8>, 
     Err(HttpError::Auth)
 }
 
+/// A 500 is worth reading only when it holds a SOAP fault, not the error page of the web server.
+fn answer(code: u32, body: Vec<u8>) -> Result<Vec<u8>, HttpError> {
+    let namespace = b"http://schemas.xmlsoap.org/soap/envelope/";
+    if code == 500 && !body.windows(namespace.len()).any(|w| w == namespace) {
+        return Err(HttpError::Status(code));
+    }
+    Ok(body)
+}
+
 fn status(request: &Handle) -> Result<u32, HttpError> {
     let (mut code, mut size) = (0u32, size_of::<u32>() as u32);
     // SAFETY: the request handle has its answer; FLAG_NUMBER writes one u32 into `code`, whose size is given; no header name nor index.
@@ -161,10 +178,21 @@ fn status(request: &Handle) -> Result<u32, HttpError> {
 
 fn read_body(request: &Handle) -> Result<Vec<u8>, HttpError> {
     let (mut body, mut chunk) = (Vec::new(), vec![0u8; 64 * 1024]);
+    let start = Instant::now();
     loop {
-        let mut read = 0;
-        // SAFETY: the request handle has its answer; `chunk` is writable for the length given and `read` is a live u32.
-        check(unsafe { WinHttpReadData(request.0, chunk.as_mut_ptr().cast(), chunk.len() as u32, &mut read) })?;
+        if start.elapsed() > BODY_DEADLINE {
+            return Err(HttpError::Timeout);
+        }
+        // Asked first: a read of more than what has arrived could wait for the whole chunk, past the deadline.
+        let (mut available, mut read) = (0, 0);
+        // SAFETY: the request handle has its answer and `available` is a live u32.
+        check(unsafe { WinHttpQueryDataAvailable(request.0, &mut available) })?;
+        if available == 0 {
+            return Ok(body);
+        }
+        let wanted = available.min(chunk.len() as u32);
+        // SAFETY: the request handle has its answer; `chunk` is writable for `wanted` bytes, at most its length, and `read` is a live u32.
+        check(unsafe { WinHttpReadData(request.0, chunk.as_mut_ptr().cast(), wanted, &mut read) })?;
         if read == 0 {
             return Ok(body);
         }
@@ -220,6 +248,16 @@ mod tests {
         }
         // Refused before any connection.
         assert_eq!(post("https://mail.example.com", "/", "", &Auth::Session), Err(HttpError::Other(ERROR_WINHTTP_INVALID_URL)));
+    }
+
+    #[test]
+    fn server_error_page_is_no_fault() {
+        let fault = br#"<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><s:Fault/></s:Body></s:Envelope>"#.to_vec();
+        assert_eq!(answer(500, fault.clone()), Ok(fault));
+        for body in ["", "<html><body>Runtime Error</body></html>"] {
+            assert_eq!(answer(500, body.into()), Err(HttpError::Status(500)));
+            assert_eq!(answer(200, body.into()), Ok(body.into()));
+        }
     }
 
     #[test]
