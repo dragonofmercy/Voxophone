@@ -2,9 +2,9 @@ import { listen } from "@tauri-apps/api/event";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { markRaw, reactive } from "vue";
-import { getConfig, getHistory, getState, openWindow } from "./api";
+import { getConfig, getContacts, getHistory, getState, openWindow } from "./api";
 import { setLocale, t } from "./i18n";
-import type { Account, AppState, BlfState, Config, EndedView, HistoryEntry } from "./types";
+import type { Account, AppState, BlfState, Config, Contact, EndedView, HistoryEntry } from "./types";
 
 /** How long the call panel stays on a busy or declined call. */
 const ENDED_MS = 3000;
@@ -27,9 +27,31 @@ class Store {
     app: AppState = { accounts: [], calls: [], blf: [], waiting: null, failedDials: 0, ringError: null, ended: null, locale: "en" };
     config: Config = {
         accounts: [],
-        settings: { autostart: false, keepInTray: true, showOnCall: true, noiseSuppression: true, capture: null, playback: null, sipPort: 0, ringtone: null, micVolume: 100, speakerVolume: 100, ringVolume: 100, language: "system" },
+        settings: {
+            autostart: false,
+            keepInTray: true,
+            showOnCall: true,
+            phonebookPerAccount: true,
+            noiseSuppression: true,
+            capture: null,
+            playback: null,
+            sipPort: 0,
+            ringtone: null,
+            micVolume: 100,
+            speakerVolume: 100,
+            ringVolume: 100,
+            language: "system",
+        },
     };
     history: HistoryEntry[] = [];
+    /** Contacts of all accounts (main window only), replaced by the results of the mutating commands. */
+    contacts: Contact[] = [];
+    /** Tab under the call strip. */
+    tab: "recents" | "contacts" = "recents";
+    /** Contact being edited in ContactForm (blank id = new). */
+    contact: Contact | null = null;
+    /** Account keys seen by the last config (main window): deleting an account can remove contacts, so a change re-reads them. */
+    private contactKeys: string | null = null;
     /** Last failed command, shown under the account bar until the next action. */
     error: string | null = null;
     /** Transfer panel open for `call` (the first call), with its target field. `consulting` during a supervised transfer: `call` is on hold and the other call is the consult call. */
@@ -85,6 +107,7 @@ class Store {
     async init() {
         const unlisten = await listen<AppState>("state", (e) => this.apply(e.payload));
         getState().then((s) => this.apply(s), this.fail);
+        if (view === "main") getContacts().then((c) => (this.contacts = c), this.fail);
         return unlisten;
     }
 
@@ -112,6 +135,12 @@ class Store {
             const first = !this.loaded;
             this.loaded = true;
             this.config = c;
+            const keys = c.accounts.map((a) => a.key).join("\n");
+            if (view === "main" && keys !== this.contactKeys) {
+                // The first config only records the keys: init() reads the contacts.
+                if (this.contactKeys !== null) getContacts().then((l) => (this.contacts = l), this.fail);
+                this.contactKeys = keys;
+            }
             // First launch with no account: the main window opens the settings window on Comptes, which opens the form.
             if (first && !c.accounts.length) {
                 if (view === "main") openWindow("accounts").catch(this.fail);
@@ -119,6 +148,13 @@ class Store {
             }
             return c;
         }, this.fail);
+    }
+
+    /** Opens ContactForm on a new contact of the picked account filled with `c`, on the Contacts tab. */
+    editContact(c: Partial<Contact> = {}) {
+        this.error = null;
+        this.contact = { id: "", key: this.account?.key ?? "", name: "", company: "", internal: "", landline: "", mobile: "", ...c };
+        this.tab = "contacts";
     }
 
     /** Opens AccountForm on a copy of `a`, or on a new account. */

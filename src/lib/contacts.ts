@@ -1,0 +1,43 @@
+import { store } from "./state";
+import type { Contact } from "./types";
+
+/** Comparison key of a number, same as match_key of model/contacts.rs: any written form of a number gives the same key. */
+export const matchKey = (number: string) => {
+    const kept = number.replace(/[^0-9*#]/g, "");
+    return kept.replace(/\D/g, "").length >= 9 ? kept.slice(-9) : kept;
+};
+
+/** Non-empty numbers of a contact, internal first. */
+export const numbers = (c: Contact) =>
+    (
+        [
+            { kind: "internal", number: c.internal },
+            { kind: "landline", number: c.landline },
+            { kind: "mobile", number: c.mobile },
+        ] as const
+    ).filter((n) => n.number);
+
+/** Contacts an account sees (Scope::sees): all when shared, else its own and those of a deleted account; sorted by name. */
+export function visible(key: string): Contact[] {
+    const keys = store.config.accounts.map((a) => a.key);
+    const perAccount = store.config.settings.phonebookPerAccount;
+    return store.contacts.filter((c) => !perAccount || c.key === key || !keys.includes(c.key)).sort((a, b) => a.name.localeCompare(b.name, store.app.locale));
+}
+
+const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+/** Contacts holding every word of `query` in their name, company or numbers; a blank query gives all. */
+export function search(contacts: Contact[], query: string): Contact[] {
+    const words = fold(query).split(/\s+/).filter(Boolean);
+    if (!words.length) return contacts;
+    // A query with no letter is a number: also compared without separators (021 12 finds 0211234567).
+    const plain = !/\p{L}/u.test(query);
+    const bare = fold(query).replace(/[^0-9*#+]/g, "");
+    return contacts.filter((c) => {
+        const text = fold([c.name, c.company, ...numbers(c).map((n) => n.number)].join(" "));
+        const digits = numbers(c)
+            .map((n) => n.number.replace(/[^0-9*#+]/g, ""))
+            .join(" ");
+        return words.every((w) => text.includes(w)) || (plain && !!bare && digits.includes(bare));
+    });
+}

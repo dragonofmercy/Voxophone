@@ -95,6 +95,8 @@ export interface Settings {
     autostart: boolean;
     keepInTray: boolean;
     showOnCall: boolean;
+    /** One phonebook per account (true) or shared by all. */
+    phonebookPerAccount: boolean;
     noiseSuppression: boolean;
     capture: string | null;
     playback: string | null;
@@ -112,6 +114,23 @@ export interface Settings {
 export interface Config {
     accounts: Account[];
     settings: Settings;
+}
+
+export interface Contact {
+    id: string;
+    key: string;
+    name: string;
+    company: string;
+    internal: string;
+    landline: string;
+    mobile: string;
+}
+
+export interface ImportResult {
+    contacts: Contact[];
+    added: number;
+    updated: number;
+    skipped: number;
 }
 
 export interface HistoryEntry {

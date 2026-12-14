@@ -194,7 +194,9 @@
             "keepInTray": "Minimize to the system tray",
             "keepInTrayHint": "Keep Voxophone running after closing the application window",
             "showOnCall": "Show the window on a call",
-            "showOnCallHint": "Brings the Voxophone window to front on every incoming call"
+            "showOnCallHint": "Brings the Voxophone window to front on every incoming call",
+            "phonebookPerAccount": "Separate phonebook for each account",
+            "phonebookPerAccountHint": "When off, the contacts of all accounts are visible everywhere"
         },
         "audio": {
             "microphone": "Microphone",
@@ -225,7 +227,8 @@
             "busy": "Not possible during a call on this account",
             "add": "Add an account",
             "removeMessage": "Delete the account {name}?",
-            "removeDetail": "Its saved password will be deleted too."
+            "removeDetail": "Its password, call history and contacts will also be deleted.",
+            "removeDetailShared": "Its password and call history will also be deleted. Its contacts stay in the shared phonebook."
         },
         "about": {
             "version": "Version {version}",

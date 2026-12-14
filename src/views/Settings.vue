@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AppWindow, Languages, AudioLines, AudioWaveform, PanelBottom, Info, Mic, Music, Network, Play, Plus, Square, Power, Scale, SlidersHorizontal, Speaker, UserRound, Volume2, Wrench, Star, Trash, UserPen, PhoneCall } from "@lucide/vue";
+import { AppWindow, BookUser, Languages, AudioLines, AudioWaveform, PanelBottom, Info, Mic, Music, Network, Play, Plus, Square, Power, Scale, SlidersHorizontal, Speaker, UserRound, Volume2, Wrench, Star, Trash, UserPen, PhoneCall } from "@lucide/vue";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -192,6 +192,9 @@ function remove() {
                     <SettingsRow :icon="AppWindow" :title="t('settings.general.showOnCall')" :error="errorOf('showOnCall')" :description="t('settings.general.showOnCallHint')">
                         <Switch :model-value="settings.showOnCall" :aria-label="t('settings.general.showOnCall')" @update:model-value="(v: boolean) => save({ showOnCall: v })" />
                     </SettingsRow>
+                    <SettingsRow :icon="BookUser" :title="t('settings.general.phonebookPerAccount')" :error="errorOf('phonebookPerAccount')" :description="t('settings.general.phonebookPerAccountHint')">
+                        <Switch :model-value="settings.phonebookPerAccount" :aria-label="t('settings.general.phonebookPerAccount')" @update:model-value="(v: boolean) => save({ phonebookPerAccount: v })" />
+                    </SettingsRow>
                 </SettingsGroup>
 
                 <template v-else-if="store.section === 'audio'">
@@ -283,5 +286,12 @@ function remove() {
         </SettingsPane>
     </div>
 
-    <ConfirmDialog v-if="removing" :message="t('settings.accounts.removeMessage', { name: label(removing) })" :detail="t('settings.accounts.removeDetail')" :confirm-label="t('common.remove')" @confirm="remove" @cancel="removing = null" />
+    <ConfirmDialog
+        v-if="removing"
+        :message="t('settings.accounts.removeMessage', { name: label(removing) })"
+        :detail="t(settings?.phonebookPerAccount ? 'settings.accounts.removeDetail' : 'settings.accounts.removeDetailShared')"
+        :confirm-label="t('common.remove')"
+        @confirm="remove"
+        @cancel="removing = null"
+    />
 </template>

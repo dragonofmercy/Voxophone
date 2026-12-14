@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { Account, AppState, AudioDevice, Config, HistoryEntry, Settings } from "./types";
+import type { Account, AppState, AudioDevice, Config, Contact, HistoryEntry, ImportResult, Settings } from "./types";
 
 // Commands from src-tauri/src/commands.rs. Rejections carry a French message.
 export const getState = () => invoke<AppState>("get_state");
@@ -28,3 +28,8 @@ export const testRing = () => invoke<void>("test_ring");
 export const previewVolumes = (mic: number, speaker: number, ring: number) => invoke<void>("preview_volumes", { mic, speaker, ring });
 export const stopRingTest = () => invoke<void>("stop_ring_test");
 export const openWindow = (section: "general" | "accounts") => invoke<void>("open_window", { section });
+export const getContacts = () => invoke<Contact[]>("get_contacts");
+/** A blank id adds the contact. Like deleteContact, resolves to the new list. */
+export const saveContact = (contact: Contact) => invoke<Contact[]>("save_contact", { contact });
+export const deleteContact = (id: string) => invoke<Contact[]>("delete_contact", { id });
+export const importContacts = (key: string, path: string) => invoke<ImportResult>("import_contacts", { key, path });
