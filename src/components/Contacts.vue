@@ -3,7 +3,7 @@ import { BookUser, Copy, Library, Pencil, Phone, SearchX, Trash } from "@lucide/
 import { open } from "@tauri-apps/plugin-dialog";
 import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 import { deleteContacts, dial, importContacts } from "../lib/api";
-import { activeDirectories, numbers, search, visible } from "../lib/contacts";
+import { activeDirectories, nameOf, numbers, search, visible } from "../lib/contacts";
 import { t } from "../lib/i18n";
 import { store } from "../lib/state";
 import type { Contact, ImportResult } from "../lib/types";
@@ -169,7 +169,7 @@ watch(
                                 class="focus-visible:outline-none"
                                 :class="selected.has(c.id) ? 'bg-accent/24 focus-visible:bg-accent/32' : ['hover:bg-accent/10 focus-visible:bg-accent/10', { 'bg-accent/10': menu?.contact === c }]"
                                 :aria-selected="local ? selected.has(c.id) : undefined"
-                                :aria-label="[c.name, c.company, ...numbers(c), directoryName(c)].filter(Boolean).join(', ')"
+                                :aria-label="[nameOf(c), c.company, ...numbers(c), directoryName(c)].filter(Boolean).join(', ')"
                                 @mousedown.shift.prevent
                                 @click="click($event, c)"
                                 @keydown.space.prevent="local && toggle(c)"
@@ -177,7 +177,7 @@ watch(
                             >
                                 <td :class="[TD, 'font-medium text-text']">
                                     <div class="flex items-center gap-1.5">
-                                        <span class="truncate">{{ c.name }}</span>
+                                        <span class="truncate">{{ nameOf(c) }}</span>
                                         <span v-if="directoryName(c)" class="inline-flex flex-none text-dim" :title="directoryName(c)"
                                             ><Library :size="14" aria-hidden="true" /><span class="sr-only">{{ directoryName(c) }}</span></span
                                         >
@@ -204,12 +204,12 @@ watch(
             :items="menuItems(menu.contact)"
             :x="menu.x"
             :y="menu.y"
-            :label="picked.length > 1 ? t('contacts.selected', { count: picked.length, total: shown.length }, picked.length) : menu.contact.name"
+            :label="picked.length > 1 ? t('contacts.selected', { count: picked.length, total: shown.length }, picked.length) : nameOf(menu.contact)"
             @close="menu = null"
         />
         <ConfirmDialog
             v-if="removing"
-            :message="removing.length > 1 ? t('contacts.removeSeveral', { count: removing.length }) : t('contacts.removeConfirm', { name: removing[0].name })"
+            :message="removing.length > 1 ? t('contacts.removeSeveral', { count: removing.length }) : t('contacts.removeConfirm', { name: nameOf(removing[0]) })"
             :confirm-label="t('common.remove')"
             @confirm="remove"
             @cancel="removing = null"

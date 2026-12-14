@@ -110,12 +110,18 @@ export interface Account {
     directories: string[];
 }
 
+export type NamePart = "first" | "last";
+
 export interface Settings {
     autostart: boolean;
     keepInTray: boolean;
     showOnCall: boolean;
     /** One phonebook per account (true) or shared by all. */
     phonebookPerAccount: boolean;
+    /** How the names of contacts are written. */
+    namesStartWith: NamePart;
+    /** Order of the contact lists. */
+    sortNamesBy: NamePart;
     noiseSuppression: boolean;
     capture: string | null;
     playback: string | null;
@@ -158,7 +164,9 @@ export interface Config {
 export interface Contact {
     id: string;
     key: string;
-    name: string;
+    firstName: string;
+    /** Also holds a name that is not known in two parts. */
+    lastName: string;
     company: string;
     internal: string;
     landline: string;

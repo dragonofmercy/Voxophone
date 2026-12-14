@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import {
     AppWindow,
+    ArrowDownAZ,
     BookUser,
+    IdCard,
     Languages,
     AudioLines,
     AudioWaveform,
@@ -21,6 +23,7 @@ import {
     SlidersHorizontal,
     Speaker,
     UserRound,
+    Users,
     Volume2,
     Wrench,
     Star,
@@ -51,12 +54,13 @@ import { deleteAccount, deleteDirectory, listAudioDevices, previewVolumes, saveS
 import logo from "../assets/logo.svg";
 import { i18n, t } from "../lib/i18n";
 import { store } from "../lib/state";
-import type { Account, AudioDevice, Directory, Settings } from "../lib/types";
+import type { Account, AudioDevice, Directory, NamePart, Settings } from "../lib/types";
 
 const SECTIONS = [
     { id: "general", icon: SlidersHorizontal },
     { id: "audio", icon: Volume2 },
     { id: "accounts", icon: UserRound },
+    { id: "contacts", icon: BookUser },
     { id: "directories", icon: Library },
     { id: "advanced", icon: Wrench },
 ] as const;
@@ -148,6 +152,15 @@ const languages = computed(() => [
     { value: "system", label: t("settings.general.languageSystem") },
     { value: "en", label: t("settings.general.languageEn") },
     { value: "fr", label: t("settings.general.languageFr") },
+]);
+
+const nameOrders = computed(() => [
+    { value: "first", label: t("settings.contacts.firstLast") },
+    { value: "last", label: t("settings.contacts.lastFirst") },
+]);
+const sortOrders = computed(() => [
+    { value: "last", label: t("contacts.lastName") },
+    { value: "first", label: t("contacts.firstName") },
 ]);
 
 const fileName = (path: string) => path.split(/[\\/]/).pop() || path;
@@ -245,9 +258,6 @@ function removeDirectory() {
                     <SettingsRow :icon="AppWindow" :title="t('settings.general.showOnCall')" :error="errorOf('showOnCall')" :description="t('settings.general.showOnCallHint')">
                         <Switch :model-value="settings.showOnCall" :aria-label="t('settings.general.showOnCall')" @update:model-value="(v: boolean) => save({ showOnCall: v })" />
                     </SettingsRow>
-                    <SettingsRow :icon="BookUser" :title="t('settings.general.phonebookPerAccount')" :error="errorOf('phonebookPerAccount')" :description="t('settings.general.phonebookPerAccountHint')">
-                        <Switch :model-value="settings.phonebookPerAccount" :aria-label="t('settings.general.phonebookPerAccount')" @update:model-value="(v: boolean) => save({ phonebookPerAccount: v })" />
-                    </SettingsRow>
                 </SettingsGroup>
 
                 <template v-else-if="store.section === 'audio'">
@@ -285,6 +295,18 @@ function removeDirectory() {
                         </SettingsRow>
                     </SettingsGroup>
                 </template>
+
+                <SettingsGroup v-else-if="store.section === 'contacts'">
+                    <SettingsRow :icon="IdCard" :title="t('settings.contacts.namesStartWith')" :error="errorOf('namesStartWith')">
+                        <Select class="w-64" :model-value="settings.namesStartWith" :options="nameOrders" :label="t('settings.contacts.namesStartWith')" @update:model-value="(v: string) => save({ namesStartWith: v as NamePart })" />
+                    </SettingsRow>
+                    <SettingsRow :icon="ArrowDownAZ" :title="t('settings.contacts.sortNamesBy')" :error="errorOf('sortNamesBy')">
+                        <Select class="w-64" :model-value="settings.sortNamesBy" :options="sortOrders" :label="t('settings.contacts.sortNamesBy')" @update:model-value="(v: string) => save({ sortNamesBy: v as NamePart })" />
+                    </SettingsRow>
+                    <SettingsRow :icon="Users" :title="t('settings.contacts.phonebookPerAccount')" :error="errorOf('phonebookPerAccount')" :description="t('settings.contacts.phonebookPerAccountHint')">
+                        <Switch :model-value="settings.phonebookPerAccount" :aria-label="t('settings.contacts.phonebookPerAccount')" @update:model-value="(v: boolean) => save({ phonebookPerAccount: v })" />
+                    </SettingsRow>
+                </SettingsGroup>
 
                 <SettingsGroup v-else-if="store.section === 'advanced'" :heading="t('settings.advanced.network')">
                     <SettingsRow :icon="Network" :title="t('settings.advanced.sipPort')" :error="errorOf('sipPort')" :description="t('settings.advanced.sipPortHint')">

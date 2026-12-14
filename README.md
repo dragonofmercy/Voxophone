@@ -36,6 +36,7 @@ It sits in the notification area, so closing the window hangs nothing up and cal
 
 - 🔍 Find a contact by name or number while you dial
 - 🏷️ See the name of your contacts on calls and in the call log
+- 🔤 Show and sort contacts by first or last name
 - 📥 Import contacts from a CSV file, such as an Outlook or Google export
 - 📒 Keep one address book per account, or share it between all of them
 - 🏢 Browse the contacts of your company's Exchange public folders, read only and updated every hour

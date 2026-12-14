@@ -14,10 +14,10 @@ import Input from "./ui/Input.vue";
 const c = ref<Contact>({ ...store.contact! });
 const error = ref("");
 let saving = false;
-const name = useTemplateRef("name");
+const first = useTemplateRef("first");
 const alert = useTemplateRef("alert");
 
-onMounted(() => nextTick(() => name.value?.$el.focus()));
+onMounted(() => nextTick(() => first.value?.$el.focus()));
 
 const close = () => (store.contact = null);
 
@@ -47,10 +47,14 @@ function submit() {
 <template>
     <Card class="min-h-0 flex-1 overflow-y-auto p-3">
         <form class="flex flex-col gap-3" novalidate :aria-label="c.id ? t('contacts.editTitle') : t('contacts.newTitle')" @submit.prevent="submit" @keydown.esc="close">
-            <div class="grid grid-cols-2 gap-3">
+            <div class="grid grid-cols-3 gap-3">
                 <label>
-                    <FieldLabel>{{ t("contacts.name") }}</FieldLabel>
-                    <Input ref="name" v-model="c.name" class="w-full" autocomplete="off" required />
+                    <FieldLabel>{{ t("contacts.firstName") }}</FieldLabel>
+                    <Input ref="first" v-model="c.firstName" class="w-full" autocomplete="off" />
+                </label>
+                <label>
+                    <FieldLabel>{{ t("contacts.lastName") }}</FieldLabel>
+                    <Input v-model="c.lastName" class="w-full" autocomplete="off" />
                 </label>
                 <label>
                     <FieldLabel>{{ t("contacts.company") }}</FieldLabel>

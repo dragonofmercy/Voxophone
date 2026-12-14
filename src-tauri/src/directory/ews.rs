@@ -1,7 +1,7 @@
 //! Exchange Web Services: lists the public contact folders and reads their contacts. Read only: `FindFolder` and `FindItem` are the only operations.
 use super::winhttp::{self, Auth, HttpError};
 use crate::i18n::{t, t_args};
-use crate::model::contacts::{first_number, Contact};
+use crate::model::contacts::{first_number, split_name, Contact};
 use roxmltree::{Document, Node};
 use serde::Serialize;
 use std::collections::VecDeque;
@@ -209,10 +209,14 @@ fn contact(item: Node) -> Option<Contact> {
     let landlines: Vec<String> = LANDLINES.into_iter().map(number).filter(|n| !n.is_empty()).collect();
     let short = |n: &&String| n.chars().filter(char::is_ascii_digit).count() <= 5;
     let company = child_text(item, "CompanyName");
-    let full = format!("{} {}", child_text(item, "GivenName"), child_text(item, "Surname"));
-    let name = [child_text(item, "DisplayName"), full.trim(), child_text(item, "FileAs"), company].into_iter().find(|n| !n.is_empty())?;
+    let instead = [child_text(item, "FileAs"), company].into_iter().find(|n| !n.is_empty()).unwrap_or("");
+    let (first_name, last_name) = split_name(child_text(item, "GivenName"), child_text(item, "Surname"), child_text(item, "DisplayName"), instead);
+    if first_name.is_empty() && last_name.is_empty() {
+        return None;
+    }
     let c = Contact {
-        name: name.to_string(),
+        first_name,
+        last_name,
         company: company.to_string(),
         internal: landlines.first().filter(short).cloned().unwrap_or_default(),
         landline: landlines.iter().find(|n| !short(n)).cloned().unwrap_or_default(),
@@ -252,6 +256,7 @@ pub fn contacts(transport: &dyn Transport, folder: &str) -> Result<Vec<Contact>,
 #[cfg(test)]
 pub mod tests {
     use super::*;
+    use crate::model::contacts::NamePart;
     use std::cell::RefCell;
 
     /// Gives the canned answers in order and records the requests.
@@ -374,7 +379,7 @@ pub mod tests {
         let one = |name: &str| item("Contact", &[("DisplayName", name)], &[("BusinessPhone", "021 123 45 67")]);
         let t = Fake::new(vec![Ok(page(500, false, &one("Alice"))), Ok(page(501, true, &one("Bob")))]);
         let read = contacts(&t, "a&b").unwrap();
-        assert_eq!(read.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["Alice", "Bob"]);
+        assert_eq!(read.iter().map(|c| c.last_name.as_str()).collect::<Vec<_>>(), ["Alice", "Bob"]);
         assert!(read.iter().all(|c| c.id.is_empty() && c.key.is_empty() && c.directory.is_empty()));
         let bodies = t.bodies.borrow();
         assert!(bodies[0].contains(r#"Offset="0""#) && bodies[0].contains(r#"MaxEntriesReturned="500""#) && bodies[0].contains(r#"<t:FolderId Id="a&amp;b"/>"#));
@@ -407,10 +412,11 @@ pub mod tests {
 
     #[test]
     fn names() {
-        let name = |fields: &[(&str, &str)]| read(&item("Contact", fields, &[("MobilePhone", "079 123 45 67")])).pop().map(|c| (c.name, c.company));
+        let name = |fields: &[(&str, &str)]| read(&item("Contact", fields, &[("MobilePhone", "079 123 45 67")])).pop().map(|c| (c.name(NamePart::First), c.company));
         let some = |name: &str, company: &str| Some((name.to_string(), company.to_string()));
         let all = [("FileAs", "Martin, Alice"), ("DisplayName", "Alice M. &amp; Co"), ("GivenName", "Alice"), ("CompanyName", "Example"), ("Surname", "Martin")];
-        assert_eq!(name(&all), some("Alice M. & Co", "Example"));
+        assert_eq!(name(&all), some("Alice Martin", "Example"));
+        assert_eq!(name(&[("DisplayName", "Alice M. &amp; Co"), ("GivenName", "Alice")]), some("Alice M. & Co", ""));
         assert_eq!(name(&[("DisplayName", " "), ("FileAs", "Martin, Alice"), ("GivenName", "Alice"), ("Surname", "Martin")]), some("Alice Martin", ""));
         assert_eq!(name(&[("Surname", "Martin"), ("FileAs", "M")]), some("Martin", ""));
         assert_eq!(name(&[("FileAs", "Martin, Alice"), ("CompanyName", "Example")]), some("Martin, Alice", "Example"));
@@ -422,7 +428,7 @@ pub mod tests {
     #[test]
     fn control_characters_do_not_hide_the_folder() {
         let one = |name: &str| item("Contact", &[("DisplayName", name)], &[("BusinessPhone", "021 123 45 67")]);
-        let names = |items: &[&str]| read(&items.iter().map(|n| one(n)).collect::<String>()).into_iter().map(|c| c.name).collect::<Vec<_>>();
+        let names = |items: &[&str]| read(&items.iter().map(|n| one(n)).collect::<String>()).into_iter().map(|c| c.last_name).collect::<Vec<_>>();
         assert_eq!(names(&["Al&#x1;ice&#31; Martin", "Bob"]), ["Alice Martin", "Bob"]);
         // Raw ones, U+FFFE and half a surrogate pair too.
         assert_eq!(names(&["Al\u{1}ice\u{fffe}", "B&#xFFFE;o&#xD83D;b"]), ["Alice", "Bob"]);

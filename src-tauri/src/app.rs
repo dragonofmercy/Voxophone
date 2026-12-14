@@ -581,7 +581,7 @@ fn scope<'a>(cfg: &'a Config, accounts: &'a [String], key: &'a str) -> Scope<'a>
 
 /// The name shown for a call of the account with `number`: a hotkey label, else a contact. None keeps the caller's own name.
 pub fn call_name(cfg: &Config, contacts: &[Contact], key: &str, number: &str) -> Option<String> {
-    hotkey_name(&cfg.accounts, key, number).or_else(|| contacts::contact_name(contacts, &scope(cfg, &account_keys(cfg), key), number))
+    hotkey_name(&cfg.accounts, key, number).or_else(|| contacts::contact_name(contacts, &scope(cfg, &account_keys(cfg), key), cfg.settings.names_start_with, number))
 }
 
 /// Names the entries when read, in the order of `call_name`: hotkeys and contacts may have changed since the call.
@@ -595,7 +595,7 @@ pub fn name_history(cfg: &Config, contacts: &[Contact], history: &mut [HistoryEn
         } else if let Some(label) = hotkey_name(&cfg.accounts, &e.key, &e.remote) {
             e.name = label;
         } else {
-            let index = names.entry(e.key.clone()).or_insert_with(|| contacts::name_index(contacts, &scope(cfg, &accounts, &e.key)));
+            let index = names.entry(e.key.clone()).or_insert_with(|| contacts::name_index(contacts, &scope(cfg, &accounts, &e.key), cfg.settings.names_start_with));
             if let Some(name) = index.get(&contacts::match_key(&e.remote)) {
                 e.name = name.clone();
             }
@@ -610,9 +610,10 @@ fn is_remote(id: &str) -> bool {
 
 /// The contact with trimmed texts and dialable numbers, or why it is refused.
 fn check_contact(mut c: Contact) -> Result<Contact, String> {
-    c.name = c.name.trim().into();
+    c.first_name = c.first_name.trim().into();
+    c.last_name = c.last_name.trim().into();
     c.company = c.company.trim().into();
-    if c.name.is_empty() {
+    if c.first_name.is_empty() && c.last_name.is_empty() {
         return Err(t("errors.contactName"));
     }
     for n in [&mut c.internal, &mut c.landline, &mut c.mobile] {
@@ -678,6 +679,7 @@ fn run_watchdog(handle: AppHandle) {
 #[cfg(test)]
 pub mod tests {
     use super::*;
+    use crate::model::contacts::NamePart;
     use crate::store::MemSecrets;
 
     fn entry(target: &str, position: u32) -> Hotkey {
@@ -971,7 +973,7 @@ pub mod tests {
         Contact {
             id: id.into(),
             key: key.into(),
-            name: name.into(),
+            last_name: name.into(),
             mobile: mobile.into(),
             ..Contact::default()
         }
@@ -1005,6 +1007,13 @@ pub mod tests {
         assert_eq!(call_name(&c, &contacts, "a", ""), None);
         c.settings.phonebook_per_account = false;
         assert_eq!(call_name(&c, &contacts, "a", "22").as_deref(), Some("Carl"));
+        let split = Contact {
+            first_name: "Anne".into(),
+            ..contact("4", "a", "Dupont", "23")
+        };
+        assert_eq!(call_name(&c, std::slice::from_ref(&split), "a", "23").as_deref(), Some("Anne Dupont"));
+        c.settings.names_start_with = NamePart::Last;
+        assert_eq!(call_name(&c, &[split], "a", "23").as_deref(), Some("Dupont Anne"));
     }
 
     #[test]

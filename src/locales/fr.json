@@ -185,6 +185,8 @@
         "directoryTitle": "Annuaire",
         "search": "Rechercher un contact",
         "name": "Nom",
+        "firstName": "Prénom",
+        "lastName": "Nom",
         "company": "Société",
         "numbers": "Numéros",
         "internal": "Interne",
@@ -233,6 +235,7 @@
             "general": "Général",
             "audio": "Audio",
             "accounts": "Comptes",
+            "contacts": "Contacts",
             "directories": "Annuaires",
             "advanced": "Avancé",
             "about": "À propos"
@@ -246,7 +249,13 @@
             "keepInTray": "Minimiser dans la barre des tâches",
             "keepInTrayHint": "Faites en sorte que Voxophone continue de fonctionner après avoir fermé la fenêtre de l'application",
             "showOnCall": "Afficher la fenêtre lors d'un appel",
-            "showOnCallHint": "Ramène la fenêtre de Voxophone au premier plan à chaque appel entrant",
+            "showOnCallHint": "Ramène la fenêtre de Voxophone au premier plan à chaque appel entrant"
+        },
+        "contacts": {
+            "namesStartWith": "Affichage des noms",
+            "firstLast": "Prénom Nom",
+            "lastFirst": "Nom Prénom",
+            "sortNamesBy": "Trier par",
             "phonebookPerAccount": "Carnet d'adresses séparé par compte",
             "phonebookPerAccountHint": "Désactivé, les contacts de tous les comptes et tous les annuaires sont visibles partout"
         },
@@ -346,7 +355,7 @@
         "autostartHklm": "Voxophone est encore lancé pour tous les utilisateurs (registre HKLM) : supprimez cette entrée en administrateur",
         "clearHistory": "Impossible d'effacer l'historique",
         "removeHistory": "Impossible de retirer l'appel du journal",
-        "contactName": "Le nom est obligatoire.",
+        "contactName": "Indiquez un prénom ou un nom.",
         "contactNumber": "Indiquez au moins un numéro.",
         "contactNumberInvalid": "Numéro invalide : {number}",
         "saveContacts": "Impossible d'enregistrer le carnet d'adresses",

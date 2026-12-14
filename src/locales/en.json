@@ -185,6 +185,8 @@
         "directoryTitle": "Directory",
         "search": "Search for a contact",
         "name": "Name",
+        "firstName": "First name",
+        "lastName": "Last name",
         "company": "Company",
         "numbers": "Numbers",
         "internal": "Internal",
@@ -233,6 +235,7 @@
             "general": "General",
             "audio": "Audio",
             "accounts": "Accounts",
+            "contacts": "Contacts",
             "directories": "Directories",
             "advanced": "Advanced",
             "about": "About"
@@ -246,7 +249,13 @@
             "keepInTray": "Minimize to the system tray",
             "keepInTrayHint": "Keep Voxophone running after closing the application window",
             "showOnCall": "Show the window on a call",
-            "showOnCallHint": "Brings the Voxophone window to front on every incoming call",
+            "showOnCallHint": "Brings the Voxophone window to front on every incoming call"
+        },
+        "contacts": {
+            "namesStartWith": "Name display",
+            "firstLast": "First name Last name",
+            "lastFirst": "Last name First name",
+            "sortNamesBy": "Sort by",
             "phonebookPerAccount": "Separate address book for each account",
             "phonebookPerAccountHint": "When off, the contacts of all accounts and every directory are visible everywhere"
         },
@@ -346,7 +355,7 @@
         "autostartHklm": "Voxophone is still set to start for all users (HKLM registry): remove that entry as an administrator",
         "clearHistory": "Could not clear the history",
         "removeHistory": "Could not remove the call from the log",
-        "contactName": "The name is required.",
+        "contactName": "Enter a first or last name.",
         "contactNumber": "Enter at least one number.",
         "contactNumberInvalid": "Invalid number: {number}",
         "saveContacts": "Could not save the address book",

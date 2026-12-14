@@ -438,7 +438,7 @@ mod tests {
     }
 
     fn names(app: &App) -> Vec<String> {
-        app.all_contacts().into_iter().map(|c| c.name).collect()
+        app.all_contacts().into_iter().map(|c| c.last_name).collect()
     }
 
     fn wanted(app: &App) -> Vec<String> {
@@ -614,7 +614,7 @@ mod tests {
         let cfg = app.cfg.lock().unwrap().clone();
         let loaded = store::load_directories(&app.dir, &cfg);
         assert_eq!(loaded, *app.copies.lock().unwrap());
-        assert_eq!(loaded[0].contacts[0].name, "Alice");
+        assert_eq!(loaded[0].contacts[0].last_name, "Alice");
         let before = view(&app, "d");
         app.state.lock().unwrap().directories.clear();
         app.sync_directories();
@@ -782,7 +782,7 @@ mod tests {
         app.sync_directories();
         app.want_all();
         update(&app, vec![answer(&[("Alice", "21")])]);
-        let names = |list: Vec<Contact>| list.into_iter().map(|c| c.name).collect::<Vec<_>>();
+        let names = |list: Vec<Contact>| list.into_iter().map(|c| c.last_name).collect::<Vec<_>>();
         assert_eq!(names(app.save_contact(contact("", "a", "Local", "30")).unwrap()), ["Local", "Alice"]);
         assert_eq!(names(app.save_contact(contact("d:0", "a", "Edited", "31")).unwrap()), ["Local", "Alice"]);
         // Gone since the window read its list: not turned into a local contact either.

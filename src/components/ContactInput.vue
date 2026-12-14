@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, useId, useTemplateRef, watch, type HTMLAttributes } from "vue";
-import { holds, numbers, search, visible } from "../lib/contacts";
+import { holds, nameOf, numbers, search, visible } from "../lib/contacts";
 import { cn, listPlace } from "../lib/utils";
 import Input from "./ui/Input.vue";
 
@@ -24,7 +24,7 @@ function suggest(text: string) {
     if (text.trim().length < 2) return [];
     const fits = (number: string) => hasLetter(text) || holds(number, text);
     return search(visible(props.account), text)
-        .flatMap((c) => [...new Set(numbers(c))].filter(fits).map((number) => ({ key: `${c.id} ${number}`, name: c.name, company: c.company, number })))
+        .flatMap((c) => [...new Set(numbers(c))].filter(fits).map((number) => ({ key: `${c.id} ${number}`, name: nameOf(c), company: c.company, number })))
         .slice(0, 6);
 }
 const options = computed(() => (value.value === query.value ? suggest(query.value) : []));

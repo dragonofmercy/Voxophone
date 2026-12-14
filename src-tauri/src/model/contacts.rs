@@ -3,13 +3,24 @@
 use serde::{Deserialize, Serialize};
 use std::collections::{hash_map::Entry, HashMap};
 
+/// One of the two parts of a name: which one it starts with, or is sorted by.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum NamePart {
+    First,
+    Last,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Contact {
     pub id: String,
     /// Account it was created on.
     pub key: String,
-    pub name: String,
+    pub first_name: String,
+    /// Also holds a name that is not known in two parts (a service, a full name). Files written before the split have it as `name`.
+    #[serde(alias = "name")]
+    pub last_name: String,
     pub company: String,
     pub internal: String,
     pub landline: String,
@@ -22,6 +33,15 @@ pub struct Contact {
 impl Contact {
     pub fn numbers(&self) -> [&str; 3] {
         [&self.internal, &self.landline, &self.mobile]
+    }
+
+    /// The whole name as shown, starting with `part`.
+    pub fn name(&self, part: NamePart) -> String {
+        let (a, b) = match part {
+            NamePart::First => (&self.first_name, &self.last_name),
+            NamePart::Last => (&self.last_name, &self.first_name),
+        };
+        format!("{a} {b}").trim().to_string()
     }
 }
 
@@ -42,6 +62,18 @@ impl Scope<'_> {
             return !self.per_account || self.directories.contains(&c.directory);
         }
         !self.per_account || c.key == self.key || !self.accounts.contains(&c.key)
+    }
+}
+
+/// First and last name of an imported contact: those of the source when it has both, else its full name, whole, as the last name
+/// (nothing is guessed); `instead` when it has no name at all.
+pub fn split_name(first: &str, last: &str, full: &str, instead: &str) -> (String, String) {
+    if !full.is_empty() && (first.is_empty() || last.is_empty()) {
+        (String::new(), full.into())
+    } else if first.is_empty() && last.is_empty() {
+        (String::new(), instead.into())
+    } else {
+        (first.into(), last.into())
     }
 }
 
@@ -83,21 +115,21 @@ fn visible<'a>(contacts: &'a [Contact], scope: &'a Scope) -> impl Iterator<Item 
     own.chain(others).chain(contacts.iter().filter(|c| !c.directory.is_empty() && scope.sees(c)))
 }
 
-/// Name of the contact owning `number`, the first one `visible` gives. For many numbers, use `name_index`.
-pub fn contact_name(contacts: &[Contact], scope: &Scope, number: &str) -> Option<String> {
+/// Name, starting with `part`, of the contact owning `number`, the first one `visible` gives. For many numbers, use `name_index`.
+pub fn contact_name(contacts: &[Contact], scope: &Scope, part: NamePart, number: &str) -> Option<String> {
     let key = match_key(number);
     if key.is_empty() {
         return None;
     }
-    visible(contacts, scope).find(|c| c.numbers().iter().any(|n| match_key(n) == key)).map(|c| c.name.clone())
+    visible(contacts, scope).find(|c| c.numbers().iter().any(|n| match_key(n) == key)).map(|c| c.name(part))
 }
 
 /// `contact_name` for every known number, by `match_key`.
-pub fn name_index(contacts: &[Contact], scope: &Scope) -> HashMap<String, String> {
+pub fn name_index(contacts: &[Contact], scope: &Scope, part: NamePart) -> HashMap<String, String> {
     let mut index = HashMap::new();
     for c in visible(contacts, scope) {
         for key in c.numbers().map(match_key).into_iter().filter(|k| !k.is_empty()) {
-            index.entry(key).or_insert_with(|| c.name.clone());
+            index.entry(key).or_insert_with(|| c.name(part));
         }
     }
     index
@@ -324,17 +356,17 @@ pub fn parse_csv(bytes: &[u8]) -> Option<(Vec<Contact>, usize)> {
         let cells = |kind: Col| cols.iter().zip(&row).filter(move |(c, _)| kind_of(c) == kind).map(|(_, v)| v.as_str());
         let text = |kind: Col| cells(kind).find(|v| !v.is_empty()).unwrap_or("").to_string();
         let company = text(Col::Company);
-        // The full name or first + last, never both.
-        let name = Some(text(Col::FullName)).filter(|n| !n.is_empty()).unwrap_or_else(|| format!("{} {}", text(Col::First), text(Col::Last)).trim().to_string());
+        let (first_name, last_name) = split_name(&text(Col::First), &text(Col::Last), &text(Col::FullName), &company);
         let c = Contact {
-            name: if name.is_empty() { company.clone() } else { name },
+            first_name,
+            last_name,
             company,
             internal: first_number(cells(Col::Internal)),
             landline: first_number(cells(Col::Landline).chain(cells(Col::CompanyPhone))),
             mobile: first_number(cells(Col::Mobile)),
             ..Default::default()
         };
-        if c.name.is_empty() || c.numbers().iter().all(|n| n.is_empty()) {
+        if c.name(NamePart::First).is_empty() || c.numbers().iter().all(|n| n.is_empty()) {
             skipped += 1;
         } else {
             contacts.push(c);
@@ -344,9 +376,9 @@ pub fn parse_csv(bytes: &[u8]) -> Option<(Vec<Contact>, usize)> {
 }
 
 /// Adds imported rows to the contacts the scope sees; a row with the same name and company (case-insensitive) updates
-/// that contact's numbers instead; directory contacts are never touched. Returns (added, updated).
+/// that contact's numbers (and splits its name when only the row has it in two parts) instead; directory contacts are never touched. Returns (added, updated).
 pub fn merge(contacts: &mut Vec<Contact>, scope: &Scope, rows: Vec<Contact>) -> (usize, usize) {
-    let identity = |c: &Contact| (c.name.trim().to_lowercase(), c.company.trim().to_lowercase());
+    let identity = |c: &Contact| (c.name(NamePart::First).to_lowercase(), c.company.trim().to_lowercase());
     let mut index = HashMap::new();
     // Its own contacts first, as in `visible`.
     for own in [true, false] {
@@ -360,6 +392,11 @@ pub fn merge(contacts: &mut Vec<Contact>, scope: &Scope, rows: Vec<Contact>) -> 
             Entry::Occupied(at) => {
                 let c = &mut contacts[*at.get()];
                 let mut changed = false;
+                // The same name, now known in two parts.
+                if c.first_name.is_empty() && !row.first_name.is_empty() {
+                    (c.first_name, c.last_name) = (row.first_name, row.last_name);
+                    changed = true;
+                }
                 for (field, new) in [(&mut c.internal, row.internal), (&mut c.landline, row.landline), (&mut c.mobile, row.mobile)] {
                     if !new.is_empty() && *field != new {
                         *field = new;
@@ -390,7 +427,7 @@ mod tests {
         Contact {
             id: format!("id-{name}"),
             key: key.into(),
-            name: name.into(),
+            last_name: name.into(),
             internal: internal.into(),
             landline: landline.into(),
             mobile: mobile.into(),
@@ -440,20 +477,20 @@ mod tests {
         ];
         let accounts = vec!["a".to_string(), "b".to_string()];
         let scope = |key, per_account| scope(key, &accounts, per_account, &[]);
-        assert_eq!(contact_name(&contacts, &scope("a", true), "0041211234567").as_deref(), Some("Alice"));
-        assert_eq!(contact_name(&contacts, &scope("b", true), "0041211234567").as_deref(), Some("Bob"));
-        assert_eq!(contact_name(&contacts, &scope("b", false), "0041211234567").as_deref(), Some("Bob"));
-        assert_eq!(contact_name(&contacts, &scope("a", false), "0041211234567").as_deref(), Some("Alice"));
-        assert_eq!(contact_name(&contacts, &scope("a", true), "0799999999"), None);
-        assert_eq!(contact_name(&contacts, &scope("a", false), "0799999999").as_deref(), Some("OnlyB"));
+        assert_eq!(contact_name(&contacts, &scope("a", true), NamePart::First, "0041211234567").as_deref(), Some("Alice"));
+        assert_eq!(contact_name(&contacts, &scope("b", true), NamePart::First, "0041211234567").as_deref(), Some("Bob"));
+        assert_eq!(contact_name(&contacts, &scope("b", false), NamePart::First, "0041211234567").as_deref(), Some("Bob"));
+        assert_eq!(contact_name(&contacts, &scope("a", false), NamePart::First, "0041211234567").as_deref(), Some("Alice"));
+        assert_eq!(contact_name(&contacts, &scope("a", true), NamePart::First, "0799999999"), None);
+        assert_eq!(contact_name(&contacts, &scope("a", false), NamePart::First, "0799999999").as_deref(), Some("OnlyB"));
         for per_account in [true, false] {
-            assert_eq!(contact_name(&contacts, &scope("a", per_account), "30").as_deref(), Some("Old"));
-            assert_eq!(contact_name(&contacts, &scope("b", per_account), "30").as_deref(), Some("Old"));
-            assert_eq!(contact_name(&contacts, &scope("a", per_account), ""), None);
+            assert_eq!(contact_name(&contacts, &scope("a", per_account), NamePart::First, "30").as_deref(), Some("Old"));
+            assert_eq!(contact_name(&contacts, &scope("b", per_account), NamePart::First, "30").as_deref(), Some("Old"));
+            assert_eq!(contact_name(&contacts, &scope("a", per_account), NamePart::First, ""), None);
             for key in ["a", "b"] {
-                let index = name_index(&contacts, &scope(key, per_account));
+                let index = name_index(&contacts, &scope(key, per_account), NamePart::First);
                 for number in ["0041211234567", "0799999999", "30", "31", ""] {
-                    assert_eq!(index.get(&match_key(number)).cloned(), contact_name(&contacts, &scope(key, per_account), number), "{key} {per_account} {number}");
+                    assert_eq!(index.get(&match_key(number)).cloned(), contact_name(&contacts, &scope(key, per_account), NamePart::First, number), "{key} {per_account} {number}");
                 }
             }
         }
@@ -467,7 +504,7 @@ mod tests {
         assert_eq!(rows.len(), 1);
         let c = &rows[0];
         assert_eq!((c.id.as_str(), c.key.as_str()), ("", ""));
-        assert_eq!(c.name, "Anne Dupont");
+        assert_eq!(c.name(NamePart::First), "Anne Dupont");
         assert_eq!(c.company, "Caf\u{e9}; Bar");
         assert_eq!(c.internal, "20");
         assert_eq!(c.landline, "0211234567");
@@ -479,11 +516,11 @@ mod tests {
         let outlook = "First Name,Last Name,Company,Business Fax,Business Phone,Mobile Phone\nAnne,Dupont,ACME,021 000 00 00,021 123 45 67,079 111 22 33\n";
         let (rows, skipped) = parse_csv(outlook.as_bytes()).unwrap();
         assert_eq!(skipped, 0);
-        assert_eq!((rows[0].name.as_str(), rows[0].company.as_str()), ("Anne Dupont", "ACME"));
+        assert_eq!((rows[0].name(NamePart::First).as_str(), rows[0].company.as_str()), ("Anne Dupont", "ACME"));
         assert_eq!((rows[0].landline.as_str(), rows[0].mobile.as_str()), ("0211234567", "0791112233"));
         let google = "First Name,Last Name,Organization Name,Phone 1 - Label,Phone 1 - Value\nAnne,Dupont,ACME,Work,021 123 45 67\n";
         let (rows, _) = parse_csv(google.as_bytes()).unwrap();
-        assert_eq!((rows[0].name.as_str(), rows[0].company.as_str(), rows[0].landline.as_str()), ("Anne Dupont", "ACME", "0211234567"));
+        assert_eq!((rows[0].name(NamePart::First).as_str(), rows[0].company.as_str(), rows[0].landline.as_str()), ("Anne Dupont", "ACME", "0211234567"));
     }
 
     fn parse(csv: &str) -> Vec<Contact> {
@@ -493,7 +530,7 @@ mod tests {
     #[test]
     fn csv_outlook_french_ignores_fax_and_the_like() {
         let rows = parse("Pr\u{e9}nom;Nom;Soci\u{e9}t\u{e9};T\u{e9}l\u{e9}copie (bureau);T\u{e9}l\u{e9}phone (bureau);T\u{e9}l. mobile\nAnne;Dupont;ACME;021 000 00 00;021 123 45 67;079 111 22 33\n");
-        assert_eq!((rows[0].name.as_str(), rows[0].company.as_str()), ("Anne Dupont", "ACME"));
+        assert_eq!((rows[0].name(NamePart::First).as_str(), rows[0].company.as_str()), ("Anne Dupont", "ACME"));
         assert_eq!((rows[0].landline.as_str(), rows[0].mobile.as_str()), ("0211234567", "0791112233"));
         for ignored in ["T\u{e9}lex", "T\u{e9}l\u{e9}avertisseur", "Pager Phone", "T\u{e9}l\u{e9}phone de l'assistant(e)", "Assistant's Phone", "Site internet", "Business Fax"] {
             let rows = parse(&format!("Nom;{ignored};T\u{e9}l\u{e9}phone\nAnne;11;20\n"));
@@ -511,11 +548,14 @@ mod tests {
     #[test]
     fn csv_google_old_format() {
         let rows = parse("Name,Given Name,Family Name,Organization 1 - Type,Organization 1 - Name,Organization 1 - Title,Phone 1 - Type,Phone 1 - Value\nAnne Dupont,Anne,Dupont,Work,ACME,CEO,Mobile,079 111 22 33\n,Bob,Martin,,,,,20\n");
-        assert_eq!((rows[0].name.as_str(), rows[0].company.as_str(), rows[0].landline.as_str(), rows[0].mobile.as_str()), ("Anne Dupont", "ACME", "", "0791112233"));
-        assert_eq!((rows[1].name.as_str(), rows[1].company.as_str(), rows[1].landline.as_str()), ("Bob Martin", "", "20"));
         assert_eq!(
-            parse("Nom;Pr\u{e9}nom;Nom complet;Mobile\nDupont;Anne;Anne C. Dupont;1\nDupont;Anne;;1\n").iter().map(|c| c.name.as_str()).collect::<Vec<_>>(),
-            ["Anne C. Dupont", "Anne Dupont"]
+            (rows[0].name(NamePart::First).as_str(), rows[0].company.as_str(), rows[0].landline.as_str(), rows[0].mobile.as_str()),
+            ("Anne Dupont", "ACME", "", "0791112233")
+        );
+        assert_eq!((rows[1].name(NamePart::First).as_str(), rows[1].company.as_str(), rows[1].landline.as_str()), ("Bob Martin", "", "20"));
+        assert_eq!(
+            parse("Nom;Pr\u{e9}nom;Nom complet;Mobile\nDupont;Anne;Anne C. Dupont;1\nDupont;Anne;;1\n").iter().map(|c| c.name(NamePart::First)).collect::<Vec<_>>(),
+            ["Anne Dupont", "Anne Dupont"]
         );
     }
 
@@ -566,7 +606,7 @@ mod tests {
     fn csv_windows_1252_punctuation() {
         // The curly quotes are text, not the quotes of the CSV.
         let (rows, _) = parse_csv(b"Nom;Soci\xE9t\xE9;Mobile\n\x93Chez\x94 l\x91\x92ami;\"A \x96 B; \x93C\x94 \x97\x85 \x80\";1\n").unwrap();
-        assert_eq!(rows[0].name, "\"Chez\" l''ami");
+        assert_eq!(rows[0].name(NamePart::First), "\"Chez\" l''ami");
         assert_eq!(rows[0].company, "A - B; \"C\" -... \u{20AC}");
         assert_eq!(rows[0].mobile, "1");
     }
@@ -574,7 +614,7 @@ mod tests {
     #[test]
     fn csv_windows_1252() {
         let (rows, _) = parse_csv(b"Nom;Mobile\r\nLec\x9Cur H\xE9l\xE8ne;079 1\r\n").unwrap();
-        assert_eq!(rows[0].name, "Lec\u{153}ur H\u{e9}l\u{e8}ne");
+        assert_eq!(rows[0].name(NamePart::First), "Lec\u{153}ur H\u{e9}l\u{e8}ne");
         assert_eq!(rows[0].mobile, "0791");
     }
 
@@ -583,9 +623,9 @@ mod tests {
         let csv = "\u{feff}Name,Company,Phone\n\"Say \"\"hi\"\"\nthere\",,\"021 1, 022 2\"\n,ACME,0211\n";
         let (rows, skipped) = parse_csv(csv.as_bytes()).unwrap();
         assert_eq!(skipped, 0);
-        assert_eq!(rows[0].name, "Say \"hi\"\nthere");
+        assert_eq!(rows[0].name(NamePart::First), "Say \"hi\"\nthere");
         assert_eq!(rows[0].landline, "0211");
-        assert_eq!(rows[1].name, "ACME");
+        assert_eq!(rows[1].name(NamePart::First), "ACME");
     }
 
     #[test]
@@ -600,13 +640,13 @@ mod tests {
         let mut contacts = vec![Contact {
             id: "x1".into(),
             key: "a".into(),
-            name: "Anne Dupont".into(),
+            last_name: "Anne Dupont".into(),
             company: "X".into(),
             landline: "0211234567".into(),
             ..Default::default()
         }];
         let row = || Contact {
-            name: "anne dupont".into(),
+            last_name: "anne dupont".into(),
             company: "x".into(),
             mobile: "0791112233".into(),
             ..Default::default()
@@ -632,7 +672,7 @@ mod tests {
         let rows = vec![contact("", "Anne", "20", "", ""), contact("", " ANNE ", "", "", "0791112233")];
         assert_eq!(merge(&mut contacts, &scope, rows), (1, 1));
         assert_eq!(contacts.len(), 1);
-        assert_eq!((contacts[0].name.as_str(), contacts[0].internal.as_str(), contacts[0].mobile.as_str()), ("Anne", "20", "0791112233"));
+        assert_eq!((contacts[0].name(NamePart::First).as_str(), contacts[0].internal.as_str(), contacts[0].mobile.as_str()), ("Anne", "20", "0791112233"));
     }
 
     #[test]
@@ -655,7 +695,7 @@ mod tests {
 
     fn dir_contact(directory: &str, name: &str, landline: &str) -> Contact {
         Contact {
-            name: name.into(),
+            last_name: name.into(),
             landline: landline.into(),
             directory: directory.into(),
             ..Default::default()
@@ -685,8 +725,8 @@ mod tests {
         let scope = scope("a", &accounts, false, &d1);
         let key = match_key(n);
         for (list, want) in [(&contacts[..], "Own"), (&contacts[..2], "Other"), (&contacts[..1], "Dir")] {
-            assert_eq!(contact_name(list, &scope, n).as_deref(), Some(want));
-            assert_eq!(name_index(list, &scope)[&key], want);
+            assert_eq!(contact_name(list, &scope, NamePart::First, n).as_deref(), Some(want));
+            assert_eq!(name_index(list, &scope, NamePart::First)[&key], want);
         }
     }
 
@@ -698,7 +738,7 @@ mod tests {
         for per_account in [false, true] {
             let mut contacts = vec![dir_contact("d1", "Dora", "021")];
             let row = Contact {
-                name: "Dora".into(),
+                last_name: "Dora".into(),
                 mobile: "079".into(),
                 ..Default::default()
             };
@@ -706,5 +746,42 @@ mod tests {
             assert_eq!(contacts[0], dir_contact("d1", "Dora", "021"));
             assert_eq!((contacts[1].key.as_str(), contacts[1].directory.as_str()), ("a", ""));
         }
+    }
+
+    #[test]
+    fn name_in_two_parts() {
+        let split = |first: &str, last: &str, full: &str| split_name(first, last, full, "ACME");
+        let some = |first: &str, last: &str| (first.to_string(), last.to_string());
+        assert_eq!(split("Anne", "Dupont", "Dupont A."), some("Anne", "Dupont"));
+        assert_eq!(split("Anne", "", "Anne Dupont"), some("", "Anne Dupont"));
+        assert_eq!(split("Anne", "", ""), some("Anne", ""));
+        assert_eq!(split("", "", "Support"), some("", "Support"));
+        assert_eq!(split("", "", ""), some("", "ACME"));
+        let c = |first: &str, last: &str| Contact {
+            first_name: first.into(),
+            last_name: last.into(),
+            ..Default::default()
+        };
+        assert_eq!(c("Anne", "Dupont").name(NamePart::First), "Anne Dupont");
+        assert_eq!(c("Anne", "Dupont").name(NamePart::Last), "Dupont Anne");
+        for part in [NamePart::First, NamePart::Last] {
+            assert_eq!((c("", "Support").name(part), c("Anne", "").name(part)), ("Support".into(), "Anne".into()));
+        }
+        let old: Contact = serde_json::from_str(r#"{"id":"1","name":"Anne Dupont"}"#).unwrap();
+        assert_eq!((old.first_name.as_str(), old.last_name.as_str()), ("", "Anne Dupont"));
+    }
+
+    #[test]
+    fn merge_splits_the_name_of_an_older_contact() {
+        let accounts = vec!["a".to_string()];
+        let scope = scope("a", &accounts, true, &[]);
+        let mut contacts = vec![contact("a", "Anne Dupont", "20", "", "")];
+        let rows = || parse("Pr\u{e9}nom;Nom;Interne\nAnne;Dupont;20\n");
+        assert_eq!(merge(&mut contacts, &scope, rows()), (0, 1));
+        assert_eq!((contacts.len(), contacts[0].first_name.as_str(), contacts[0].last_name.as_str()), (1, "Anne", "Dupont"));
+        assert_eq!(merge(&mut contacts, &scope, rows()), (0, 0));
+        // A full name never undoes it.
+        assert_eq!(merge(&mut contacts, &scope, parse("Nom complet;Interne\nAnne Dupont;20\n")), (0, 0));
+        assert_eq!(contacts[0].first_name, "Anne");
     }
 }

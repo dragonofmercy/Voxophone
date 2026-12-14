@@ -63,8 +63,9 @@ pub fn save_settings(handle: AppHandle, app: State<'_, App>, settings: Settings)
     if new.language != old.language {
         crate::tray::retranslate(&handle);
     }
-    // Both windows switch language, and re-read the history names, on the state event.
-    if new.language != old.language || new.phonebook_per_account != old.phonebook_per_account {
+    // On the state event both windows switch language, and the main one reads the settings and the history names again.
+    let contacts = |s: &Settings| (s.phonebook_per_account, s.names_start_with, s.sort_names_by);
+    if new.language != old.language || contacts(&new) != contacts(&old) {
         app.emit_state(&handle);
     }
     result

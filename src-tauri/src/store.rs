@@ -1,5 +1,5 @@
 //! Accounts, settings, call history and contacts as JSON in the app data dir; passwords only in Windows Credential Manager.
-use crate::model::contacts::Contact;
+use crate::model::contacts::{Contact, NamePart};
 use crate::model::state::HistoryEntry;
 use serde::{de::DeserializeOwned, Deserialize, Deserializer, Serialize};
 use std::fs;
@@ -179,6 +179,10 @@ pub struct Settings {
     pub language: String,
     /// Each account sees only its own contacts; false shares them all (model::contacts::Scope).
     pub phonebook_per_account: bool,
+    /// How the names of contacts are written.
+    pub names_start_with: NamePart,
+    /// Order of the contact lists.
+    pub sort_names_by: NamePart,
 }
 
 pub const MAX_CALL_VOLUME: u16 = 200;
@@ -200,6 +204,8 @@ impl Default for Settings {
             ring_volume: 100,
             language: "system".into(),
             phonebook_per_account: true,
+            names_start_with: NamePart::First,
+            sort_names_by: NamePart::Last,
         }
     }
 }
@@ -482,6 +488,8 @@ mod tests {
                 noise_suppression: false,
                 language: "en".into(),
                 phonebook_per_account: false,
+                names_start_with: NamePart::Last,
+                sort_names_by: NamePart::First,
             },
             directories: vec![Directory {
                 id: "d1".into(),
@@ -511,12 +519,12 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let local = Contact {
             id: "l".into(),
-            name: "Local".into(),
+            last_name: "Local".into(),
             ..Default::default()
         };
         let remote = Contact {
             id: "r".into(),
-            name: "Remote".into(),
+            last_name: "Remote".into(),
             directory: "d1".into(),
             ..Default::default()
         };
@@ -677,7 +685,7 @@ mod tests {
         let list = vec![Contact {
             id: "1".into(),
             key: "a".into(),
-            name: "H\u{e9}l\u{e8}ne".into(),
+            last_name: "H\u{e9}l\u{e8}ne".into(),
             company: "ACME".into(),
             internal: "20".into(),
             landline: "0211234567".into(),

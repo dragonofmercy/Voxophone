@@ -1,7 +1,7 @@
 import { computed } from "vue";
 import { i18n } from "./i18n";
 import { store } from "./state";
-import type { Contact } from "./types";
+import type { Contact, NamePart } from "./types";
 
 /** Comparison key of a number, same as match_key of model/contacts.rs: any written form of a number gives the same key. */
 export const matchKey = (number: string) => {
@@ -12,8 +12,16 @@ export const matchKey = (number: string) => {
 /** Non-empty numbers of a contact, internal first. */
 export const numbers = (c: Contact) => [c.internal, c.landline, c.mobile].filter(Boolean);
 
+const startingWith = (c: Contact, part: NamePart) => (part === "first" ? `${c.firstName} ${c.lastName}` : `${c.lastName} ${c.firstName}`).trim();
+
+/** Name of a contact as the setting writes it (Contact::name). */
+export const nameOf = (c: Contact) => startingWith(c, store.config.settings.namesStartWith);
+
 // Sorted once per list: sorting thousands of names at each keystroke is slow.
-const sorted = computed(() => [...store.contacts].sort((a, b) => a.name.localeCompare(b.name, i18n.global.locale.value)));
+const sorted = computed(() => {
+    const part = store.config.settings.sortNamesBy;
+    return [...store.contacts].sort((a, b) => startingWith(a, part).localeCompare(startingWith(b, part), i18n.global.locale.value));
+});
 
 /** Contacts an account sees (Scope::sees): all when shared, else its own, those of a deleted account and of the ticked directories; sorted by name. */
 export function visible(key: string): Contact[] {
@@ -47,7 +55,7 @@ export function search(contacts: Contact[], query: string): Contact[] {
     // A query with no letter is a number: also compared without separators (021 12 finds 0211234567).
     const plain = !/\p{L}/u.test(query);
     return contacts.filter((c) => {
-        const text = fold([c.name, c.company, ...numbers(c)].join(" "));
+        const text = fold([nameOf(c), c.company, ...numbers(c)].join(" "));
         return words.every((w) => text.includes(w)) || (plain && numbers(c).some((n) => holds(n, query)));
     });
 }

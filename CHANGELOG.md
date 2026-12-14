@@ -17,6 +17,7 @@ All notable changes to Voxophone are listed here. The format follows [Keep a Cha
 - Custom ringtone, and separate volumes for the microphone, the speaker and the ringtone
 - Call history per account (last 200 calls each), with a right-click menu to call back, copy the number or remove the entry
 - Address book with search while dialing, CSV import, caller names and deletion of several contacts at once, separate per account or shared
+- Contact names shown and sorted by first or last name
 - Directory tab with the contacts of Exchange public folders, chosen per account, with a local copy
 - Microphone and speaker choice, optional local SIP port
 - Microphone noise suppression (RNNoise), on by default, switchable in Settings > Audio
