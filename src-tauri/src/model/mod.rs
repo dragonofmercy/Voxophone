@@ -1,4 +1,5 @@
 pub mod blf;
+pub mod contacts;
 pub mod mwi;
 pub mod state;
 
