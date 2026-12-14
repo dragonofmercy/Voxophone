@@ -4,10 +4,10 @@ import { blindTransfer, completeAttended, dial, hangup, hold } from "../lib/api"
 import { t } from "../lib/i18n";
 import { store, who } from "../lib/state";
 import type { CallView } from "../lib/types";
+import ContactInput from "./ContactInput.vue";
 import Button from "./ui/Button.vue";
 import Card from "./ui/Card.vue";
 import ErrorMessage from "./ui/ErrorMessage.vue";
-import Input from "./ui/Input.vue";
 import SectionTitle from "./ui/SectionTitle.vue";
 
 // Non-modal on purpose: the BLF grid stays clickable to fill the target.
@@ -15,7 +15,8 @@ import SectionTitle from "./ui/SectionTitle.vue";
 const { call } = defineProps<{ call: CallView }>();
 
 // Focus the target field each time it appears (autofocus only works on page load outside a modal dialog).
-const vFocus: Directive<HTMLElement> = { mounted: (el) => el.focus() };
+// On a component, `el` is its root element: the wrapper of the <input>.
+const vFocus: Directive<HTMLElement> = { mounted: (el) => el.querySelector("input")?.focus() };
 
 let seen = false;
 /** `failedDials` when the consult call was dialed: a higher count means it could not be placed. */
@@ -106,7 +107,7 @@ function cancel() {
     <Card v-if="store.transfer" role="dialog" :aria-label="t('transfer.title')" tabindex="-1" @keydown="(e: KeyboardEvent) => e.key === 'Escape' && !completing && cancel()">
         <SectionTitle>{{ t("transfer.title") }}</SectionTitle>
         <template v-if="!store.transfer.consulting">
-            <Input v-model="store.transfer.target" v-focus class="w-full" :placeholder="t('transfer.placeholder')" :aria-label="t('transfer.label')" autocomplete="off" />
+            <ContactInput v-model="store.transfer.target" v-focus :account="call.key" :placeholder="t('transfer.placeholder')" :aria-label="t('transfer.label')" autocomplete="off" />
             <div class="mt-2 flex gap-1.5">
                 <Button variant="primary" size="tight" class="flex-1 justify-center" :disabled="!target" @click="direct">{{ t("transfer.blind") }}</Button>
                 <Button size="tight" class="flex-1 justify-center" :disabled="!target" @click="supervised">{{ t("transfer.attended") }}</Button>

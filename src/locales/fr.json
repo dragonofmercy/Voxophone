@@ -128,7 +128,7 @@
         "declined": "Appel refusé"
     },
     "dial": {
-        "placeholder": "Numéro",
+        "placeholder": "Nom ou numéro",
         "label": "Numéro à appeler",
         "call": "Composer",
         "voicemailLabel": "Messagerie vocale | Messagerie vocale, {count} nouveau message | Messagerie vocale, {count} nouveaux messages"
@@ -181,7 +181,7 @@
     },
     "transfer": {
         "title": "Transfert",
-        "placeholder": "Numéro ou poste",
+        "placeholder": "Nom, numéro ou poste",
         "label": "Numéro de destination",
         "blind": "Transfert direct",
         "attended": "Transfert supervisé",

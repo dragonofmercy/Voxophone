@@ -128,7 +128,7 @@
         "declined": "Call declined"
     },
     "dial": {
-        "placeholder": "Number",
+        "placeholder": "Name or number",
         "label": "Number to call",
         "call": "Call",
         "voicemailLabel": "Voicemail | Voicemail, {count} new message | Voicemail, {count} new messages"
@@ -181,7 +181,7 @@
     },
     "transfer": {
         "title": "Transfer",
-        "placeholder": "Number or extension",
+        "placeholder": "Name, number or extension",
         "label": "Destination number",
         "blind": "Blind transfer",
         "attended": "Attended transfer",
