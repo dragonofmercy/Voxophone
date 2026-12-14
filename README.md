@@ -7,7 +7,7 @@
 
 Voxophone is a SIP softphone for Windows 10 and 11, made for an Asterisk/FreePBX server.
 
-![Voxophone main window](.github/screenshot.jpg)
+![Voxophone main window](.github/screenshot.png)
 
 It sits in the notification area, so closing the window hangs nothing up and calls keep coming in. The interface is in French.
 
