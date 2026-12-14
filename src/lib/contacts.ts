@@ -25,6 +25,12 @@ export function visible(key: string): Contact[] {
     return store.contacts.filter((c) => !perAccount || (c.directory ? ticked.includes(c.directory) : c.key === key || !keys.includes(c.key))).sort((a, b) => a.name.localeCompare(b.name, store.app.locale));
 }
 
+/** Directories whose contacts an account sees: all when the address book is shared, else the ticked ones. */
+export function activeDirectories(key: string) {
+    const ticked = store.config.accounts.find((a) => a.key === key)?.directories ?? [];
+    return store.config.directories.filter((d) => !store.config.settings.phonebookPerAccount || ticked.includes(d.id));
+}
+
 const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 /** Whether `number` holds the digits of `query`, typed in its national or international form (079 111 finds +41791112233). */

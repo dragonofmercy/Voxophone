@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Settings } from "@lucide/vue";
 import { listen } from "@tauri-apps/api/event";
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import AccountBar from "../components/AccountBar.vue";
 import Contacts from "../components/Contacts.vue";
 import HotkeyGrid from "../components/hotkeys/HotkeyGrid.vue";
@@ -14,6 +14,7 @@ import ErrorMessage from "../components/ui/ErrorMessage.vue";
 import Tabs from "../components/ui/Tabs.vue";
 import UpdateBanner from "../components/UpdateBanner.vue";
 import { openWindow } from "../lib/api";
+import { activeDirectories } from "../lib/contacts";
 import { t } from "../lib/i18n";
 import { store, who } from "../lib/state";
 
@@ -21,10 +22,12 @@ import { store, who } from "../lib/state";
 const blocked = ref(false);
 const unlistenBlocked = listen<boolean>("blocked", (e) => (blocked.value = e.payload));
 
-const tabs = computed(() => [
-    { value: "recents" as const, label: t("recents.title") },
-    { value: "contacts" as const, label: t("contacts.title") },
-]);
+const hasDirectory = computed(() => activeDirectories(store.account?.key ?? "").length > 0);
+const tabs = computed(() => [{ value: "recents" as const, label: t("recents.title") }, { value: "contacts" as const, label: t("contacts.title") }, ...(hasDirectory.value ? [{ value: "directory" as const, label: t("contacts.directoryTitle") }] : [])]);
+// The shown tab can go away: directory unticked or deleted, other account picked.
+watch(hasDirectory, (has) => {
+    if (!has && store.tab === "directory") store.tab = "contacts";
+});
 
 let unlisten: Promise<() => void>;
 onMounted(() => {
@@ -59,9 +62,10 @@ onUnmounted(() => {
         <HotkeyGrid />
         <div class="flex min-h-32 flex-1 flex-col">
             <Tabs v-model="store.tab" :tabs="tabs" :label="t('main.tabs')" class="mb-1.5" />
-            <!-- Both stay mounted: a contact or a search being typed survives a look at the Journal. -->
+            <!-- All stay mounted: a contact or a search being typed survives a look at the Journal. -->
             <Recents v-show="store.tab === 'recents'" role="tabpanel" :aria-label="t('recents.title')" />
-            <Contacts v-show="store.tab === 'contacts'" role="tabpanel" :aria-label="t('contacts.title')" />
+            <Contacts v-show="store.tab === 'contacts'" tab="contacts" role="tabpanel" :aria-label="t('contacts.title')" />
+            <Contacts v-if="hasDirectory" v-show="store.tab === 'directory'" tab="directory" role="tabpanel" :aria-label="t('contacts.directoryTitle')" />
         </div>
         <div v-if="blocked" class="fixed inset-0 z-50 bg-black/50" aria-hidden="true"></div>
     </main>

@@ -48,7 +48,7 @@ class Store {
     /** Contacts of all accounts and directories (main window only), replaced by the results of the mutating commands. */
     contacts: Contact[] = [];
     /** Tab under the call strip. */
-    tab: "recents" | "contacts" = "recents";
+    tab: "recents" | "contacts" | "directory" = "recents";
     /** Contact being edited in ContactForm (blank id = new). */
     contact: Contact | null = null;
     /** Account keys seen by the last config (main window): deleting an account can remove contacts, so a change re-reads them. */

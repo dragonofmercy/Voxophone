@@ -19,7 +19,7 @@
         "yes": "Oui"
     },
     "main": {
-        "tabs": "Journal et annuaire",
+        "tabs": "Journal, carnet d'adresses et annuaire",
         "held": "{name} - en attente",
         "waiting": "Appel en attente : {name}",
         "showKeypad": "Afficher le clavier",
@@ -48,7 +48,7 @@
         "pickupPrefix": "Préfixe d'interception",
         "voicemailNumber": "Numéro de la messagerie vocale",
         "directories": "Annuaires",
-        "directoriesShared": "L'annuaire est commun à tous les comptes : tous les annuaires sont visibles.",
+        "directoriesShared": "Le carnet d'adresses est commun à tous les comptes : tous les annuaires sont visibles.",
         "errors": {
             "extension": "Le poste est obligatoire et ne doit contenir que des chiffres.",
             "password": "Le mot de passe est obligatoire.",
@@ -170,7 +170,7 @@
         "item": "{kind} : {name}, {when}",
         "call": "Appeler",
         "copyNumber": "Copier le numéro",
-        "addContact": "Ajouter à l'annuaire",
+        "addContact": "Ajouter au carnet d'adresses",
         "remove": "Retirer de la liste",
         "empty": "Silence radio, le téléphone fait la sieste.",
         "count": "Aucun appel | {count} appel | {count} appels",
@@ -180,7 +180,8 @@
         "clearAction": "Effacer"
     },
     "contacts": {
-        "title": "Annuaire",
+        "title": "Carnet d'adresses",
+        "directoryTitle": "Annuaire",
         "search": "Rechercher un contact",
         "name": "Nom",
         "company": "Société",
@@ -190,7 +191,8 @@
         "mobile": "Mobile",
         "call": "Appeler {number}",
         "copy": "Copier {number}",
-        "empty": "L'annuaire est vide.",
+        "empty": "Le carnet d'adresses est vide.",
+        "directoryEmpty": "L'annuaire est vide.",
         "noMatch": "Aucun contact ne correspond.",
         "count": "Aucun contact | {count} contact | {count} contacts",
         "import": "Importer",
@@ -199,7 +201,7 @@
         "add": "Ajouter un contact",
         "newTitle": "Nouveau contact",
         "editTitle": "Modifier le contact",
-        "removeConfirm": "Supprimer {name} de l'annuaire ?"
+        "removeConfirm": "Supprimer {name} du carnet d'adresses ?"
     },
     "transfer": {
         "title": "Transfert",
@@ -242,8 +244,8 @@
             "keepInTrayHint": "Faites en sorte que Voxophone continue de fonctionner après avoir fermé la fenêtre de l'application",
             "showOnCall": "Afficher la fenêtre lors d'un appel",
             "showOnCallHint": "Ramène la fenêtre de Voxophone au premier plan à chaque appel entrant",
-            "phonebookPerAccount": "Annuaire séparé par compte",
-            "phonebookPerAccountHint": "Désactivé, les contacts de tous les comptes sont visibles partout"
+            "phonebookPerAccount": "Carnet d'adresses séparé par compte",
+            "phonebookPerAccountHint": "Désactivé, les contacts de tous les comptes et tous les annuaires sont visibles partout"
         },
         "audio": {
             "microphone": "Microphone",
@@ -275,7 +277,7 @@
             "add": "Ajouter un compte",
             "removeMessage": "Supprimer le compte {name} ?",
             "removeDetail": "Son mot de passe, son journal et ses contacts seront aussi supprimés.",
-            "removeDetailShared": "Son mot de passe et son journal seront aussi supprimés. Ses contacts restent dans l'annuaire commun."
+            "removeDetailShared": "Son mot de passe et son journal seront aussi supprimés. Ses contacts restent dans le carnet d'adresses commun."
         },
         "directories": {
             "none": "Aucun annuaire configuré",
@@ -341,8 +343,8 @@
         "contactName": "Le nom est obligatoire.",
         "contactNumber": "Indiquez au moins un numéro.",
         "contactNumberInvalid": "Numéro invalide : {number}",
-        "saveContacts": "Impossible d'enregistrer l'annuaire",
-        "contactsUnreadable": "L'annuaire n'a pas pu être lu au démarrage : fermez les programmes qui utilisent contacts.json, puis relancez Voxophone.",
+        "saveContacts": "Impossible d'enregistrer le carnet d'adresses",
+        "contactsUnreadable": "Le carnet d'adresses n'a pas pu être lu au démarrage : fermez les programmes qui utilisent contacts.json, puis relancez Voxophone.",
         "csvRead": "Fichier illisible",
         "csvColumns": "Colonnes introuvables : la première ligne doit nommer au moins un nom et un numéro (ex. Nom;Société;Interne;Téléphone;Mobile)."
     },

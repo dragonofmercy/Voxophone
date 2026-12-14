@@ -16,8 +16,8 @@ All notable changes to Voxophone are listed here. The format follows [Keep a Cha
 - Sounds for the call progress: ringback, busy or declined, hang-up, keypad tones
 - Custom ringtone, and separate volumes for the microphone, the speaker and the ringtone
 - Call history per account (last 200 calls each), with a right-click menu to call back, copy the number or remove the entry
-- Phonebook with search while dialing, CSV import and caller names, separate per account or shared
-- Contacts of Exchange public folders in the phonebook, chosen per account, with a local copy
+- Address book with search while dialing, CSV import and caller names, separate per account or shared
+- Directory tab with the contacts of Exchange public folders, chosen per account, with a local copy
 - Microphone and speaker choice, optional local SIP port
 - Microphone noise suppression (RNNoise), on by default, switchable in Settings > Audio
 - Stays in the tray when the window is closed (can be turned off); optional start with Windows

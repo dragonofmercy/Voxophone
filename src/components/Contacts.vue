@@ -3,7 +3,7 @@ import { BookUser, Copy, Library, Pencil, Phone, SearchX, Trash } from "@lucide/
 import { open } from "@tauri-apps/plugin-dialog";
 import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 import { deleteContact, dial, importContacts } from "../lib/api";
-import { numbers, search, visible } from "../lib/contacts";
+import { activeDirectories, numbers, search, visible } from "../lib/contacts";
 import { t } from "../lib/i18n";
 import { store } from "../lib/state";
 import type { Contact, ImportResult } from "../lib/types";
@@ -15,15 +15,21 @@ import ContextMenu, { type MenuItem } from "./ui/ContextMenu.vue";
 import Input from "./ui/Input.vue";
 import LinkButton from "./ui/LinkButton.vue";
 
+// The address book (local contacts, editable) or the directories (read only), by tab.
+const props = defineProps<{ tab: "contacts" | "directory" }>();
+const local = props.tab === "contacts";
+
 const COLS = ["", "w-40", "w-60"];
 
 const query = ref("");
 const field = useTemplateRef("field");
 // shortcut: every row is rendered, again on each state event; render the visible rows only if phonebooks of several thousand contacts feel slow.
-const all = computed(() => visible(store.account?.key ?? ""));
+const all = computed(() => visible(store.account?.key ?? "").filter((c) => !c.directory === local));
 const shown = computed(() => search(all.value, query.value));
 const numberList = (c: Contact) => numbers(c).map((n) => n.number);
-const directoryName = (c: Contact) => store.config.directories.find((d) => d.id === c.directory)?.name;
+// Named on each contact only when there are several to tell apart.
+const directories = computed(() => activeDirectories(store.account?.key ?? ""));
+const directoryName = (c: Contact) => (directories.value.length > 1 ? directories.value.find((d) => d.id === c.directory)?.name : undefined);
 
 // As in Recents, a click does nothing: actions are in the right-click menu (also the Menu key or Shift+F10 on a focused row).
 const menu = ref<{ contact: Contact; x: number; y: number } | null>(null);
@@ -76,9 +82,9 @@ watch(
 
 <template>
     <section class="flex min-h-0 flex-1 flex-col gap-1.5">
-        <ContactForm v-if="store.contact" />
-        <!-- Not rendered behind the Journal: the list would be filtered and drawn again at each state event. -->
-        <template v-else-if="store.tab === 'contacts'">
+        <ContactForm v-if="local && store.contact" />
+        <!-- Not rendered behind another tab: the list would be filtered and drawn again at each state event. -->
+        <template v-else-if="store.tab === tab">
             <Input ref="field" v-model="query" type="search" class="h-7 flex-none px-2 text-sm" :placeholder="t('contacts.search')" :aria-label="t('contacts.search')" autocomplete="off" />
             <Alert v-if="imported" variant="success" class="flex-none px-2 py-1.5">{{ t("contacts.imported", imported) }}</Alert>
             <div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border bg-card">
@@ -97,8 +103,8 @@ watch(
                     </table>
                 </div>
                 <p v-if="!shown.length" class="m-0 flex min-h-0 flex-1 flex-col items-center justify-center gap-2 overflow-hidden bg-background text-dim">
-                    <component :is="all.length ? SearchX : BookUser" :size="24" aria-hidden="true" />
-                    {{ all.length ? t("contacts.noMatch") : t("contacts.empty") }}
+                    <component :is="all.length ? SearchX : local ? BookUser : Library" :size="24" aria-hidden="true" />
+                    {{ all.length ? t("contacts.noMatch") : local ? t("contacts.empty") : t("contacts.directoryEmpty") }}
                 </p>
                 <div v-else :class="['min-h-0 flex-1 overflow-y-auto bg-background', GUTTER]">
                     <table class="w-full table-fixed border-collapse text-sm">
@@ -126,7 +132,7 @@ watch(
                                 <td :class="[TD, 'font-medium text-text']">
                                     <div class="flex items-center gap-1.5">
                                         <span class="truncate">{{ c.name }}</span>
-                                        <span v-if="c.directory" class="inline-flex flex-none text-dim" :title="directoryName(c)"
+                                        <span v-if="directoryName(c)" class="inline-flex flex-none text-dim" :title="directoryName(c)"
                                             ><Library :size="14" aria-hidden="true" /><span class="sr-only">{{ directoryName(c) }}</span></span
                                         >
                                     </div>
@@ -139,8 +145,10 @@ watch(
                 </div>
                 <div class="flex h-7 flex-none items-center gap-4 border-t px-2 text-2xs text-muted">
                     <span class="mr-auto">{{ t("contacts.count", { count: shown.length }, shown.length) }}</span>
-                    <LinkButton :disabled="!store.account" @click="pickFile">{{ t("contacts.import") }}</LinkButton>
-                    <LinkButton :disabled="!store.account" @click="store.editContact()">{{ t("contacts.add") }}</LinkButton>
+                    <template v-if="local">
+                        <LinkButton :disabled="!store.account" @click="pickFile">{{ t("contacts.import") }}</LinkButton>
+                        <LinkButton :disabled="!store.account" @click="store.editContact()">{{ t("contacts.add") }}</LinkButton>
+                    </template>
                 </div>
             </div>
         </template>

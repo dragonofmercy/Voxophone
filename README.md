@@ -17,7 +17,7 @@ You can register several accounts at once and pick one as the default for outgoi
 
 The main window has a grid of hotkeys. A hotkey can watch a colleague's extension (BLF) and show whether it is free, in a call, ringing or unavailable; clicking it while it rings picks up the call. Other hotkeys dial a number, run a feature code with a status light, or act as a title to group the others.
 
-The phonebook is searched while you type a number and gives its names to calls. It imports CSV files, is kept per account or shared, and can also show the contacts of Exchange public folders, read only and updated every hour.
+The address book is searched while you type a number and gives its names to calls. It imports CSV files and is kept per account or shared. A directory tab can also show the contacts of Exchange public folders, read only and updated every hour.
 
 There is also a voicemail button with the count of new messages, noise suppression on the microphone (RNNoise, can be turned off), a call history with a right-click menu, and a choice of microphone, speaker and ringtone with separate volumes. Voxophone can start with Windows, and it updates itself: a banner offers the new version when you open the window, and the install never runs during a call.
 
@@ -31,7 +31,7 @@ Before switching, note that many FreePBX setups allow only one registered device
 
 ## Data and privacy
 
-Accounts, hotkeys and settings are in `%APPDATA%\com.voxophone.app\accounts.json`, and the call history in `history.json` next to it. The phonebook is in `contacts.json`, and `directories.json` holds a plain-text local copy of the contacts read from Exchange public folders. Passwords, those of the directories included, go to the Windows Credential Manager (service `Voxophone`) and never to a file. If `accounts.json` cannot be read, Voxophone moves it aside as `accounts.json.<timestamp>.bak` instead of overwriting it.
+Accounts, hotkeys and settings are in `%APPDATA%\com.voxophone.app\accounts.json`, and the call history in `history.json` next to it. The address book is in `contacts.json`, and `directories.json` holds a plain-text local copy of the contacts read from Exchange public folders. Passwords, those of the directories included, go to the Windows Credential Manager (service `Voxophone`) and never to a file. If `accounts.json` cannot be read, Voxophone moves it aside as `accounts.json.<timestamp>.bak` instead of overwriting it.
 
 ## Building from source
 

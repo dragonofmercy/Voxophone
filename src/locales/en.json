@@ -19,7 +19,7 @@
         "yes": "Yes"
     },
     "main": {
-        "tabs": "Log and phonebook",
+        "tabs": "Log, address book and directory",
         "held": "{name} - on hold",
         "waiting": "Call waiting: {name}",
         "showKeypad": "Show keypad",
@@ -48,7 +48,7 @@
         "pickupPrefix": "Pickup prefix",
         "voicemailNumber": "Voicemail number",
         "directories": "Directories",
-        "directoriesShared": "The phonebook is shared by all accounts: every directory is visible.",
+        "directoriesShared": "The address book is shared by all accounts: every directory is visible.",
         "errors": {
             "extension": "The extension is required and may only contain digits.",
             "password": "The password is required.",
@@ -170,7 +170,7 @@
         "item": "{kind}: {name}, {when}",
         "call": "Call",
         "copyNumber": "Copy number",
-        "addContact": "Add to phonebook",
+        "addContact": "Add to address book",
         "remove": "Remove from the list",
         "empty": "Radio silence, the phone is taking a nap.",
         "count": "No calls | {count} call | {count} calls",
@@ -180,7 +180,8 @@
         "clearAction": "Clear"
     },
     "contacts": {
-        "title": "Phonebook",
+        "title": "Address book",
+        "directoryTitle": "Directory",
         "search": "Search for a contact",
         "name": "Name",
         "company": "Company",
@@ -190,7 +191,8 @@
         "mobile": "Mobile",
         "call": "Call {number}",
         "copy": "Copy {number}",
-        "empty": "The phonebook is empty.",
+        "empty": "The address book is empty.",
+        "directoryEmpty": "The directory is empty.",
         "noMatch": "No matching contact.",
         "count": "No contacts | {count} contact | {count} contacts",
         "import": "Import",
@@ -199,7 +201,7 @@
         "add": "Add a contact",
         "newTitle": "New contact",
         "editTitle": "Edit contact",
-        "removeConfirm": "Delete {name} from the phonebook?"
+        "removeConfirm": "Delete {name} from the address book?"
     },
     "transfer": {
         "title": "Transfer",
@@ -242,8 +244,8 @@
             "keepInTrayHint": "Keep Voxophone running after closing the application window",
             "showOnCall": "Show the window on a call",
             "showOnCallHint": "Brings the Voxophone window to front on every incoming call",
-            "phonebookPerAccount": "Separate phonebook for each account",
-            "phonebookPerAccountHint": "When off, the contacts of all accounts are visible everywhere"
+            "phonebookPerAccount": "Separate address book for each account",
+            "phonebookPerAccountHint": "When off, the contacts of all accounts and every directory are visible everywhere"
         },
         "audio": {
             "microphone": "Microphone",
@@ -275,7 +277,7 @@
             "add": "Add an account",
             "removeMessage": "Delete the account {name}?",
             "removeDetail": "Its password, call history and contacts will also be deleted.",
-            "removeDetailShared": "Its password and call history will also be deleted. Its contacts stay in the shared phonebook."
+            "removeDetailShared": "Its password and call history will also be deleted. Its contacts stay in the shared address book."
         },
         "directories": {
             "none": "No directory configured",
@@ -341,8 +343,8 @@
         "contactName": "The name is required.",
         "contactNumber": "Enter at least one number.",
         "contactNumberInvalid": "Invalid number: {number}",
-        "saveContacts": "Could not save the phonebook",
-        "contactsUnreadable": "The phonebook could not be read at startup: close any program using contacts.json, then restart Voxophone.",
+        "saveContacts": "Could not save the address book",
+        "contactsUnreadable": "The address book could not be read at startup: close any program using contacts.json, then restart Voxophone.",
         "csvRead": "The file could not be read",
         "csvColumns": "Columns not found: the first line must name at least a name and a number (e.g. Name;Company;Extension;Phone;Mobile)."
     },
