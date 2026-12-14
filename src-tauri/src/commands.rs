@@ -243,9 +243,10 @@ pub fn directory_folders(app: State<'_, App>, directory: Directory, password: Op
 
 #[tauri::command]
 pub fn save_directory(app: State<'_, App>, handle: AppHandle, directory: Directory, password: Option<String>) -> Res {
-    app.save_directory(directory, password)?;
+    // Also on error: the directory may be saved without its password.
+    let saved = app.save_directory(directory, password);
     app.emit_state(&handle);
-    Ok(())
+    saved
 }
 
 #[tauri::command]

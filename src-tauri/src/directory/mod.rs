@@ -197,8 +197,8 @@ impl App {
         Ok(Server { host: d.server, login })
     }
 
-    /// Adds the directory (blank or unknown id) or replaces it: on an error nothing changed. `password` None or blank keeps the stored one.
-    /// Anything but a new name starts an update.
+    /// Adds the directory (blank or unknown id) or replaces it. `password` None or blank keeps the stored one. Anything but a new name starts an update.
+    /// On an error nothing changed, except `errors.savePassword` after a change of server or user name: saved, without a password.
     pub fn save_directory(&self, mut d: Directory, password: Option<String>) -> Result<(), String> {
         d.name = d.name.trim().into();
         if d.name.is_empty() {
@@ -216,11 +216,22 @@ impl App {
         self.directory_login(&d, typed.as_deref())?;
         let key = secret_key(&d.id);
         let previous = self.secrets.get(&key);
-        if let Some(password) = &typed {
-            self.secrets.set(&key, password).map_err(|e| {
+        let store_typed = || match &typed {
+            Some(password) => self.secrets.set(&key, password).map_err(|e| {
                 eprintln!("secrets: {e}");
                 t("errors.savePassword")
-            })?;
+            }),
+            None => Ok(()),
+        };
+        let moved = self.cfg.lock().unwrap().directories.iter().any(|o| o.id == d.id && (&o.server, &o.username) != (&d.server, &d.username));
+        // A crash in between must never leave a password with a server it was not typed for: at worst it is missing.
+        if moved {
+            self.secrets.delete(&key);
+            if self.secrets.get(&key).is_some() {
+                return Err(t("errors.savePassword"));
+            }
+        } else {
+            store_typed()?;
         }
         let saved = self.update_config(|cfg| {
             Ok(match cfg.directories.iter_mut().find(|o| o.id == d.id) {
@@ -231,14 +242,12 @@ impl App {
                 }
             })
         });
-        if saved.is_err() && typed.is_some() && !previous.is_some_and(|old| self.secrets.set(&key, &old).is_ok()) {
+        if saved.is_err() && (moved || typed.is_some()) && !previous.is_some_and(|old| self.secrets.set(&key, &old).is_ok()) {
             // Better none than one for settings that were not saved.
             self.secrets.delete(&key);
         }
         let old = saved?;
-        if d.username.is_none() {
-            self.secrets.delete(&key);
-        }
+        let stored = if moved { store_typed() } else { Ok(()) };
         updates.refused.remove(&d.id);
         let same = old.is_some_and(|old| Directory { name: d.name.clone(), ..old } == d);
         if typed.is_some() || !same {
@@ -248,7 +257,7 @@ impl App {
             let _ = self.wake.send(());
         }
         self.sync_views(&updates);
-        Ok(())
+        stored
     }
 
     /// With its ticks, its password and its contacts.
@@ -397,7 +406,9 @@ mod tests {
     use super::*;
     use crate::app::tests::{app, cfg, contact};
     use crate::model::state::HistoryEntry;
-    use crate::store::{Config, DirectoryFolder};
+    use crate::store::{Config, DirectoryFolder, MemSecrets, Secrets};
+    use std::path::PathBuf;
+    use std::sync::{Arc, Mutex};
 
     fn directory(id: &str) -> Directory {
         Directory {
@@ -768,11 +779,89 @@ mod tests {
         assert_eq!(app.copies.lock().unwrap().len(), 1);
     }
 
+    /// Notes the server in accounts.json at each change of a password: what a crash at that moment would leave.
+    struct Watched {
+        inner: MemSecrets,
+        dir: PathBuf,
+        log: Arc<Mutex<Vec<String>>>,
+        full: bool,
+    }
+
+    impl Watched {
+        fn note(&self, what: &str) {
+            let server = store::load(&self.dir).directories.first().map(|d| d.server.clone()).unwrap_or_default();
+            self.log.lock().unwrap().push(format!("{what} {server}"));
+        }
+    }
+
+    impl Secrets for Watched {
+        fn get(&self, key: &str) -> Option<String> {
+            self.inner.get(key)
+        }
+        fn set(&self, key: &str, pw: &str) -> Result<(), String> {
+            self.note("set");
+            if self.full {
+                return Err("full".into());
+            }
+            self.inner.set(key, pw)
+        }
+        fn delete(&self, key: &str) {
+            self.note("delete");
+            self.inner.delete(key);
+        }
+    }
+
+    /// `config(user)` on disk with the password "old".
+    fn watched(full: bool) -> (App, tempfile::TempDir, Arc<Mutex<Vec<String>>>) {
+        let (mut app, dir) = app(config(with_user("d", "user")));
+        store::save(&app.dir, &app.cfg.lock().unwrap()).unwrap();
+        let (inner, log) = (MemSecrets::default(), Arc::default());
+        inner.set("directory:d", "old").unwrap();
+        app.secrets = Box::new(Watched {
+            inner,
+            dir: app.dir.clone(),
+            log: Arc::clone(&log),
+            full,
+        });
+        app.sync_directories();
+        (app, dir, log)
+    }
+
     fn moved() -> Directory {
         Directory {
             server: "other.example.com".into(),
             ..with_user("d", "user")
         }
+    }
+
+    #[test]
+    fn new_password_is_never_paired_with_the_old_server() {
+        let (app, _dir, log) = watched(false);
+        app.save_directory(moved(), Some("new".into())).unwrap();
+        assert_eq!(*log.lock().unwrap(), ["delete mail.example.com", "set other.example.com"]);
+        assert_eq!(app.secrets.get("directory:d").as_deref(), Some("new"));
+    }
+
+    #[test]
+    fn unstored_password_is_reported_and_missing() {
+        let (app, _dir, _log) = watched(true);
+        assert_eq!(app.save_directory(moved(), Some("new".into())), Err(t("errors.savePassword")));
+        assert_eq!(store::load(&app.dir).directories, [moved()]);
+        assert_eq!(app.secrets.get("directory:d"), None);
+        let job = app.begin_update().unwrap();
+        assert!(job.server.is_none());
+        app.finish_update(&job, Err(Failure::NoPassword));
+        assert_eq!(view(&app, "d").error, Some(t("registration.missingPassword")));
+        app.want_all();
+        assert!(wanted(&app).is_empty(), "as a refused sign-in");
+        // Same server and user, or a new directory: nothing is saved without its password.
+        let (app, _dir, _log) = watched(true);
+        for d in [with_user("d", "user"), with_user("", "user")] {
+            let d = Directory { name: "Renamed".into(), ..d };
+            assert_eq!(app.save_directory(d, Some("new".into())), Err(t("errors.savePassword")));
+        }
+        assert_eq!(store::load(&app.dir).directories, [with_user("d", "user")]);
+        assert_eq!(app.secrets.get("directory:d").as_deref(), Some("old"));
     }
 
     #[test]

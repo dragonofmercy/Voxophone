@@ -35,7 +35,7 @@ export const deleteContact = (id: string) => invoke<Contact[]>("delete_contact",
 export const importContacts = (key: string, path: string) => invoke<ImportResult>("import_contacts", { key, path });
 /** Signs in to the server of the form and lists its folders. A null password stands for the stored one. */
 export const directoryFolders = (directory: Directory, password: string | null) => invoke<DirectoryFolder[]>("directory_folders", { directory, password });
-/** A blank id adds the directory; nothing changes on an error. */
+/** A blank id adds the directory. On an error nothing changed, unless the new password could not be stored after a change of server or user name. */
 export const saveDirectory = (directory: Directory, password: string | null) => invoke<void>("save_directory", { directory, password });
 export const deleteDirectory = (id: string) => invoke<void>("delete_directory", { id });
 export const updateDirectory = (id: string) => invoke<void>("update_directory", { id });
