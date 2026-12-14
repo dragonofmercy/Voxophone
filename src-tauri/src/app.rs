@@ -61,9 +61,28 @@ impl App {
     /// Hangs up, unregisters and stops PJSIP (bounded, see `SipEngine::shutdown`); later calls do nothing.
     pub fn shutdown(&self) {
         self.ringer.stop();
+        // The engine reports nothing once it shuts down: calls cut here go to the history now.
+        let cut = self.state.lock().unwrap().take_calls(now_ms());
+        for entry in cut {
+            self.record(entry);
+        }
         let engine = self.engine.lock().unwrap().take();
         if let Some(engine) = engine {
             engine.shutdown();
+        }
+    }
+
+    /// Appends an ended call to the history, unless a hotkey keeps it out.
+    fn record(&self, mut entry: HistoryEntry) {
+        let accounts = self.cfg.lock().unwrap().accounts.clone();
+        if hidden_from_history(&accounts, &entry) {
+            return;
+        }
+        if is_voicemail(&accounts, &entry) {
+            entry.name = t("recents.voicemail");
+        }
+        if let Err(e) = store::append_history(&self.dir, &entry) {
+            eprintln!("store: history append failed: {e}");
         }
     }
 
@@ -372,18 +391,7 @@ fn run_events(handle: AppHandle, rx: Receiver<SipEvent>) {
                 Effect::HangUp => app.ringer.hang_up(&app.cfg.lock().unwrap().settings),
                 // The engine already plays the beep.
                 Effect::WaitingBeep => {}
-                Effect::History(mut entry) => {
-                    let accounts = app.cfg.lock().unwrap().accounts.clone();
-                    if hidden_from_history(&accounts, &entry) {
-                        continue;
-                    }
-                    if is_voicemail(&accounts, &entry) {
-                        entry.name = t("recents.voicemail");
-                    }
-                    if let Err(e) = store::append_history(&app.dir, &entry) {
-                        eprintln!("store: history append failed: {e}");
-                    }
-                }
+                Effect::History(entry) => app.record(entry),
             }
         }
         app.emit_state(&handle);

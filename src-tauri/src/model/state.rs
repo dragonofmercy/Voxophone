@@ -216,6 +216,12 @@ impl AppState {
         }
     }
 
+    /// Voxophone quits: takes every call out, as history entries (their later end events find nothing).
+    pub fn take_calls(&mut self, now_ms: u64) -> Vec<HistoryEntry> {
+        let calls = self.calls.drain(..).chain(self.waiting.take()).chain(self.queue.drain(..));
+        calls.map(|c| history_of(&c, now_ms)).collect()
+    }
+
     pub fn find_call(&mut self, call: CallId) -> Option<&mut CallView> {
         let waiting = self.waiting.as_mut().filter(|w| w.call == call);
         let active = self.calls.iter_mut().find(|c| c.call == call);
@@ -607,6 +613,16 @@ mod tests {
         assert!(matches!(&fx[..], [Effect::History(h)] if h.incoming && !h.answered && h.at_ms == 3));
         assert!(s.queue.is_empty());
         assert_eq!(s.waiting.as_ref().unwrap().call, 2);
+    }
+
+    #[test]
+    fn quitting_takes_every_call_once() {
+        let mut s = three_calls();
+        s.calls[0].since_ms = Some(1000);
+        let taken = s.take_calls(6000);
+        assert_eq!(taken.iter().map(|h| (h.answered, h.duration_s)).collect::<Vec<_>>(), [(true, 5), (false, 0), (false, 0)]);
+        assert!(s.apply(&phase(2, CallPhase::Disconnected), 6001).is_empty());
+        assert!(s.take_calls(6002).is_empty());
     }
 
     #[test]

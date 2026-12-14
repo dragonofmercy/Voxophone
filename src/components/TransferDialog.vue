@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watchEffect, type Directive } from "vue";
+import { computed, onUnmounted, ref, watchEffect, type Directive } from "vue";
 import { blindTransfer, completeAttended, dial, hangup, hold } from "../lib/api";
 import { t } from "../lib/i18n";
 import { store, who } from "../lib/state";
@@ -22,6 +22,10 @@ let seen = false;
 let failedAt = 0;
 /** REFER sent: wait for the outcome. Success ends both calls (the panel closes), a refusal sets the error on `call`. */
 const completing = ref(false);
+/** The server may never send the outcome (e.g. the consult party hung up meanwhile): give the calls back after this long. */
+const OUTCOME_TIMEOUT = 10_000;
+let timer: number | undefined;
+onUnmounted(() => clearTimeout(timer));
 const consult = computed(() => store.consult);
 
 watchEffect(() => {
@@ -75,6 +79,12 @@ function complete() {
     if (first) first.error = null;
     completing.value = true;
     store.error = null;
+    clearTimeout(timer);
+    timer = window.setTimeout(() => {
+        if (!completing.value) return;
+        completing.value = false;
+        store.error = t("call.transferFailed");
+    }, OUTCOME_TIMEOUT);
     completeAttended(call.call, c.call).catch((e) => {
         store.fail(e);
         completing.value = false;
