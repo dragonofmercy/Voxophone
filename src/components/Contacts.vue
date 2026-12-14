@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { BookUser, Copy, Library, Pencil, Phone, SearchX, Trash } from "@lucide/vue";
+import { BookUser, Briefcase, Copy, House, Library, Pencil, Phone, SearchX, Smartphone, Trash } from "@lucide/vue";
 import { open } from "@tauri-apps/plugin-dialog";
 import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 import { deleteContacts, dial, importContacts } from "../lib/api";
@@ -20,6 +20,11 @@ const props = defineProps<{ tab: "contacts" | "directory" }>();
 const local = props.tab === "contacts";
 
 const COLS = ["", "w-40", "w-60"];
+const KINDS = [
+    { field: "home", icon: House },
+    { field: "work", icon: Briefcase },
+    { field: "mobile", icon: Smartphone },
+] as const;
 
 const query = ref("");
 const field = useTemplateRef("field");
@@ -78,9 +83,18 @@ function menuItems(c: Contact): MenuItem[] {
     if (picked.value.length > 1) return [{ label: t("common.remove"), icon: Trash, action: () => (removing.value = picked.value) }];
     // The same number can be in two fields: once in the menu, whose items are keyed by label.
     const unique = [...new Set(numbers(c))];
+    /** Runs on the only number, or on the one picked in a submenu. */
+    const onNumber = (action: (number: string) => void) => {
+        if (unique.length < 2) return { action: () => action(unique[0]) };
+        const children = unique.map((number) => {
+            const kind = KINDS.find((k) => c[k.field] === number)!;
+            return { label: number, title: t(`contacts.${kind.field}`), icon: kind.icon, action: () => action(number) };
+        });
+        return { children };
+    };
     return [
-        ...unique.map((number) => ({ label: t("contacts.call", { number }), icon: Phone, disabled: !!store.call || !store.account, action: () => store.run(dial(store.account!.key, number)) })),
-        ...unique.map((number) => ({ label: t("contacts.copy", { number }), icon: Copy, action: () => store.run(navigator.clipboard.writeText(number)) })),
+        { label: t("recents.call"), icon: Phone, disabled: !!store.call || !store.account, ...onNumber((number) => store.run(dial(store.account!.key, number))) },
+        { label: t("common.copy"), icon: Copy, ...onNumber((number) => store.run(navigator.clipboard.writeText(number))) },
         // Directories are read only.
         ...(c.directory
             ? []

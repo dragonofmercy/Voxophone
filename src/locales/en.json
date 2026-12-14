@@ -1,5 +1,6 @@
 {
     "common": {
+        "copy": "Copy",
         "back": "Back",
         "cancel": "Cancel",
         "close": "Close",
@@ -192,8 +193,6 @@
         "home": "Home",
         "work": "Work",
         "mobile": "Mobile",
-        "call": "Call {number}",
-        "copy": "Copy {number}",
         "empty": "The address book is empty.",
         "directoryEmpty": "The directory is empty.",
         "noMatch": "No matching contact.",

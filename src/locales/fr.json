@@ -1,5 +1,6 @@
 {
     "common": {
+        "copy": "Copier",
         "back": "Retour",
         "cancel": "Annuler",
         "close": "Fermer",
@@ -192,8 +193,6 @@
         "home": "Domicile",
         "work": "Travail",
         "mobile": "Mobile",
-        "call": "Appeler {number}",
-        "copy": "Copier {number}",
         "empty": "Le carnet d'adresses est vide.",
         "directoryEmpty": "L'annuaire est vide.",
         "noMatch": "Aucun contact ne correspond.",
