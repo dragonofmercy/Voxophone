@@ -273,6 +273,7 @@ impl App {
         stored
     }
 
+    /// An error about the contacts still leaves the account deleted.
     pub fn delete_account(&self, key: &str) -> Result<(), String> {
         self.update_config(|cfg| {
             if !cfg.accounts.iter().any(|a| a.key == key) {
@@ -289,16 +290,14 @@ impl App {
         }
         self.send(SipCommand::RemoveAccount(key.into()));
         let cfg = self.cfg.lock().unwrap().clone();
+        self.sync_accounts(&cfg);
         if cfg.settings.phonebook_per_account {
-            let removed = self.update_contacts(|list| {
+            // Reported: contacts left without an account show on every other one.
+            self.update_contacts(|list| {
                 list.retain(|c| c.key != key);
                 Ok(())
-            });
-            if let Err(e) = removed {
-                eprintln!("app: delete contacts of {key} failed: {e}");
-            }
+            })?;
         }
-        self.sync_accounts(&cfg);
         Ok(())
     }
 
@@ -518,15 +517,17 @@ fn call_name(cfg: &Config, contacts: &[Contact], key: &str, number: &str) -> Opt
     })
 }
 
-/// Names the entries when read: voicemail calls saved before they were named, and contacts added or renamed since the call.
-/// An entry with a hotkey label keeps its saved name.
+/// Names the entries when read, in the order of `call_name`: hotkeys and contacts may have changed since the call.
+/// Voicemail calls keep their own name (older entries were saved without it).
 pub fn name_history(cfg: &Config, contacts: &[Contact], history: &mut [HistoryEntry]) {
     let accounts = account_keys(cfg);
     let mut names = HashMap::new();
     for e in history {
         if is_voicemail(&cfg.accounts, e) {
             e.name = t("recents.voicemail");
-        } else if hotkey_name(&cfg.accounts, &e.key, &e.remote).is_none() {
+        } else if let Some(label) = hotkey_name(&cfg.accounts, &e.key, &e.remote) {
+            e.name = label;
+        } else {
             let index = names.entry(e.key.clone()).or_insert_with(|| {
                 let scope = Scope {
                     key: &e.key,
@@ -914,7 +915,7 @@ mod tests {
             .collect();
         name_history(&c, &contacts, &mut history);
         let names: Vec<_> = history.iter().map(|e| e.name.clone()).collect();
-        assert_eq!(names, ["saved".to_string(), "Bob".into(), "saved".into(), t("recents.voicemail")]);
+        assert_eq!(names, ["Accueil".to_string(), "Bob".into(), "saved".into(), t("recents.voicemail")]);
     }
 
     #[test]
@@ -980,6 +981,16 @@ mod tests {
             app.delete_account("a").unwrap();
             assert_eq!(app.contacts.lock().unwrap().list.len(), left);
         }
+    }
+
+    #[test]
+    fn account_is_deleted_even_when_its_contacts_cannot_be() {
+        let (app, _dir) = app(cfg());
+        app.sync_accounts(&cfg());
+        app.contacts.lock().unwrap().blocked = true;
+        assert_eq!(app.delete_account("a"), Err(t("errors.saveContacts")));
+        assert_eq!(store::load(&app.dir).accounts.len(), 1);
+        assert_eq!(app.state.lock().unwrap().accounts.len(), 1);
     }
 
     #[test]

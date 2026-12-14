@@ -32,9 +32,10 @@ pub fn save_account(app: State<'_, App>, handle: AppHandle, account: Account, pa
 
 #[tauri::command]
 pub fn delete_account(app: State<'_, App>, handle: AppHandle, key: String) -> Res {
-    app.delete_account(&key)?;
+    // Also on error: the account is gone even when its contacts could not be deleted.
+    let deleted = app.delete_account(&key);
     app.emit_state(&handle);
-    Ok(())
+    deleted
 }
 
 #[tauri::command]
