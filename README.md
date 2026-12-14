@@ -15,42 +15,42 @@ It sits in the notification area, so closing the window hangs nothing up and cal
 
 ### Calls
 
-- Make and receive calls, with hold, mute and a DTMF keypad
-- Transfer a call directly, or speak to the other person first
-- Hear a short beep instead of the ringtone when a second call comes in during a call
-- Get a Windows notification for each incoming call, with the window brought to the front if you want it
-- See how many new voicemail messages you have, and listen to them with one button
+- 📞 Make and receive calls, with hold, mute and a DTMF keypad
+- 🔀 Transfer a call directly, or speak to the other person first
+- 🔔 Hear a short beep instead of the ringtone when a second call comes in during a call
+- 💬 Get a Windows notification for each incoming call, with the window brought to the front if you want it
+- 📬 See how many new voicemail messages you have, and listen to them with one button
 
 ### Accounts
 
-- Use several accounts at once, and switch between them from the main window
-- Disable an account you don't need for now, without losing its settings
+- 👥 Use several accounts at once, and switch between them from the main window
+- ⏸️ Disable an account you don't need for now, without losing its settings
 
 ### Hotkeys
 
-- See whether a colleague is free, in a call, ringing or unavailable, and pick up their call when it rings
-- Call a number or run a feature code in one click, with a status light for codes such as do not disturb
-- Arrange the buttons by drag and drop, with titles to group them
+- 🟢 See whether a colleague is free, in a call, ringing or unavailable, and pick up their call when it rings
+- ⚡ Call a number or run a feature code in one click, with a status light for codes such as do not disturb
+- 🧩 Arrange the buttons by drag and drop, with titles to group them
 
 ### Contacts and history
 
-- Find a contact by name or number while you dial
-- See the name of your contacts on calls and in the call log
-- Import contacts from a CSV file, such as an Outlook or Google export
-- Keep one address book per account, or share it between all of them
-- Browse the contacts of your company's Exchange public folders, read only and updated every hour
-- Go back to the last 200 calls of each account, and right-click one to call back, copy the number or add it to the address book
+- 🔍 Find a contact by name or number while you dial
+- 🏷️ See the name of your contacts on calls and in the call log
+- 📥 Import contacts from a CSV file, such as an Outlook or Google export
+- 📒 Keep one address book per account, or share it between all of them
+- 🏢 Browse the contacts of your company's Exchange public folders, read only and updated every hour
+- 🕘 Go back to the last 200 calls of each account, and right-click one to call back, copy the number or add it to the address book
 
 ### Sound
 
-- Choose your microphone, speaker and ringtone, and set their volumes separately
-- Reduce the noise around you during calls (can be turned off)
+- 🎧 Choose your microphone, speaker and ringtone, and set their volumes separately
+- 🔇 Reduce the noise around you during calls (can be turned off)
 
 ### Windows
 
-- Use it in French or English, following the language of Windows by default
-- Start it with Windows, and keep receiving calls with the window closed
-- Install updates from a banner in the main window, never during a call
+- 🌍 Use it in French or English, following the language of Windows by default
+- 🚀 Start it with Windows, and keep receiving calls with the window closed
+- 🔄 Install updates from a banner in the main window, never during a call
 
 ## Installation
 
