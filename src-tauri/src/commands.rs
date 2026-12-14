@@ -1,9 +1,11 @@
 //! Tauri commands: thin wrappers over `App`; every change is followed by a `state` event.
 use crate::app::{resolve_key, App};
 use crate::i18n::t;
+use crate::model::contacts::Contact;
 use crate::model::state::{AppState, HistoryEntry};
 use crate::sip::{pickup_uri, AudioDevice, CallId, SipCommand};
 use crate::store::{self, Account, Config, Settings};
+use serde::Serialize;
 use std::time::Duration;
 use tauri::{AppHandle, State};
 
@@ -44,12 +46,14 @@ pub fn set_default_account(app: State<'_, App>, handle: AppHandle, key: String) 
 
 #[tauri::command]
 pub fn save_settings(handle: AppHandle, app: State<'_, App>, settings: Settings) -> Res {
-    let language = settings.language.clone();
-    let changed = language != app.cfg.lock().unwrap().settings.language;
+    let old = app.cfg.lock().unwrap().settings.clone();
     let result = app.save_settings(settings);
-    if changed && app.cfg.lock().unwrap().settings.language == language {
-        // Both windows switch on the state event.
+    let new = app.cfg.lock().unwrap().settings.clone();
+    if new.language != old.language {
         crate::tray::retranslate(&handle);
+    }
+    // Both windows switch language, and re-read the history names, on the state event.
+    if new.language != old.language || new.phonebook_per_account != old.phonebook_per_account {
         app.emit_state(&handle);
     }
     result
@@ -161,12 +165,10 @@ pub fn voicemail(app: State<'_, App>) -> Res {
 /// Oldest first.
 #[tauri::command]
 pub fn get_history(app: State<'_, App>) -> Vec<HistoryEntry> {
-    let accounts = app.cfg.lock().unwrap().accounts.clone();
+    let cfg = app.cfg.lock().unwrap().clone();
+    let contacts = app.contacts.lock().unwrap().list.clone();
     let mut history = store::load_history(&app.dir);
-    // Entries saved before voicemail calls were named.
-    for e in history.iter_mut().filter(|e| crate::app::is_voicemail(&accounts, e)) {
-        e.name = t("recents.voicemail");
-    }
+    crate::app::name_history(&cfg, &contacts, &mut history);
     history
 }
 
@@ -189,6 +191,45 @@ pub fn remove_history(app: State<'_, App>, handle: AppHandle, at_ms: u64, remote
     })?;
     app.emit_state(&handle);
     Ok(())
+}
+
+/// Contacts of all accounts.
+#[tauri::command]
+pub fn get_contacts(app: State<'_, App>) -> Vec<Contact> {
+    app.contacts.lock().unwrap().list.clone()
+}
+
+/// A blank id adds the contact. Like the two below, returns the new list; the state event makes the windows re-read the history names.
+#[tauri::command]
+pub fn save_contact(app: State<'_, App>, handle: AppHandle, contact: Contact) -> Res<Vec<Contact>> {
+    let contacts = app.save_contact(contact)?;
+    app.emit_state(&handle);
+    Ok(contacts)
+}
+
+#[tauri::command]
+pub fn delete_contact(app: State<'_, App>, handle: AppHandle, id: String) -> Res<Vec<Contact>> {
+    let contacts = app.delete_contact(&id)?;
+    app.emit_state(&handle);
+    Ok(contacts)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportResult {
+    pub contacts: Vec<Contact>,
+    pub added: usize,
+    pub updated: usize,
+    /// Rows without a name or a number.
+    pub skipped: usize,
+}
+
+/// Reads and merges a whole file, so off the main thread.
+#[tauri::command(async)]
+pub fn import_contacts(app: State<'_, App>, handle: AppHandle, key: String, path: String) -> Res<ImportResult> {
+    let result = app.import_contacts(&key, &path)?;
+    app.emit_state(&handle);
+    Ok(result)
 }
 
 /// Async: a sync command runs on the main thread, where building a window deadlocks on Windows.

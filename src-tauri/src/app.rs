@@ -1,5 +1,7 @@
 //! Glue between the SIP engine, the UI state and the store, kept by Tauri as managed state.
+use crate::commands::ImportResult;
 use crate::i18n::{t, t_args};
+use crate::model::contacts::{self, Contact, Scope};
 use crate::model::state::{AppState, Effect, HistoryEntry, RegView};
 use crate::ring::Ringer;
 use crate::sip::{AccountCfg, SipCommand, SipEngine, SipEvent};
@@ -15,12 +17,22 @@ use tauri_plugin_notification::NotificationExt;
 
 const WATCHDOG_PERIOD: Duration = Duration::from_secs(60);
 
+/// The contacts of all accounts.
+#[derive(Default)]
+pub struct Phonebook {
+    pub list: Vec<Contact>,
+    /// `contacts.json` exists but could not be read: never overwrite it.
+    blocked: bool,
+}
+
+/// `state`, `cfg` and `contacts` are never locked together.
 pub struct App {
     /// None once shut down, or when PJSIP could not start.
     engine: Mutex<Option<SipEngine>>,
     pub state: Mutex<AppState>,
     /// Always the config `store::load` returned, mutated in place: a clone keeps its `save_blocked` flag.
     pub cfg: Mutex<Config>,
+    pub contacts: Mutex<Phonebook>,
     pub dir: PathBuf,
     secrets: Box<dyn Secrets>,
     pub ringer: Ringer,
@@ -30,6 +42,7 @@ pub struct App {
 pub fn start(handle: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let dir = handle.path().app_data_dir()?;
     let cfg = store::load(&dir);
+    let (list, blocked) = store::load_contacts(&dir);
     let locale = crate::i18n::set_language(&cfg.settings.language);
     let (tx, rx) = channel();
     let engine = SipEngine::start(cfg.settings.sip_port, tx).map_err(|e| eprintln!("sip: {e}")).ok();
@@ -39,6 +52,7 @@ pub fn start(handle: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         engine: Mutex::new(engine),
         state: Mutex::new(AppState { locale: locale.into(), ..AppState::default() }),
         cfg: Mutex::new(cfg),
+        contacts: Mutex::new(Phonebook { list, blocked }),
         dir,
         secrets: Box::new(KeyringSecrets),
         ringer,
@@ -174,6 +188,71 @@ impl App {
         Ok(out)
     }
 
+    /// Like `update_config`, for the contacts.
+    fn update_contacts<T>(&self, f: impl FnOnce(&mut Vec<Contact>) -> Result<T, String>) -> Result<T, String> {
+        let mut book = self.contacts.lock().unwrap();
+        if book.blocked {
+            eprintln!("store: contacts.json could not be read; not overwriting it");
+            return Err(t("errors.saveContacts"));
+        }
+        let mut next = book.list.clone();
+        let out = f(&mut next)?;
+        store::save_contacts(&self.dir, &next).map_err(|e| {
+            eprintln!("store: save contacts failed: {e}");
+            t("errors.saveContacts")
+        })?;
+        book.list = next;
+        Ok(out)
+    }
+
+    /// Adds the contact (blank or unknown id) or replaces it, keeping the account it was created on.
+    pub fn save_contact(&self, contact: Contact) -> Result<Vec<Contact>, String> {
+        let mut contact = check_contact(contact)?;
+        if contact.id.trim().is_empty() {
+            contact.id = uuid::Uuid::new_v4().to_string();
+        }
+        let accounts = account_keys(&self.cfg.lock().unwrap());
+        self.update_contacts(|list| {
+            match list.iter_mut().find(|c| c.id == contact.id) {
+                Some(slot) => {
+                    contact.key = slot.key.clone();
+                    *slot = contact;
+                }
+                None if !accounts.contains(&contact.key) => return Err(t("errors.unknownAccount")),
+                None => list.push(contact),
+            }
+            Ok(list.clone())
+        })
+    }
+
+    pub fn delete_contact(&self, id: &str) -> Result<Vec<Contact>, String> {
+        self.update_contacts(|list| {
+            list.retain(|c| c.id != id);
+            Ok(list.clone())
+        })
+    }
+
+    /// Merges the CSV file at `path` into the contacts the account `key` sees.
+    pub fn import_contacts(&self, key: &str, path: &str) -> Result<ImportResult, String> {
+        let (accounts, per_account) = {
+            let cfg = self.cfg.lock().unwrap();
+            (account_keys(&cfg), cfg.settings.phonebook_per_account)
+        };
+        if !accounts.iter().any(|a| a == key) {
+            return Err(t("errors.unknownAccount"));
+        }
+        let bytes = std::fs::read(path).map_err(|e| {
+            eprintln!("app: import contacts failed: {e}");
+            t("errors.csvRead")
+        })?;
+        let (rows, skipped) = contacts::parse_csv(&bytes).ok_or_else(|| t("errors.csvColumns"))?;
+        let scope = Scope { key, accounts: &accounts, per_account };
+        self.update_contacts(|list| {
+            let (added, updated) = contacts::merge(list, &scope, rows);
+            Ok(ImportResult { contacts: list.clone(), added, updated, skipped })
+        })
+    }
+
     /// `password` None or blank keeps the stored one.
     pub fn save_account(&self, account: Account, password: Option<String>) -> Result<(), String> {
         let old = self.cfg.lock().unwrap().accounts.iter().find(|a| a.key == account.key).map(account_cfg);
@@ -209,6 +288,15 @@ impl App {
         }
         self.send(SipCommand::RemoveAccount(key.into()));
         let cfg = self.cfg.lock().unwrap().clone();
+        if cfg.settings.phonebook_per_account {
+            let removed = self.update_contacts(|list| {
+                list.retain(|c| c.key != key);
+                Ok(())
+            });
+            if let Err(e) = removed {
+                eprintln!("app: delete contacts of {key} failed: {e}");
+            }
+        }
         self.sync_accounts(&cfg);
         Ok(())
     }
@@ -351,14 +439,18 @@ fn now_ms() -> u64 {
 fn run_events(handle: AppHandle, rx: Receiver<SipEvent>) {
     for ev in rx {
         let app = handle.state::<App>();
-        // Read before the state lock: the two locks are never held together.
-        let accounts = matches!(ev, SipEvent::Incoming { .. } | SipEvent::Outgoing { .. }).then(|| app.cfg.lock().unwrap().accounts.clone());
+        // Read before the state lock, one after the other: the locks are never held together.
+        let names = matches!(ev, SipEvent::Incoming { .. } | SipEvent::Outgoing { .. }).then(|| {
+            let cfg = app.cfg.lock().unwrap().clone();
+            let contacts = app.contacts.lock().unwrap().list.clone();
+            (cfg, contacts)
+        });
         let (effects, ringing) = {
             let mut state = app.state.lock().unwrap();
             let effects = state.apply(&ev, now_ms());
-            if let (SipEvent::Incoming { call, .. } | SipEvent::Outgoing { call, .. }, Some(accounts)) = (&ev, &accounts) {
+            if let (SipEvent::Incoming { call, .. } | SipEvent::Outgoing { call, .. }, Some((cfg, contacts))) = (&ev, &names) {
                 if let Some(c) = state.find_call(*call) {
-                    if let Some(name) = hotkey_name(accounts, &c.key, &c.remote) {
+                    if let Some(name) = call_name(cfg, contacts, &c.key, &c.remote) {
                         c.name = name;
                     }
                 }
@@ -407,6 +499,56 @@ pub fn hidden_from_history(accounts: &[Account], entry: &HistoryEntry) -> bool {
 pub fn hotkey_name(accounts: &[Account], key: &str, number: &str) -> Option<String> {
     let hotkeys = accounts.iter().filter(|a| a.key == key).flat_map(|a| &a.hotkeys);
     hotkeys.filter(|h| h.kind != HotkeyKind::Separator && h.target.trim() == number).map(|h| h.name.trim()).find(|n| !n.is_empty()).map(String::from)
+}
+
+fn account_keys(cfg: &Config) -> Vec<String> {
+    cfg.accounts.iter().map(|a| a.key.clone()).collect()
+}
+
+/// The name shown for a call of the account with `number`: a hotkey label, else a contact. None keeps the caller's own name.
+fn call_name(cfg: &Config, contacts: &[Contact], key: &str, number: &str) -> Option<String> {
+    hotkey_name(&cfg.accounts, key, number).or_else(|| {
+        let scope = Scope {
+            key,
+            accounts: &account_keys(cfg),
+            per_account: cfg.settings.phonebook_per_account,
+        };
+        contacts::contact_name(contacts, &scope, number)
+    })
+}
+
+/// Names the entries when read: voicemail calls saved before they were named, and contacts added or renamed since the call.
+/// An entry with a hotkey label keeps its saved name.
+pub fn name_history(cfg: &Config, contacts: &[Contact], history: &mut [HistoryEntry]) {
+    for e in history {
+        if is_voicemail(&cfg.accounts, e) {
+            e.name = t("recents.voicemail");
+        } else if hotkey_name(&cfg.accounts, &e.key, &e.remote).is_none() {
+            if let Some(name) = call_name(cfg, contacts, &e.key, &e.remote) {
+                e.name = name;
+            }
+        }
+    }
+}
+
+/// The contact with trimmed texts and dialable numbers, or why it is refused.
+fn check_contact(mut c: Contact) -> Result<Contact, String> {
+    c.name = c.name.trim().into();
+    c.company = c.company.trim().into();
+    if c.name.is_empty() {
+        return Err(t("errors.contactName"));
+    }
+    for n in [&mut c.internal, &mut c.landline, &mut c.mobile] {
+        let clean = contacts::clean_number(n);
+        if clean.is_empty() && !n.trim().is_empty() {
+            return Err(t_args("errors.contactNumberInvalid", &[("number", n.trim())]));
+        }
+        *n = clean;
+    }
+    if c.internal.is_empty() && c.landline.is_empty() && c.mobile.is_empty() {
+        return Err(t("errors.contactNumber"));
+    }
+    Ok(c)
 }
 
 /// True for an outgoing call to the voicemail number of the entry's account (what the voicemail button dials).
@@ -541,6 +683,7 @@ mod tests {
             engine: Mutex::new(None),
             state: Mutex::default(),
             cfg: Mutex::new(c),
+            contacts: Mutex::default(),
             dir: dir.path().into(),
             secrets: Box::new(secrets),
             ringer: Ringer::start(|_| {}),
@@ -698,6 +841,134 @@ mod tests {
         let title = Hotkey { kind: HotkeyKind::Separator, ..entry("", 4) };
         let blf = vec![entry("9902", 0), entry("9903", 5), entry(" ", 1), code, speed, title];
         assert_eq!(watched_targets(&blf), ["9902", "9903", "*76"]);
+    }
+
+    fn contact(id: &str, key: &str, name: &str, mobile: &str) -> Contact {
+        Contact {
+            id: id.into(),
+            key: key.into(),
+            name: name.into(),
+            mobile: mobile.into(),
+            ..Contact::default()
+        }
+    }
+
+    #[test]
+    fn contact_is_checked_and_cleaned() {
+        let typed = Contact {
+            company: " ACME ".into(),
+            landline: " ".into(),
+            ..contact("1", "a", " Anne ", "021 123")
+        };
+        let want = Contact {
+            company: "ACME".into(),
+            ..contact("1", "a", "Anne", "021123")
+        };
+        assert_eq!(check_contact(typed), Ok(want));
+        assert_eq!(check_contact(contact("", "a", " ", "20")), Err(t("errors.contactName")));
+        assert_eq!(check_contact(contact("", "a", "Anne", " ")), Err(t("errors.contactNumber")));
+        assert_eq!(check_contact(contact("", "a", "Anne", "abc")), Err(t_args("errors.contactNumberInvalid", &[("number", "abc")])));
+    }
+
+    #[test]
+    fn call_name_prefers_hotkey_then_contact() {
+        let mut c = cfg();
+        c.accounts[0].hotkeys = vec![Hotkey::blf("20", "Accueil", 0)];
+        let contacts = [contact("1", "a", "Anne", "20"), contact("2", "a", "Bob", "21"), contact("3", "b", "Carl", "22")];
+        assert_eq!(call_name(&c, &contacts, "a", "20").as_deref(), Some("Accueil"));
+        assert_eq!(call_name(&c, &contacts, "a", "21").as_deref(), Some("Bob"));
+        assert_eq!(call_name(&c, &contacts, "a", "22"), None);
+        assert_eq!(call_name(&c, &contacts, "a", ""), None);
+        c.settings.phonebook_per_account = false;
+        assert_eq!(call_name(&c, &contacts, "a", "22").as_deref(), Some("Carl"));
+    }
+
+    #[test]
+    fn history_takes_contact_names() {
+        let mut c = cfg();
+        c.accounts[0].hotkeys = vec![Hotkey::blf("20", "Accueil", 0)];
+        let contacts = [contact("1", "a", "Anne", "20"), contact("2", "a", "Bob", "21"), contact("3", "a", "Box", "*97")];
+        let mut history: Vec<_> = ["20", "21", "22", "*97"]
+            .iter()
+            .map(|remote| HistoryEntry {
+                key: "a".into(),
+                remote: (*remote).into(),
+                name: "saved".into(),
+                incoming: false,
+                answered: true,
+                at_ms: 0,
+                duration_s: 0,
+                busy: false,
+            })
+            .collect();
+        name_history(&c, &contacts, &mut history);
+        let names: Vec<_> = history.iter().map(|e| e.name.clone()).collect();
+        assert_eq!(names, ["saved".to_string(), "Bob".into(), "saved".into(), t("recents.voicemail")]);
+    }
+
+    #[test]
+    fn contacts_are_added_edited_and_deleted() {
+        let (app, _dir) = app(cfg());
+        let id = app.save_contact(contact(" ", "a", "Anne", "20")).unwrap()[0].id.clone();
+        assert!(!id.trim().is_empty());
+        // An edit keeps the account the contact was created on.
+        let list = app.save_contact(contact(&id, "b", "Anne B", "21")).unwrap();
+        assert_eq!(list, [contact(&id, "a", "Anne B", "21")]);
+        // Deleted meanwhile: added back rather than lost.
+        assert_eq!(app.save_contact(contact("gone", "b", "Bob", "22")).unwrap().len(), 2);
+        assert_eq!(app.save_contact(contact("", "zz", "Carl", "23")), Err(t("errors.unknownAccount")));
+        let list = app.delete_contact(&id).unwrap();
+        assert_eq!(list, [contact("gone", "b", "Bob", "22")]);
+        assert_eq!(store::load_contacts(&app.dir), (list, false));
+    }
+
+    #[test]
+    fn contact_of_a_deleted_account_can_be_edited() {
+        let (app, _dir) = app(cfg());
+        app.contacts.lock().unwrap().list = vec![contact("1", "gone", "Old", "20")];
+        assert_eq!(app.save_contact(contact("1", "gone", "New", "20")).unwrap(), [contact("1", "gone", "New", "20")]);
+    }
+
+    #[test]
+    fn unsaved_contacts_are_not_kept() {
+        let (app, _dir) = app(cfg());
+        app.contacts.lock().unwrap().blocked = true;
+        assert_eq!(app.save_contact(contact("", "a", "Anne", "20")), Err(t("errors.saveContacts")));
+        assert!(!app.dir.join("contacts.json").exists());
+        app.contacts.lock().unwrap().blocked = false;
+        std::fs::create_dir(app.dir.join("contacts.json")).unwrap();
+        assert_eq!(app.save_contact(contact("", "a", "Anne", "20")), Err(t("errors.saveContacts")));
+        assert!(app.contacts.lock().unwrap().list.is_empty());
+    }
+
+    #[test]
+    fn imports_a_csv_on_the_account() {
+        let (app, _dir) = app(cfg());
+        app.contacts.lock().unwrap().list = vec![contact("1", "a", "Anne", "20"), contact("2", "b", "Bob", "21")];
+        let path = app.dir.join("in.csv");
+        let file = path.to_str().unwrap();
+        std::fs::write(&path, "Nom;Mobile\nAnne;30\nBob;31\nVide;\n").unwrap();
+        let r = app.import_contacts("a", file).unwrap();
+        assert_eq!((r.added, r.updated, r.skipped, r.contacts.len()), (1, 1, 1, 3));
+        assert_eq!((r.contacts[0].mobile.as_str(), r.contacts[1].mobile.as_str(), r.contacts[2].key.as_str()), ("30", "21", "a"));
+        assert_eq!(store::load_contacts(&app.dir).0, r.contacts);
+        assert_eq!(app.import_contacts("zz", file).err(), Some(t("errors.unknownAccount")));
+        std::fs::write(&path, "Anne;30\n").unwrap();
+        assert_eq!(app.import_contacts("a", file).err(), Some(t("errors.csvColumns")));
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(app.import_contacts("a", file).err(), Some(t("errors.csvRead")));
+    }
+
+    #[test]
+    fn deleting_an_account_drops_its_contacts_unless_shared() {
+        for (per_account, left) in [(true, 1), (false, 2)] {
+            let mut c = cfg();
+            c.settings.phonebook_per_account = per_account;
+            let (app, _dir) = app(c);
+            app.contacts.lock().unwrap().list = vec![contact("1", "a", "Anne", "20"), contact("2", "b", "Bob", "21")];
+            app.delete_account("a").unwrap();
+            assert_eq!(app.contacts.lock().unwrap().list.len(), left);
+        }
     }
 
     #[test]

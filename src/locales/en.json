@@ -258,7 +258,13 @@
         "autostartDev": "Starting with Windows cannot be changed from a development build",
         "autostartHklm": "Voxophone is still set to start for all users (HKLM registry): remove that entry as an administrator",
         "clearHistory": "Could not clear the history",
-        "removeHistory": "Could not remove the call from the log"
+        "removeHistory": "Could not remove the call from the log",
+        "contactName": "The name is required.",
+        "contactNumber": "Enter at least one number.",
+        "contactNumberInvalid": "Invalid number: {number}",
+        "saveContacts": "Could not save the phonebook",
+        "csvRead": "The file could not be read",
+        "csvColumns": "Columns not found: the first line must name at least a name and a number (e.g. Name;Company;Extension;Phone;Mobile)."
     },
     "ring": {
         "unreadable": "Custom ringtone unreadable, default ringtone used.",

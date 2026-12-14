@@ -1,4 +1,5 @@
-//! Accounts, settings and call history as JSON in the app data dir; passwords only in Windows Credential Manager.
+//! Accounts, settings, call history and contacts as JSON in the app data dir; passwords only in Windows Credential Manager.
+use crate::model::contacts::Contact;
 use crate::model::state::HistoryEntry;
 use serde::{de::DeserializeOwned, Deserialize, Deserializer, Serialize};
 use std::fs;
@@ -7,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 const CONFIG_FILE: &str = "accounts.json";
 const HISTORY_FILE: &str = "history.json";
+const CONTACTS_FILE: &str = "contacts.json";
 const HISTORY_MAX: usize = 200;
 
 /// Missing fields take `Account::new` defaults: a field added later must not send an older accounts.json to `.bak`.
@@ -168,6 +170,8 @@ pub struct Settings {
     pub noise_suppression: bool,
     /// UI language: "system" (Windows locale), "en" or "fr" (i18n::set_language).
     pub language: String,
+    /// Each account sees only its own contacts; false shares them all (model::contacts::Scope).
+    pub phonebook_per_account: bool,
 }
 
 pub const MAX_CALL_VOLUME: u16 = 200;
@@ -188,6 +192,7 @@ impl Default for Settings {
             speaker_volume: 100,
             ring_volume: 100,
             language: "system".into(),
+            phonebook_per_account: true,
         }
     }
 }
@@ -322,6 +327,15 @@ pub fn clear_history(dir: &Path, key: &str) -> io::Result<()> {
     edit_history(dir, |h| h.retain(|e| e.key != key))
 }
 
+/// The flag is true when the file exists but could not be read: saving over it would lose the contacts.
+pub fn load_contacts(dir: &Path) -> (Vec<Contact>, bool) {
+    read_json(&dir.join(CONTACTS_FILE))
+}
+
+pub fn save_contacts(dir: &Path, contacts: &[Contact]) -> io::Result<()> {
+    write_json(&dir.join(CONTACTS_FILE), &contacts)
+}
+
 pub trait Secrets: Send + Sync {
     fn get(&self, key: &str) -> Option<String>;
     fn set(&self, key: &str, pw: &str) -> Result<(), String>;
@@ -398,6 +412,7 @@ mod tests {
                 ring_volume: 60,
                 noise_suppression: false,
                 language: "en".into(),
+                phonebook_per_account: false,
             },
             ..Config::default()
         };
@@ -444,6 +459,7 @@ mod tests {
         assert!(s.keep_in_tray);
         assert!(s.show_on_call);
         assert!(s.noise_suppression);
+        assert!(s.phonebook_per_account);
         assert_eq!((s.mic_volume, s.speaker_volume, s.ring_volume), (100, 100, 100));
         assert!(d.path().join("accounts.json").exists(), "not moved to .bak");
     }
@@ -548,6 +564,40 @@ mod tests {
         fs::write(d.path().join("history.json"), "nope").unwrap();
         assert!(load_history(d.path()).is_empty());
         assert!(fs::read_dir(d.path()).unwrap().any(|e| e.unwrap().path().extension().is_some_and(|x| x == "bak")));
+    }
+
+    #[test]
+    fn contacts_roundtrip() {
+        let d = tempfile::tempdir().unwrap();
+        assert_eq!(load_contacts(d.path()), (vec![], false));
+        let list = vec![Contact {
+            id: "1".into(),
+            key: "a".into(),
+            name: "H\u{e9}l\u{e8}ne".into(),
+            company: "ACME".into(),
+            internal: "20".into(),
+            landline: "0211234567".into(),
+            mobile: "+41791112233".into(),
+        }];
+        save_contacts(d.path(), &list).unwrap();
+        assert_eq!(load_contacts(d.path()), (list, false));
+    }
+
+    #[test]
+    fn corrupt_contacts_are_backed_up() {
+        let d = tempfile::tempdir().unwrap();
+        fs::write(d.path().join("contacts.json"), "nope").unwrap();
+        assert_eq!(load_contacts(d.path()), (vec![], false));
+        let baks: Vec<_> = fs::read_dir(d.path()).unwrap().map(|e| e.unwrap().path()).filter(|p| p.extension().is_some_and(|x| x == "bak")).collect();
+        assert_eq!(baks.len(), 1);
+        assert_eq!(fs::read_to_string(&baks[0]).unwrap(), "nope");
+    }
+
+    #[test]
+    fn unreadable_contacts_block_save() {
+        let d = tempfile::tempdir().unwrap();
+        fs::create_dir(d.path().join("contacts.json")).unwrap();
+        assert_eq!(load_contacts(d.path()), (vec![], true));
     }
 
     #[test]

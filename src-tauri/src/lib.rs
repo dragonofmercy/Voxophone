@@ -73,6 +73,10 @@ pub fn run() {
             commands::get_history,
             commands::clear_history,
             commands::remove_history,
+            commands::get_contacts,
+            commands::save_contact,
+            commands::delete_contact,
+            commands::import_contacts,
             commands::open_window
         ])
         .build(tauri::generate_context!())
