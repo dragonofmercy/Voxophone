@@ -14,6 +14,9 @@ pub struct Contact {
     pub internal: String,
     pub landline: String,
     pub mobile: String,
+    /// Id of the directory it comes from; blank for a local contact.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub directory: String,
 }
 
 impl Contact {
@@ -28,11 +31,16 @@ pub struct Scope<'a> {
     /// Keys of the existing accounts.
     pub accounts: &'a [String],
     pub per_account: bool,
+    /// Ids of the directories ticked on the account `key`.
+    pub directories: &'a [String],
 }
 
 impl Scope<'_> {
-    /// Everything when shared; else its own contacts and those of a deleted account.
+    /// Everything when shared; else its own contacts, those of a deleted account and the ticked directories.
     pub fn sees(&self, c: &Contact) -> bool {
+        if !c.directory.is_empty() {
+            return !self.per_account || self.directories.contains(&c.directory);
+        }
         !self.per_account || c.key == self.key || !self.accounts.contains(&c.key)
     }
 }
@@ -68,10 +76,11 @@ pub fn match_key(number: &str) -> String {
     }
 }
 
-/// The contacts the scope sees, its own account first: the order in which names are looked up.
+/// The contacts the scope sees in the order names are looked up: its own, the other local ones, the directories'.
 fn visible<'a>(contacts: &'a [Contact], scope: &'a Scope) -> impl Iterator<Item = &'a Contact> {
-    let own = contacts.iter().filter(|c| c.key == scope.key);
-    own.chain(contacts.iter().filter(|c| c.key != scope.key && scope.sees(c)))
+    let own = contacts.iter().filter(|c| c.directory.is_empty() && c.key == scope.key);
+    let others = contacts.iter().filter(|c| c.directory.is_empty() && c.key != scope.key && scope.sees(c));
+    own.chain(others).chain(contacts.iter().filter(|c| !c.directory.is_empty() && scope.sees(c)))
 }
 
 /// Name of the contact owning `number`, the first one `visible` gives. For many numbers, use `name_index`.
@@ -335,13 +344,13 @@ pub fn parse_csv(bytes: &[u8]) -> Option<(Vec<Contact>, usize)> {
 }
 
 /// Adds imported rows to the contacts the scope sees; a row with the same name and company (case-insensitive) updates
-/// that contact's numbers instead. Returns (added, updated).
+/// that contact's numbers instead; directory contacts are never touched. Returns (added, updated).
 pub fn merge(contacts: &mut Vec<Contact>, scope: &Scope, rows: Vec<Contact>) -> (usize, usize) {
     let identity = |c: &Contact| (c.name.trim().to_lowercase(), c.company.trim().to_lowercase());
     let mut index = HashMap::new();
     // Its own contacts first, as in `visible`.
     for own in [true, false] {
-        for (i, c) in contacts.iter().enumerate().filter(|(_, c)| (c.key == scope.key) == own && scope.sees(c)) {
+        for (i, c) in contacts.iter().enumerate().filter(|(_, c)| c.directory.is_empty() && (c.key == scope.key) == own && scope.sees(c)) {
             index.entry(identity(c)).or_insert(i);
         }
     }
@@ -426,7 +435,12 @@ mod tests {
             contact("b", "OnlyB", "", "", "0799999999"),
         ];
         let accounts = vec!["a".to_string(), "b".to_string()];
-        let scope = |key, per_account| Scope { key, accounts: &accounts, per_account };
+        let scope = |key, per_account| Scope {
+            key,
+            accounts: &accounts,
+            per_account,
+            directories: &[],
+        };
         assert_eq!(contact_name(&contacts, &scope("a", true), "0041211234567").as_deref(), Some("Alice"));
         assert_eq!(contact_name(&contacts, &scope("b", true), "0041211234567").as_deref(), Some("Bob"));
         assert_eq!(contact_name(&contacts, &scope("b", false), "0041211234567").as_deref(), Some("Bob"));
@@ -528,6 +542,7 @@ mod tests {
             key: "a",
             accounts: &accounts,
             per_account: true,
+            directories: &[],
         };
         let mut contacts = vec![contact("a", "Anne", "20", "", "0791112233")];
         assert_eq!(merge(&mut contacts, &scope, rows), (0, 0));
@@ -606,6 +621,7 @@ mod tests {
             key: "a",
             accounts: &accounts,
             per_account: true,
+            directories: &[],
         };
         assert_eq!(merge(&mut contacts, &scope_a, vec![row()]), (0, 1));
         assert_eq!(contacts.len(), 1);
@@ -616,6 +632,7 @@ mod tests {
             key: "b",
             accounts: &accounts,
             per_account: true,
+            directories: &[],
         };
         assert_eq!(merge(&mut contacts, &scope_b, vec![row()]), (1, 0));
         assert_eq!(contacts.len(), 2);
@@ -630,6 +647,7 @@ mod tests {
             key: "a",
             accounts: &accounts,
             per_account: true,
+            directories: &[],
         };
         let mut contacts = vec![];
         let rows = vec![contact("", "Anne", "20", "", ""), contact("", " ANNE ", "", "", "0791112233")];
@@ -645,6 +663,7 @@ mod tests {
             key: "a",
             accounts: &accounts,
             per_account: false,
+            directories: &[],
         };
         let mut contacts = vec![contact("b", "Bob", "21", "", "")];
         assert_eq!(merge(&mut contacts, &scope, vec![contact("", "Bob", "22", "", "")]), (0, 1));
@@ -658,9 +677,89 @@ mod tests {
             key: "a",
             accounts: &accounts,
             per_account: false,
+            directories: &[],
         };
         let mut contacts = vec![contact("b", "Bob", "21", "", ""), contact("a", "Bob", "21", "", "")];
         assert_eq!(merge(&mut contacts, &scope, vec![contact("", "Bob", "22", "", "")]), (0, 1));
         assert_eq!(contacts, [contact("b", "Bob", "21", "", ""), contact("a", "Bob", "22", "", "")]);
+    }
+
+    fn dir_contact(directory: &str, name: &str, landline: &str) -> Contact {
+        Contact {
+            name: name.into(),
+            landline: landline.into(),
+            directory: directory.into(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn scope_sees_ticked_directories() {
+        let accounts = vec!["a".to_string(), "b".to_string()];
+        let (d1, none) = (vec!["d1".to_string()], vec![]);
+        let c = dir_contact("d1", "Dora", "021");
+        let sees = |key, directories: &[String], per_account| {
+            Scope {
+                key,
+                accounts: &accounts,
+                per_account,
+                directories,
+            }
+            .sees(&c)
+        };
+        assert!(sees("a", &d1, true));
+        assert!(!sees("b", &none, true));
+        assert!(!sees("b", &["d2".to_string()], true));
+        assert!(sees("b", &none, false));
+        // A blank key is not a deleted account for a directory contact.
+        assert!(!Scope {
+            key: "a",
+            accounts: &accounts,
+            per_account: true,
+            directories: &none
+        }
+        .sees(&c));
+    }
+
+    #[test]
+    fn directory_names_come_last() {
+        let accounts = vec!["a".to_string(), "b".to_string()];
+        let d1 = vec!["d1".to_string()];
+        let n = "0211234567";
+        let contacts = [dir_contact("d1", "Dir", n), contact("b", "Other", "", n, ""), contact("a", "Own", "", n, "")];
+        let scope = Scope {
+            key: "a",
+            accounts: &accounts,
+            per_account: false,
+            directories: &d1,
+        };
+        let key = match_key(n);
+        for (list, want) in [(&contacts[..], "Own"), (&contacts[..2], "Other"), (&contacts[..1], "Dir")] {
+            assert_eq!(contact_name(list, &scope, n).as_deref(), Some(want));
+            assert_eq!(name_index(list, &scope)[&key], want);
+        }
+    }
+
+    #[test]
+    fn merge_never_touches_directories() {
+        let accounts = vec!["a".to_string()];
+        let d1 = vec!["d1".to_string()];
+        let scope = Scope {
+            key: "a",
+            accounts: &accounts,
+            per_account: false,
+            directories: &d1,
+        };
+        for per_account in [false, true] {
+            let mut contacts = vec![dir_contact("d1", "Dora", "021")];
+            let row = Contact {
+                name: "Dora".into(),
+                mobile: "079".into(),
+                ..Default::default()
+            };
+            assert_eq!(merge(&mut contacts, &Scope { per_account, ..scope }, vec![row]), (1, 0));
+            assert_eq!(contacts[0], dir_contact("d1", "Dora", "021"));
+            assert_eq!((contacts[1].key.as_str(), contacts[1].directory.as_str()), ("a", ""));
+        }
     }
 }

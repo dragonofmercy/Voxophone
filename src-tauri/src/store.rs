@@ -27,6 +27,8 @@ pub struct Account {
     #[serde(alias = "blf", deserialize_with = "hotkeys_compat")]
     pub hotkeys: Vec<Hotkey>,
     pub is_default: bool,
+    /// Ids of the directories whose contacts this account sees.
+    pub directories: Vec<String>,
 }
 
 /// A button of the account's 4-column grid, at its cell (row-major, 0-based; gaps allowed).
@@ -144,6 +146,7 @@ impl Account {
             voicemail_number: "*97".into(),
             hotkeys: Vec::new(),
             is_default: false,
+            directories: Vec::new(),
         }
     }
 }
@@ -211,11 +214,39 @@ pub fn volume_level(percent: u16, max: u16) -> f32 {
     f32::from(percent.min(max)) / 100.0
 }
 
+/// A third-party source of contacts, shared by the accounts that tick it.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Directory {
+    pub id: String,
+    pub name: String,
+    pub kind: DirectoryKind,
+    pub server: String,
+    /// None = the Windows session.
+    pub username: Option<String>,
+    pub folders: Vec<DirectoryFolder>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum DirectoryKind {
+    #[default]
+    Exchange,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DirectoryFolder {
+    pub id: String,
+    pub path: String,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Config {
     pub accounts: Vec<Account>,
     pub settings: Settings,
+    pub directories: Vec<Directory>,
     /// The config file exists but could not be read or backed up: `save` refuses to overwrite it.
     #[serde(skip)]
     pub save_blocked: bool,
@@ -332,8 +363,10 @@ pub fn load_contacts(dir: &Path) -> (Vec<Contact>, bool) {
     read_json(&dir.join(CONTACTS_FILE))
 }
 
+/// Local contacts only: a directory contact never reaches the file.
 pub fn save_contacts(dir: &Path, contacts: &[Contact]) -> io::Result<()> {
-    write_json(&dir.join(CONTACTS_FILE), &contacts)
+    let local: Vec<&Contact> = contacts.iter().filter(|c| c.directory.is_empty()).collect();
+    write_json(&dir.join(CONTACTS_FILE), &local)
 }
 
 pub trait Secrets: Send + Sync {
@@ -414,10 +447,45 @@ mod tests {
                 language: "en".into(),
                 phonebook_per_account: false,
             },
+            directories: vec![Directory {
+                id: "d1".into(),
+                name: "Company".into(),
+                kind: DirectoryKind::Exchange,
+                server: "mail.example.com".into(),
+                username: Some("user".into()),
+                folders: vec![DirectoryFolder { id: "f1".into(), path: "Public/Phones".into() }],
+            }],
             ..Config::default()
         };
         save(d.path(), &cfg).unwrap();
         assert_eq!(load(d.path()), cfg);
+    }
+
+    #[test]
+    fn older_file_without_directories_loads() {
+        let d = tempfile::tempdir().unwrap();
+        fs::write(d.path().join("accounts.json"), r#"{"accounts":[{"key":"k","extension":"101"}],"settings":{}}"#).unwrap();
+        let cfg = load(d.path());
+        assert_eq!(cfg.accounts.len(), 1);
+        assert!(cfg.accounts[0].directories.is_empty() && cfg.directories.is_empty());
+    }
+
+    #[test]
+    fn directory_contacts_are_not_saved() {
+        let d = tempfile::tempdir().unwrap();
+        let local = Contact {
+            id: "l".into(),
+            name: "Local".into(),
+            ..Default::default()
+        };
+        let remote = Contact {
+            id: "r".into(),
+            name: "Remote".into(),
+            directory: "d1".into(),
+            ..Default::default()
+        };
+        save_contacts(d.path(), &[local.clone(), remote]).unwrap();
+        assert_eq!(load_contacts(d.path()), (vec![local], false));
     }
 
     #[test]
@@ -578,6 +646,7 @@ mod tests {
             internal: "20".into(),
             landline: "0211234567".into(),
             mobile: "+41791112233".into(),
+            ..Default::default()
         }];
         save_contacts(d.path(), &list).unwrap();
         assert_eq!(load_contacts(d.path()), (list, false));

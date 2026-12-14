@@ -209,6 +209,7 @@ impl App {
     /// Adds the contact (blank or unknown id) or replaces it, keeping the account it was created on.
     pub fn save_contact(&self, contact: Contact) -> Result<Vec<Contact>, String> {
         let mut contact = check_contact(contact)?;
+        contact.directory.clear();
         if contact.id.trim().is_empty() {
             contact.id = uuid::Uuid::new_v4().to_string();
         }
@@ -235,9 +236,9 @@ impl App {
 
     /// Merges the CSV file at `path` into the contacts the account `key` sees.
     pub fn import_contacts(&self, key: &str, path: &str) -> Result<ImportResult, String> {
-        let (accounts, per_account) = {
+        let (accounts, per_account, directories) = {
             let cfg = self.cfg.lock().unwrap();
-            (account_keys(&cfg), cfg.settings.phonebook_per_account)
+            (account_keys(&cfg), cfg.settings.phonebook_per_account, account_directories(&cfg, key).to_vec())
         };
         if !accounts.iter().any(|a| a == key) {
             return Err(t("errors.unknownAccount"));
@@ -247,7 +248,12 @@ impl App {
             t("errors.csvRead")
         })?;
         let (rows, skipped) = contacts::parse_csv(&bytes).ok_or_else(|| t("errors.csvColumns"))?;
-        let scope = Scope { key, accounts: &accounts, per_account };
+        let scope = Scope {
+            key,
+            accounts: &accounts,
+            per_account,
+            directories: &directories,
+        };
         self.update_contacts(|list| {
             let (added, updated) = contacts::merge(list, &scope, rows);
             Ok(ImportResult { contacts: list.clone(), added, updated, skipped })
@@ -501,6 +507,11 @@ pub fn hotkey_name(accounts: &[Account], key: &str, number: &str) -> Option<Stri
     hotkeys.filter(|h| h.kind != HotkeyKind::Separator && h.target.trim() == number).map(|h| h.name.trim()).find(|n| !n.is_empty()).map(String::from)
 }
 
+/// Ids of the directories ticked on the account `key`.
+fn account_directories<'a>(cfg: &'a Config, key: &str) -> &'a [String] {
+    cfg.accounts.iter().find(|a| a.key == key).map_or(&[], |a| &a.directories)
+}
+
 fn account_keys(cfg: &Config) -> Vec<String> {
     cfg.accounts.iter().map(|a| a.key.clone()).collect()
 }
@@ -512,6 +523,7 @@ fn call_name(cfg: &Config, contacts: &[Contact], key: &str, number: &str) -> Opt
             key,
             accounts: &account_keys(cfg),
             per_account: cfg.settings.phonebook_per_account,
+            directories: account_directories(cfg, key),
         };
         contacts::contact_name(contacts, &scope, number)
     })
@@ -533,6 +545,7 @@ pub fn name_history(cfg: &Config, contacts: &[Contact], history: &mut [HistoryEn
                     key: &e.key,
                     accounts: &accounts,
                     per_account: cfg.settings.phonebook_per_account,
+                    directories: account_directories(cfg, &e.key),
                 };
                 contacts::name_index(contacts, &scope)
             });
