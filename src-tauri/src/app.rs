@@ -7,6 +7,7 @@ use crate::ring::Ringer;
 use crate::sip::{AccountCfg, SipCommand, SipEngine, SipEvent};
 use crate::store::{self, Account, Config, Hotkey, HotkeyKind, KeyringSecrets, Secrets, Settings};
 use crate::tray;
+use std::collections::HashMap;
 use std::net::{IpAddr, UdpSocket};
 use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver};
@@ -520,12 +521,22 @@ fn call_name(cfg: &Config, contacts: &[Contact], key: &str, number: &str) -> Opt
 /// Names the entries when read: voicemail calls saved before they were named, and contacts added or renamed since the call.
 /// An entry with a hotkey label keeps its saved name.
 pub fn name_history(cfg: &Config, contacts: &[Contact], history: &mut [HistoryEntry]) {
+    let accounts = account_keys(cfg);
+    let mut names = HashMap::new();
     for e in history {
         if is_voicemail(&cfg.accounts, e) {
             e.name = t("recents.voicemail");
         } else if hotkey_name(&cfg.accounts, &e.key, &e.remote).is_none() {
-            if let Some(name) = call_name(cfg, contacts, &e.key, &e.remote) {
-                e.name = name;
+            let index = names.entry(e.key.clone()).or_insert_with(|| {
+                let scope = Scope {
+                    key: &e.key,
+                    accounts: &accounts,
+                    per_account: cfg.settings.phonebook_per_account,
+                };
+                contacts::name_index(contacts, &scope)
+            });
+            if let Some(name) = index.get(&contacts::match_key(&e.remote)) {
+                e.name = name.clone();
             }
         }
     }

@@ -1,6 +1,7 @@
 //! Phonebook: contact numbers, who an account sees, name lookup and CSV import. Pure, no I/O.
 
 use serde::{Deserialize, Serialize};
+use std::collections::{hash_map::Entry, HashMap};
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 #[serde(rename_all = "camelCase", default)]
@@ -67,18 +68,30 @@ pub fn match_key(number: &str) -> String {
     }
 }
 
-/// Name of the contact owning `number`, among those the scope sees, its own account first.
+/// The contacts the scope sees, its own account first: the order in which names are looked up.
+fn visible<'a>(contacts: &'a [Contact], scope: &'a Scope) -> impl Iterator<Item = &'a Contact> {
+    let own = contacts.iter().filter(|c| c.key == scope.key);
+    own.chain(contacts.iter().filter(|c| c.key != scope.key && scope.sees(c)))
+}
+
+/// Name of the contact owning `number`, the first one `visible` gives. For many numbers, use `name_index`.
 pub fn contact_name(contacts: &[Contact], scope: &Scope, number: &str) -> Option<String> {
     let key = match_key(number);
     if key.is_empty() {
         return None;
     }
-    let visible = || contacts.iter().filter(|c| scope.sees(c));
-    visible()
-        .filter(|c| c.key == scope.key)
-        .chain(visible().filter(|c| c.key != scope.key))
-        .find(|c| c.numbers().iter().any(|n| match_key(n) == key))
-        .map(|c| c.name.clone())
+    visible(contacts, scope).find(|c| c.numbers().iter().any(|n| match_key(n) == key)).map(|c| c.name.clone())
+}
+
+/// `contact_name` for every known number, by `match_key`.
+pub fn name_index(contacts: &[Contact], scope: &Scope) -> HashMap<String, String> {
+    let mut index = HashMap::new();
+    for c in visible(contacts, scope) {
+        for key in c.numbers().map(match_key).into_iter().filter(|k| !k.is_empty()) {
+            index.entry(key).or_insert_with(|| c.name.clone());
+        }
+    }
+    index
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -229,11 +242,16 @@ pub fn parse_csv(bytes: &[u8]) -> Option<(Vec<Contact>, usize)> {
 /// Adds imported rows to the contacts the scope sees; a row with the same name and company (case-insensitive) updates
 /// that contact's numbers instead. Returns (added, updated).
 pub fn merge(contacts: &mut Vec<Contact>, scope: &Scope, rows: Vec<Contact>) -> (usize, usize) {
-    let same = |a: &Contact, b: &Contact| a.name.trim().to_lowercase() == b.name.trim().to_lowercase() && a.company.trim().to_lowercase() == b.company.trim().to_lowercase();
+    let identity = |c: &Contact| (c.name.trim().to_lowercase(), c.company.trim().to_lowercase());
+    let mut index = HashMap::new();
+    for (i, c) in contacts.iter().enumerate().filter(|(_, c)| scope.sees(c)) {
+        index.entry(identity(c)).or_insert(i);
+    }
     let (mut added, mut updated) = (0, 0);
     for row in rows {
-        match contacts.iter_mut().find(|c| scope.sees(c) && same(c, &row)) {
-            Some(c) => {
+        match index.entry(identity(&row)) {
+            Entry::Occupied(at) => {
+                let c = &mut contacts[*at.get()];
                 let mut changed = false;
                 for (field, new) in [(&mut c.internal, row.internal), (&mut c.landline, row.landline), (&mut c.mobile, row.mobile)] {
                     if !new.is_empty() && *field != new {
@@ -243,7 +261,8 @@ pub fn merge(contacts: &mut Vec<Contact>, scope: &Scope, rows: Vec<Contact>) -> 
                 }
                 updated += usize::from(changed);
             }
-            None => {
+            Entry::Vacant(slot) => {
+                slot.insert(contacts.len());
                 contacts.push(Contact {
                     id: uuid::Uuid::new_v4().to_string(),
                     key: scope.key.to_string(),
@@ -320,6 +339,12 @@ mod tests {
             assert_eq!(contact_name(&contacts, &scope("a", per_account), "30").as_deref(), Some("Old"));
             assert_eq!(contact_name(&contacts, &scope("b", per_account), "30").as_deref(), Some("Old"));
             assert_eq!(contact_name(&contacts, &scope("a", per_account), ""), None);
+            for key in ["a", "b"] {
+                let index = name_index(&contacts, &scope(key, per_account));
+                for number in ["0041211234567", "0799999999", "30", "31", ""] {
+                    assert_eq!(index.get(&match_key(number)).cloned(), contact_name(&contacts, &scope(key, per_account), number), "{key} {per_account} {number}");
+                }
+            }
         }
     }
 
@@ -409,5 +434,33 @@ mod tests {
         assert_eq!(contacts.len(), 2);
         assert_eq!(contacts[1].key, "b");
         assert!(!contacts[1].id.is_empty());
+    }
+
+    #[test]
+    fn merge_row_repeated_in_the_file_updates_the_added_contact() {
+        let accounts = vec!["a".to_string()];
+        let scope = Scope {
+            key: "a",
+            accounts: &accounts,
+            per_account: true,
+        };
+        let mut contacts = vec![];
+        let rows = vec![contact("", "Anne", "20", "", ""), contact("", " ANNE ", "", "", "0791112233")];
+        assert_eq!(merge(&mut contacts, &scope, rows), (1, 1));
+        assert_eq!(contacts.len(), 1);
+        assert_eq!((contacts[0].name.as_str(), contacts[0].internal.as_str(), contacts[0].mobile.as_str()), ("Anne", "20", "0791112233"));
+    }
+
+    #[test]
+    fn merge_shared_updates_the_contact_of_another_account() {
+        let accounts = vec!["a".to_string(), "b".to_string()];
+        let scope = Scope {
+            key: "a",
+            accounts: &accounts,
+            per_account: false,
+        };
+        let mut contacts = vec![contact("b", "Bob", "21", "", "")];
+        assert_eq!(merge(&mut contacts, &scope, vec![contact("", "Bob", "22", "", "")]), (0, 1));
+        assert_eq!(contacts, [contact("b", "Bob", "22", "", "")]);
     }
 }
