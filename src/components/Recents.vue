@@ -22,7 +22,7 @@ function clear() {
     if (store.account) store.run(clearHistory(store.account.key));
 }
 
-const when = (ms: number) => new Date(ms).toLocaleString(i18n.global.locale.value, { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+const when = (ms: number) => new Date(ms).toLocaleString(i18n.global.locale.value, { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const kind = (e: HistoryEntry) => (!e.incoming ? t("recents.outgoing") : e.answered ? t("recents.incoming") : t("recents.missed"));
 const missed = (e: HistoryEntry) => e.incoming && !e.answered;
 const direction = (e: HistoryEntry) => (!e.incoming ? "out" : e.answered ? "in" : "missed");
