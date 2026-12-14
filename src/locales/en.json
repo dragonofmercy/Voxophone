@@ -47,6 +47,8 @@
         "authUser": "Authentication username",
         "pickupPrefix": "Pickup prefix",
         "voicemailNumber": "Voicemail number",
+        "directories": "Directories",
+        "directoriesShared": "The phonebook is shared by all accounts: every directory is visible.",
         "errors": {
             "extension": "The extension is required and may only contain digits.",
             "password": "The password is required.",
@@ -54,6 +56,26 @@
             "pickupPrefix": "The pickup prefix is required.",
             "voicemailNumber": "The voicemail number is required."
         }
+    },
+    "directoryForm": {
+        "titleNew": "New directory",
+        "titleEdit": "Edit directory",
+        "name": "Name",
+        "kind": "Type",
+        "exchange": "Exchange (public folder)",
+        "server": "Server",
+        "serverPlaceholder": "mail.example.com",
+        "signIn": "Sign-in",
+        "session": "Windows session",
+        "credentials": "User name and password",
+        "username": "User name",
+        "password": "Password",
+        "passwordUnchanged": "Unchanged",
+        "folders": "Folders",
+        "loadFolders": "Load folders",
+        "loading": "Loading folders...",
+        "noFolders": "No contact folder on this server.",
+        "items": "empty | {count} item | {count} items"
     },
     "hotkeys": {
         "title": "Hotkeys",
@@ -206,6 +228,7 @@
             "general": "General",
             "audio": "Audio",
             "accounts": "Accounts",
+            "directories": "Directories",
             "advanced": "Advanced",
             "about": "About"
         },
@@ -253,6 +276,16 @@
             "removeMessage": "Delete the account {name}?",
             "removeDetail": "Its password, call history and contacts will also be deleted.",
             "removeDetailShared": "Its password and call history will also be deleted. Its contacts stay in the shared phonebook."
+        },
+        "directories": {
+            "none": "No directory configured",
+            "add": "Add a directory",
+            "update": "Update",
+            "updating": "Updating...",
+            "updatedToday": "No contacts, updated at {time} | {count} contact, updated at {time} | {count} contacts, updated at {time}",
+            "updated": "No contacts, updated on {date} at {time} | {count} contact, updated on {date} at {time} | {count} contacts, updated on {date} at {time}",
+            "removeMessage": "Delete the directory {name}?",
+            "removeDetail": "Its contacts will no longer be visible in Voxophone. Nothing is deleted on the server."
         },
         "about": {
             "version": "Version {version}",

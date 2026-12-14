@@ -9,6 +9,7 @@ import FieldLabel from "./ui/FieldLabel.vue";
 import Input from "./ui/Input.vue";
 import SettingsPane from "./ui/SettingsPane.vue";
 import Card from "./ui/Card.vue";
+import Checkbox from "./ui/Checkbox.vue";
 import Collapse from "./ui/Collapse.vue";
 import Alert from "./ui/Alert.vue";
 
@@ -19,6 +20,10 @@ const isNew = !a.key;
 const auth = ref(a.authUser ?? "");
 // Never prefilled, never logged: blank on edit keeps the stored password.
 const password = ref("");
+
+function tick(id: string, on: boolean) {
+    a.directories = on ? [...a.directories, id] : a.directories.filter((d) => d !== id);
+}
 
 function close() {
     store.error = null;
@@ -102,6 +107,19 @@ function submit() {
                         </div>
                     </Collapse>
                     <HotkeyEditor v-model:hotkeys="a.hotkeys" />
+                    <div v-if="store.config.directories.length" role="group" :aria-label="t('accountForm.directories')" class="flex flex-col gap-2">
+                        <FieldLabel class="mb-0">{{ t("accountForm.directories") }}</FieldLabel>
+                        <!-- Shared phonebook: all shown ticked, the account keeps its own ticks. -->
+                        <p v-if="!store.config.settings.phonebookPerAccount" class="m-0 text-sm text-muted">{{ t("accountForm.directoriesShared") }}</p>
+                        <Checkbox
+                            v-for="d in store.config.directories"
+                            :key="d.id"
+                            :model-value="!store.config.settings.phonebookPerAccount || a.directories.includes(d.id)"
+                            :disabled="!store.config.settings.phonebookPerAccount"
+                            @update:model-value="(on: boolean) => tick(d.id, on)"
+                            >{{ d.name }}</Checkbox
+                        >
+                    </div>
                     <Alert variant="error" v-if="store.error">{{ store.error }}</Alert>
                 </div>
                 <div class="flex justify-between gap-2">

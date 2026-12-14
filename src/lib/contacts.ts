@@ -17,11 +17,12 @@ export const numbers = (c: Contact) =>
         ] as const
     ).filter((n) => n.number);
 
-/** Contacts an account sees (Scope::sees): all when shared, else its own and those of a deleted account; sorted by name. */
+/** Contacts an account sees (Scope::sees): all when shared, else its own, those of a deleted account and of the ticked directories; sorted by name. */
 export function visible(key: string): Contact[] {
     const keys = store.config.accounts.map((a) => a.key);
+    const ticked = store.config.accounts.find((a) => a.key === key)?.directories ?? [];
     const perAccount = store.config.settings.phonebookPerAccount;
-    return store.contacts.filter((c) => !perAccount || c.key === key || !keys.includes(c.key)).sort((a, b) => a.name.localeCompare(b.name, store.app.locale));
+    return store.contacts.filter((c) => !perAccount || (c.directory ? ticked.includes(c.directory) : c.key === key || !keys.includes(c.key))).sort((a, b) => a.name.localeCompare(b.name, store.app.locale));
 }
 
 const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();

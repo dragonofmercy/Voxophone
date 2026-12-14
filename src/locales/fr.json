@@ -47,6 +47,8 @@
         "authUser": "Identifiant d'authentification",
         "pickupPrefix": "Préfixe d'interception",
         "voicemailNumber": "Numéro de la messagerie vocale",
+        "directories": "Annuaires",
+        "directoriesShared": "L'annuaire est commun à tous les comptes : tous les annuaires sont visibles.",
         "errors": {
             "extension": "Le poste est obligatoire et ne doit contenir que des chiffres.",
             "password": "Le mot de passe est obligatoire.",
@@ -54,6 +56,26 @@
             "pickupPrefix": "Le préfixe d'interception est obligatoire.",
             "voicemailNumber": "Le numéro de la messagerie vocale est obligatoire."
         }
+    },
+    "directoryForm": {
+        "titleNew": "Nouvel annuaire",
+        "titleEdit": "Modifier l'annuaire",
+        "name": "Nom",
+        "kind": "Type",
+        "exchange": "Exchange (dossier public)",
+        "server": "Serveur",
+        "serverPlaceholder": "mail.exemple.com",
+        "signIn": "Connexion",
+        "session": "Session Windows",
+        "credentials": "Identifiant et mot de passe",
+        "username": "Identifiant",
+        "password": "Mot de passe",
+        "passwordUnchanged": "Inchangé",
+        "folders": "Dossiers",
+        "loadFolders": "Charger les dossiers",
+        "loading": "Chargement des dossiers...",
+        "noFolders": "Aucun dossier de contacts sur ce serveur.",
+        "items": "vide | {count} élément | {count} éléments"
     },
     "hotkeys": {
         "title": "Hotkeys",
@@ -206,6 +228,7 @@
             "general": "Général",
             "audio": "Audio",
             "accounts": "Comptes",
+            "directories": "Annuaires",
             "advanced": "Avancé",
             "about": "À propos"
         },
@@ -253,6 +276,16 @@
             "removeMessage": "Supprimer le compte {name} ?",
             "removeDetail": "Son mot de passe, son journal et ses contacts seront aussi supprimés.",
             "removeDetailShared": "Son mot de passe et son journal seront aussi supprimés. Ses contacts restent dans l'annuaire commun."
+        },
+        "directories": {
+            "none": "Aucun annuaire configuré",
+            "add": "Ajouter un annuaire",
+            "update": "Mettre à jour",
+            "updating": "Mise à jour...",
+            "updatedToday": "Aucun contact, mis à jour à {time} | {count} contact, mis à jour à {time} | {count} contacts, mis à jour à {time}",
+            "updated": "Aucun contact, mis à jour le {date} à {time} | {count} contact, mis à jour le {date} à {time} | {count} contacts, mis à jour le {date} à {time}",
+            "removeMessage": "Supprimer l'annuaire {name} ?",
+            "removeDetail": "Ses contacts ne seront plus visibles dans Voxophone. Rien n'est supprimé sur le serveur."
         },
         "about": {
             "version": "Version {version}",

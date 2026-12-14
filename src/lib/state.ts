@@ -4,7 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { markRaw, reactive } from "vue";
 import { getConfig, getContacts, getHistory, getState, openWindow } from "./api";
 import { setLocale, t } from "./i18n";
-import type { Account, AppState, BlfState, Config, Contact, EndedView, HistoryEntry } from "./types";
+import type { Account, AppState, BlfState, Config, Contact, Directory, EndedView, HistoryEntry } from "./types";
 
 /** How long the call panel stays on a busy or declined call. */
 const ENDED_MS = 3000;
@@ -24,7 +24,7 @@ export function duration(s: number) {
 export const view = getCurrentWindow().label;
 
 class Store {
-    app: AppState = { accounts: [], calls: [], blf: [], waiting: null, failedDials: 0, ringError: null, ended: null, locale: "en" };
+    app: AppState = { accounts: [], calls: [], blf: [], waiting: null, failedDials: 0, ringError: null, ended: null, directories: [], locale: "en" };
     config: Config = {
         accounts: [],
         settings: {
@@ -42,9 +42,10 @@ class Store {
             ringVolume: 100,
             language: "system",
         },
+        directories: [],
     };
     history: HistoryEntry[] = [];
-    /** Contacts of all accounts (main window only), replaced by the results of the mutating commands. */
+    /** Contacts of all accounts and directories (main window only), replaced by the results of the mutating commands. */
     contacts: Contact[] = [];
     /** Tab under the call strip. */
     tab: "recents" | "contacts" = "recents";
@@ -68,6 +69,8 @@ class Store {
     private endedAt: number | null | undefined = undefined;
     /** Account being edited (blank key = new account) in AccountForm. */
     form: Account | null = null;
+    /** Directory being edited (blank id = new) in DirectoryForm. */
+    directory: Directory | null = null;
 
     /** The account picked in the account bar (the default one): its hotkeys and history are shown. */
     get account() {
@@ -103,12 +106,20 @@ class Store {
         return c && c.incoming && ["calling", "ringing", "early"].includes(c.phase) ? c : null;
     }
 
-    /** Resolves to the unlisten function of the `state` subscription. */
+    /** Resolves to the unlisten function of the subscriptions. */
     async init() {
-        const unlisten = await listen<AppState>("state", (e) => this.apply(e.payload));
+        const unlisten = [await listen<AppState>("state", (e) => this.apply(e.payload))];
         getState().then((s) => this.apply(s), this.fail);
-        if (view === "main") getContacts().then((c) => (this.contacts = c), this.fail);
-        return unlisten;
+        if (view === "main") {
+            // Sent when the contacts of a directory changed.
+            unlisten.push(await listen("contacts", () => this.loadContacts()));
+            this.loadContacts();
+        }
+        return () => unlisten.forEach((f) => f());
+    }
+
+    private loadContacts() {
+        getContacts().then((c) => (this.contacts = c), this.fail);
     }
 
     // shortcut: history and config are re-read on every state event (both small and local); add a dedicated event if BLF traffic makes this noticeable.
@@ -138,7 +149,7 @@ class Store {
             const keys = c.accounts.map((a) => a.key).join("\n");
             if (view === "main" && keys !== this.contactKeys) {
                 // The first config only records the keys: init() reads the contacts.
-                if (this.contactKeys !== null) getContacts().then((l) => (this.contacts = l), this.fail);
+                if (this.contactKeys !== null) this.loadContacts();
                 this.contactKeys = keys;
             }
             // First launch with no account: the main window opens the settings window on Comptes, which opens the form.
@@ -160,7 +171,15 @@ class Store {
     /** Opens AccountForm on a copy of `a`, or on a new account. */
     editAccount(a?: Account) {
         this.error = null;
-        this.form = a ? { ...a, hotkeys: a.hotkeys.map((e) => ({ ...e })) } : { key: "", displayName: "", extension: "", authUser: null, server: "", pickupPrefix: "**", voicemailNumber: "*97", hotkeys: [], isDefault: false };
+        this.form = a
+            ? { ...a, hotkeys: a.hotkeys.map((e) => ({ ...e })), directories: [...a.directories] }
+            : { key: "", displayName: "", extension: "", authUser: null, server: "", pickupPrefix: "**", voicemailNumber: "*97", hotkeys: [], isDefault: false, directories: [] };
+    }
+
+    /** Opens DirectoryForm on a copy of `d`, or on a new directory. */
+    editDirectory(d?: Directory) {
+        this.error = null;
+        this.directory = d ? { ...d } : { id: "", name: "", kind: "exchange", server: "", username: null, folders: [] };
     }
 
     toggleKeypad() {

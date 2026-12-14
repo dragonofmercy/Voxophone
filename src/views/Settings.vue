@@ -1,10 +1,39 @@
 <script setup lang="ts">
-import { AppWindow, BookUser, Languages, AudioLines, AudioWaveform, PanelBottom, Info, Mic, Music, Network, Play, Plus, Square, Power, Scale, SlidersHorizontal, Speaker, UserRound, Volume2, Wrench, Star, Trash, UserPen, PhoneCall } from "@lucide/vue";
+import {
+    AppWindow,
+    BookUser,
+    Languages,
+    AudioLines,
+    AudioWaveform,
+    Library,
+    PanelBottom,
+    Info,
+    Mic,
+    Music,
+    Network,
+    Pencil,
+    Play,
+    Plus,
+    RefreshCw,
+    Square,
+    Power,
+    Scale,
+    SlidersHorizontal,
+    Speaker,
+    UserRound,
+    Volume2,
+    Wrench,
+    Star,
+    Trash,
+    UserPen,
+    PhoneCall,
+} from "@lucide/vue";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { computed, nextTick, onMounted, onUnmounted, ref, watchEffect } from "vue";
 import AccountForm from "../components/AccountForm.vue";
+import DirectoryForm from "../components/DirectoryForm.vue";
 import Button from "../components/ui/Button.vue";
 import ConfirmDialog from "../components/ui/ConfirmDialog.vue";
 import ErrorMessage from "../components/ui/ErrorMessage.vue";
@@ -18,16 +47,17 @@ import SettingsPane from "../components/ui/SettingsPane.vue";
 import SettingsRow from "../components/ui/SettingsRow.vue";
 import Slider from "../components/ui/Slider.vue";
 import Switch from "../components/ui/Switch.vue";
-import { deleteAccount, listAudioDevices, previewVolumes, saveSettings, setDefaultAccount, stopRingTest, testRing } from "../lib/api";
+import { deleteAccount, deleteDirectory, listAudioDevices, previewVolumes, saveSettings, setDefaultAccount, stopRingTest, testRing, updateDirectory } from "../lib/api";
 import logo from "../assets/logo.svg";
-import { t } from "../lib/i18n";
+import { i18n, t } from "../lib/i18n";
 import { store } from "../lib/state";
-import type { Account, AudioDevice, Settings } from "../lib/types";
+import type { Account, AudioDevice, Directory, Settings } from "../lib/types";
 
 const SECTIONS = [
     { id: "general", icon: SlidersHorizontal },
     { id: "audio", icon: Volume2 },
     { id: "accounts", icon: UserRound },
+    { id: "directories", icon: Library },
     { id: "advanced", icon: Wrench },
 ] as const;
 const ABOUT = { id: "about", icon: Info } as const;
@@ -47,12 +77,13 @@ onUnmounted(() => {
     if (testing.value) stopRingTest().catch(() => {});
 });
 
-// Comptes always opens on the list: an account form left open is discarded (it saves explicitly).
+// Comptes and Annuaires always open on the list: a form left open is discarded (it saves explicitly).
 function go(id: string) {
     if (id === "accounts" && store.form) {
         store.form = null;
         store.error = null;
     }
+    if (id === "directories") store.directory = null;
     rowError.value = null;
     store.section = id;
 }
@@ -164,6 +195,27 @@ function remove() {
     removing.value = null;
     store.run(deleteAccount(key));
 }
+
+const directoryView = (d: Directory) => store.app.directories.find((v) => v.id === d.id);
+
+/** Server, then how its contacts are doing; an error goes to the row's error line, under the last update that worked. */
+function directoryState(d: Directory) {
+    const view = directoryView(d);
+    if (view?.updating) return `${d.server} - ${t("settings.directories.updating")}`;
+    if (!view?.updatedMs) return d.server;
+    const at = new Date(view.updatedMs);
+    const locale = i18n.global.locale.value;
+    const named = { count: view.count, date: at.toLocaleDateString(locale), time: at.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" }) };
+    const today = at.toDateString() === new Date().toDateString();
+    return `${d.server} - ${t(today ? "settings.directories.updatedToday" : "settings.directories.updated", named, view.count)}`;
+}
+
+const removingDirectory = ref<Directory | null>(null);
+function removeDirectory() {
+    const id = removingDirectory.value!.id;
+    removingDirectory.value = null;
+    store.run(deleteDirectory(id));
+}
 </script>
 
 <template>
@@ -175,6 +227,7 @@ function remove() {
         </nav>
 
         <AccountForm v-if="store.form && store.section === 'accounts'" />
+        <DirectoryForm v-else-if="store.directory && store.section === 'directories'" />
         <SettingsPane v-else :title="title()">
             <ErrorMessage v-if="store.error" class="selectable mb-4">{{ store.error }}</ErrorMessage>
 
@@ -270,6 +323,27 @@ function remove() {
                 <Button :disabled="!store.loaded" @click="store.editAccount()"><Plus :size="16" aria-hidden="true" />{{ t("settings.accounts.add") }}</Button>
             </template>
 
+            <template v-if="store.section === 'directories'">
+                <SettingsGroup v-if="store.config.directories.length">
+                    <SettingsRow v-for="d in store.config.directories" :key="d.id" :icon="Library" :title="d.name" :description="directoryState(d)" :error="directoryView(d)?.updating ? null : directoryView(d)?.error">
+                        <div class="flex shrink-0 gap-1">
+                            <!-- Not disabled during an update, which would drop the keyboard focus: Rust ignores the click. -->
+                            <Button size="icon" :title="t('settings.directories.update')" @click="store.run(updateDirectory(d.id))">
+                                <RefreshCw size="16" aria-hidden="true" />
+                            </Button>
+                            <Button size="icon" :title="t('common.edit')" @click="store.editDirectory(d)">
+                                <Pencil size="16" aria-hidden="true" />
+                            </Button>
+                            <Button variant="danger" size="icon" :title="t('common.remove')" @click="removingDirectory = d">
+                                <Trash size="16" aria-hidden="true" />
+                            </Button>
+                        </div>
+                    </SettingsRow>
+                </SettingsGroup>
+                <p v-else-if="store.loaded" class="mt-0 mb-4 text-muted">{{ t("settings.directories.none") }}</p>
+                <Button :disabled="!store.loaded" @click="store.editDirectory()"><Plus :size="16" aria-hidden="true" />{{ t("settings.directories.add") }}</Button>
+            </template>
+
             <template v-if="store.section === 'about'">
                 <img :src="logo" alt="Voxophone" class="mb-2 block h-10 w-auto" />
                 <SettingsGroup>
@@ -293,5 +367,13 @@ function remove() {
         :confirm-label="t('common.remove')"
         @confirm="remove"
         @cancel="removing = null"
+    />
+    <ConfirmDialog
+        v-if="removingDirectory"
+        :message="t('settings.directories.removeMessage', { name: removingDirectory.name })"
+        :detail="t('settings.directories.removeDetail')"
+        :confirm-label="t('common.remove')"
+        @confirm="removeDirectory"
+        @cancel="removingDirectory = null"
     />
 </template>

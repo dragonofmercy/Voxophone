@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { BookUser, Copy, Pencil, Phone, SearchX, Trash } from "@lucide/vue";
+import { BookUser, Copy, Library, Pencil, Phone, SearchX, Trash } from "@lucide/vue";
 import { open } from "@tauri-apps/plugin-dialog";
 import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 import { deleteContact, dial, importContacts } from "../lib/api";
@@ -23,6 +23,7 @@ const field = useTemplateRef("field");
 const all = computed(() => visible(store.account?.key ?? ""));
 const shown = computed(() => search(all.value, query.value));
 const numberList = (c: Contact) => numbers(c).map((n) => n.number);
+const directoryName = (c: Contact) => store.config.directories.find((d) => d.id === c.directory)?.name;
 
 // As in Recents, a click does nothing: actions are in the right-click menu (also the Menu key or Shift+F10 on a focused row).
 const menu = ref<{ contact: Contact; x: number; y: number } | null>(null);
@@ -32,8 +33,13 @@ function menuItems(c: Contact): MenuItem[] {
     return [
         ...unique.map((number) => ({ label: t("contacts.call", { number }), icon: Phone, disabled: !!store.call || !store.account, action: () => store.run(dial(store.account.key, number)) })),
         ...unique.map((number) => ({ label: t("contacts.copy", { number }), icon: Copy, action: () => store.run(navigator.clipboard.writeText(number)) })),
-        { label: t("common.edit"), icon: Pencil, action: () => store.editContact(c) },
-        { label: t("common.remove"), icon: Trash, action: () => (removing.value = c) },
+        // Directories are read only.
+        ...(c.directory
+            ? []
+            : [
+                  { label: t("common.edit"), icon: Pencil, action: () => store.editContact(c) },
+                  { label: t("common.remove"), icon: Trash, action: () => (removing.value = c) },
+              ]),
     ];
 }
 
@@ -114,10 +120,17 @@ watch(
                                 tabindex="0"
                                 class="hover:bg-accent/10 focus-visible:bg-accent/10 focus-visible:outline-none"
                                 :class="{ 'bg-accent/10': menu?.contact === c }"
-                                :aria-label="[c.name, c.company, ...numberList(c)].filter(Boolean).join(', ')"
+                                :aria-label="[c.name, c.company, ...numberList(c), directoryName(c)].filter(Boolean).join(', ')"
                                 @contextmenu.prevent="menu = { contact: c, ...menuPoint($event) }"
                             >
-                                <td :class="[TD, 'truncate font-medium text-text']">{{ c.name }}</td>
+                                <td :class="[TD, 'font-medium text-text']">
+                                    <div class="flex items-center gap-1.5">
+                                        <span class="truncate">{{ c.name }}</span>
+                                        <span v-if="c.directory" class="inline-flex flex-none text-dim" :title="directoryName(c)"
+                                            ><Library :size="14" aria-hidden="true" /><span class="sr-only">{{ directoryName(c) }}</span></span
+                                        >
+                                    </div>
+                                </td>
                                 <td :class="[TD, 'truncate text-muted']">{{ c.company }}</td>
                                 <td :class="[TD, 'selectable truncate text-muted tabular-nums']">{{ numberList(c).join(", ") }}</td>
                             </tr>

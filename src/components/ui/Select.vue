@@ -38,10 +38,11 @@ function click(e: MouseEvent) {
     if (!root.value!.contains(e.target as Node)) open.value = false;
 }
 
-// Escape closes the list only, not the dialog around it.
+// Escape closes the list only, not the dialog (preventDefault) or the pane (captured, stopped) around it.
 function key(e: KeyboardEvent) {
     if (e.key === "Escape") {
         e.preventDefault();
+        e.stopPropagation();
         open.value = false;
     }
 }
@@ -50,12 +51,12 @@ function key(e: KeyboardEvent) {
 function listen(on: boolean) {
     if (on) {
         window.addEventListener("click", click);
-        window.addEventListener("keydown", key);
+        window.addEventListener("keydown", key, true);
         window.addEventListener("scroll", close, true);
         window.addEventListener("resize", close);
     } else {
         window.removeEventListener("click", click);
-        window.removeEventListener("keydown", key);
+        window.removeEventListener("keydown", key, true);
         window.removeEventListener("scroll", close, true);
         window.removeEventListener("resize", close);
     }

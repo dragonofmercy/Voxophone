@@ -67,8 +67,22 @@ export interface AppState {
     ringError: string | null;
     /** The last outgoing call that found the line busy or was declined. */
     ended: EndedView | null;
+    /** In the order of the config. */
+    directories: DirectoryView[];
     /** Locale of the UI texts: "en" or "fr". */
     locale: string;
+}
+
+/** How a directory is doing (its settings are in the Config). */
+export interface DirectoryView {
+    id: string;
+    updating: boolean;
+    /** Last successful update, null = never. */
+    updatedMs: number | null;
+    /** Contacts of the local copy. */
+    count: number;
+    /** Why the last update failed. */
+    error: string | null;
 }
 
 export interface EndedView {
@@ -89,6 +103,8 @@ export interface Account {
     voicemailNumber: string;
     hotkeys: Hotkey[];
     isDefault: boolean;
+    /** Ids of the directories whose contacts this account sees. */
+    directories: string[];
 }
 
 export interface Settings {
@@ -111,9 +127,29 @@ export interface Settings {
     language: string;
 }
 
+/** A third-party source of contacts, shared by the accounts that tick it. */
+export interface Directory {
+    id: string;
+    name: string;
+    /** Only "exchange" so far. */
+    kind: string;
+    server: string;
+    /** null = the Windows session. */
+    username: string | null;
+    folders: DirectoryFolder[];
+}
+
+export interface DirectoryFolder {
+    id: string;
+    path: string;
+    /** Items in the folder, only in the answer of `directory_folders`. */
+    count?: number;
+}
+
 export interface Config {
     accounts: Account[];
     settings: Settings;
+    directories: Directory[];
 }
 
 export interface Contact {
@@ -124,6 +160,8 @@ export interface Contact {
     internal: string;
     landline: string;
     mobile: string;
+    /** Id of the directory it comes from, absent for a local contact. The `id` of a directory contact changes with the updates. */
+    directory?: string;
 }
 
 export interface ImportResult {

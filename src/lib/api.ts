@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { Account, AppState, AudioDevice, Config, Contact, HistoryEntry, ImportResult, Settings } from "./types";
+import type { Account, AppState, AudioDevice, Config, Contact, Directory, DirectoryFolder, HistoryEntry, ImportResult, Settings } from "./types";
 
 // Commands from src-tauri/src/commands.rs. Rejections carry a French message.
 export const getState = () => invoke<AppState>("get_state");
@@ -33,3 +33,9 @@ export const getContacts = () => invoke<Contact[]>("get_contacts");
 export const saveContact = (contact: Contact) => invoke<Contact[]>("save_contact", { contact });
 export const deleteContact = (id: string) => invoke<Contact[]>("delete_contact", { id });
 export const importContacts = (key: string, path: string) => invoke<ImportResult>("import_contacts", { key, path });
+/** Signs in to the server of the form and lists its folders. A null password stands for the stored one. */
+export const directoryFolders = (directory: Directory, password: string | null) => invoke<DirectoryFolder[]>("directory_folders", { directory, password });
+/** A blank id adds the directory; nothing changes on an error. */
+export const saveDirectory = (directory: Directory, password: string | null) => invoke<void>("save_directory", { directory, password });
+export const deleteDirectory = (id: string) => invoke<void>("delete_directory", { id });
+export const updateDirectory = (id: string) => invoke<void>("update_directory", { id });
