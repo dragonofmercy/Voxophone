@@ -263,14 +263,30 @@ fn is_scientific(s: &str) -> bool {
     })
 }
 
+/// Splits at ` / `, but not after an area code alone: `021 / 123 45 67` is one number.
+fn split_slashes(s: &str) -> Vec<String> {
+    let area_code = |p: &str| {
+        let n = clean_number(p);
+        (2..=4).contains(&n.len()) && n.starts_with('0') && n.chars().all(|c| c.is_ascii_digit())
+    };
+    let mut parts: Vec<String> = Vec::new();
+    for part in s.split(" / ") {
+        match parts.last_mut() {
+            Some(last) if area_code(last) => *last += part,
+            _ => parts.push(part.to_string()),
+        }
+    }
+    parts
+}
+
 /// First dialable number among the cells. A cell may list several: `:::`, `;`, `,`, ` / ` or a line break.
 fn first_number<'a>(cells: impl Iterator<Item = &'a str>) -> String {
     cells
         .flat_map(|cell| {
-            let cell = cell.replace(":::", ";").replace(" / ", ";");
+            let cell = cell.replace(":::", ";");
             // Before the split at commas, which can be the decimal one.
-            let parts = cell.split([';', '\n', '\r']).filter(|p| !is_scientific(p));
-            parts.flat_map(|p| p.split(',')).map(clean_number).collect::<Vec<_>>()
+            let parts = cell.split([';', '\n', '\r']).flat_map(split_slashes).filter(|p| !is_scientific(p));
+            parts.flat_map(|p| p.split(',').map(clean_number).collect::<Vec<_>>()).collect::<Vec<_>>()
         })
         .find(|n| !n.is_empty())
         .unwrap_or_default()
@@ -522,6 +538,18 @@ mod tests {
     fn csv_several_numbers_in_a_cell() {
         for cell in ["021 123 45 67\n022 1", "021 123 45 67\r\n022 1", "021 123 45 67 / 022 1", "021/123 45 67", "n/a / 021 123 45 67", "021 123 45 67 ::: 022 1"] {
             assert_eq!(first_number([cell].into_iter()), "0211234567", "{cell}");
+        }
+    }
+
+    #[test]
+    fn csv_slash_after_an_area_code_does_not_split() {
+        for (cell, want) in [
+            ("021 / 123 45 67", "0211234567"),
+            ("021 123 45 67 / 079 111 22 33", "0211234567"),
+            ("20 / 079 111 22 33", "20"),
+            ("021 / 123 45 67 / 079 111 22 33", "0211234567"),
+        ] {
+            assert_eq!(first_number([cell].into_iter()), want, "{cell}");
         }
     }
 
