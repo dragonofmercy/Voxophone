@@ -9,23 +9,54 @@ Voxophone is a SIP softphone for Windows 10 and 11, made for an Asterisk/FreePBX
 
 ![Voxophone main window](.github/screenshot.png)
 
-It sits in the notification area, so closing the window hangs nothing up and calls keep coming in. The interface is in French.
+It sits in the notification area, so closing the window hangs nothing up and calls keep coming in.
 
 ## What it does
 
-You can register several accounts at once and pick one as the default for outgoing calls. Calls support hold, mute, the DTMF keypad, and blind or attended transfer. When a second call comes in during a call, you hear a short beep instead of the ringtone.
+### Calls
 
-The main window has a grid of hotkeys. A hotkey can watch a colleague's extension (BLF) and show whether it is free, in a call, ringing or unavailable; clicking it while it rings picks up the call. Other hotkeys dial a number, run a feature code with a status light, or act as a title to group the others.
+- Make and receive calls, with hold, mute and a DTMF keypad
+- Transfer a call directly, or speak to the other person first
+- Hear a short beep instead of the ringtone when a second call comes in during a call
+- Get a Windows notification for each incoming call, with the window brought to the front if you want it
+- See how many new voicemail messages you have, and listen to them with one button
 
-The address book is searched while you type a number and gives its names to calls. It imports CSV files and is kept per account or shared. A directory tab can also show the contacts of Exchange public folders, read only and updated every hour.
+### Accounts
 
-There is also a voicemail button with the count of new messages, noise suppression on the microphone (RNNoise, can be turned off), a call history with a right-click menu, and a choice of microphone, speaker and ringtone with separate volumes. Voxophone can start with Windows, and it updates itself: a banner offers the new version when you open the window, and the install never runs during a call.
+- Use several accounts at once, and switch between them from the main window
+- Disable an account you don't need for now, without losing its settings
+
+### Hotkeys
+
+- See whether a colleague is free, in a call, ringing or unavailable, and pick up their call when it rings
+- Call a number or run a feature code in one click, with a status light for codes such as do not disturb
+- Arrange the buttons by drag and drop, with titles to group them
+
+### Contacts and history
+
+- Find a contact by name or number while you dial
+- See the name of your contacts on calls and in the call log
+- Import contacts from a CSV file, such as an Outlook or Google export
+- Keep one address book per account, or share it between all of them
+- Browse the contacts of your company's Exchange public folders, read only and updated every hour
+- Go back to the last 200 calls of each account, and right-click one to call back, copy the number or add it to the address book
+
+### Sound
+
+- Choose your microphone, speaker and ringtone, and set their volumes separately
+- Reduce the noise around you during calls (can be turned off)
+
+### Windows
+
+- Use it in French or English, following the language of Windows by default
+- Start it with Windows, and keep receiving calls with the window closed
+- Install updates from a banner in the main window, never during a call
 
 ## Installation
 
 Download `Voxophone_<version>_x64-setup.exe` from the [releases page](https://github.com/dragonofmercy/voxophone/releases), or the `.msi` for managed deployment. Voxophone needs the Microsoft Edge WebView2 runtime, which Windows 11 and an up-to-date Windows 10 already have.
 
-On first launch the settings open on the Comptes section. Add an account with your extension, its SIP password and the server address. The dot next to the account turns green once the server accepts it; if it stays red, the reason is shown below it and Voxophone keeps retrying.
+On first launch the settings open on the Accounts section. Add an account with your extension, its SIP password and the server address. The dot next to the account turns green once the server accepts it; if it stays red, the reason is shown below it and Voxophone keeps retrying.
 
 Before switching, note that many FreePBX setups allow only one registered device per extension. In that case, registering Voxophone disconnects the softphone that was on the extension, without warning.
 
