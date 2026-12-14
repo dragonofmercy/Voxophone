@@ -406,7 +406,8 @@ fn blf_sees_ringing_then_idle() {
     engine.shutdown();
 }
 
-/// B declines C's call (the Rejeter button): C must end with a code that plays the busy sound (model::state, Effect::Busy).
+/// B declines C's call (the Rejeter button): C must end with a code that plays the busy sound (model::state, Effect::Busy),
+/// and B's own leg with 486, which plays the hang-up sound (a caller giving up is 487, silent).
 #[test]
 #[ignore]
 fn declined_call_ends_with_busy_code() {
@@ -414,11 +415,19 @@ fn declined_call_ends_with_busy_code() {
     let (engine, rx) = registered(&["a", "b", "c"]);
     let (c_call, b_call) = c_rings_b(&engine, &rx, &ext("VOX_TEST_EXT_B"));
     engine.send(SipCommand::Hangup(b_call));
-    let code = wait(&rx, Duration::from_secs(10), "C's call to end", |e| match e {
-        SipEvent::CallState { call, state: CallPhase::Disconnected, code } if *call == c_call => Some(*code),
-        _ => None,
+    let (mut b_code, mut c_code) = (None, None);
+    let (b_code, code) = wait(&rx, Duration::from_secs(10), "both legs to end", |e| {
+        if let SipEvent::CallState { call, state: CallPhase::Disconnected, code } = e {
+            if *call == b_call {
+                b_code = Some(*code);
+            } else if *call == c_call {
+                c_code = Some(*code);
+            }
+        }
+        b_code.zip(c_code)
     });
-    eprintln!("declined call ended with {code}");
+    eprintln!("declined call ended with {code}, its own leg with {b_code}");
+    assert_eq!(b_code, 486);
     assert!(matches!(code, 486 | 600 | 603), "got {code}");
     engine.send(SipCommand::Watch { key: "a".into(), extensions: vec![] });
     engine.shutdown();
