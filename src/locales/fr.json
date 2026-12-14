@@ -196,13 +196,15 @@
         "directoryEmpty": "L'annuaire est vide.",
         "noMatch": "Aucun contact ne correspond.",
         "count": "Aucun contact | {count} contact | {count} contacts",
+        "selected": "{count} sélectionné sur {total} | {count} sélectionné sur {total} | {count} sélectionnés sur {total}",
         "import": "Importer",
         "csvFiles": "Fichiers CSV",
         "imported": "Import terminé. Ajoutés : {added}, mis à jour : {updated}, ignorés (sans nom ou sans numéro) : {skipped}.",
         "add": "Ajouter un contact",
         "newTitle": "Nouveau contact",
         "editTitle": "Modifier le contact",
-        "removeConfirm": "Supprimer {name} du carnet d'adresses ?"
+        "removeConfirm": "Supprimer {name} du carnet d'adresses ?",
+        "removeSeveral": "Supprimer {count} contacts du carnet d'adresses ?"
     },
     "transfer": {
         "title": "Transfert",

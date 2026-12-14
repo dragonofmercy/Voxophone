@@ -30,9 +30,9 @@ export const previewVolumes = (mic: number, speaker: number, ring: number) => in
 export const stopRingTest = () => invoke<void>("stop_ring_test");
 export const openWindow = (section: "general" | "accounts") => invoke<void>("open_window", { section });
 export const getContacts = () => invoke<Contact[]>("get_contacts");
-/** A blank id adds the contact. Like deleteContact, resolves to the new list. */
+/** A blank id adds the contact. Like deleteContacts, resolves to the new list. */
 export const saveContact = (contact: Contact) => invoke<Contact[]>("save_contact", { contact });
-export const deleteContact = (id: string) => invoke<Contact[]>("delete_contact", { id });
+export const deleteContacts = (ids: string[]) => invoke<Contact[]>("delete_contacts", { ids });
 export const importContacts = (key: string, path: string) => invoke<ImportResult>("import_contacts", { key, path });
 /** Signs in to the server of the form and lists its folders. A null password stands for the stored one. */
 export const directoryFolders = (directory: Directory, password: string | null) => invoke<DirectoryFolder[]>("directory_folders", { directory, password });

@@ -787,7 +787,7 @@ mod tests {
         assert_eq!(names(app.save_contact(contact("d:0", "a", "Edited", "31")).unwrap()), ["Local", "Alice"]);
         // Gone since the window read its list: not turned into a local contact either.
         assert_eq!(names(app.save_contact(contact("d:9", "a", "Edited", "31")).unwrap()), ["Local", "Alice"]);
-        assert_eq!(names(app.delete_contact("d:0").unwrap()), ["Local", "Alice"]);
+        assert_eq!(names(app.delete_contacts(&HashSet::from(["d:0".into()])).unwrap()), ["Local", "Alice"]);
         let file = app.dir.join("in.csv");
         std::fs::write(&file, "Nom;Mobile\nAlice;0791234567\n").unwrap();
         let imported = app.import_contacts("a", file.to_str().unwrap()).unwrap();

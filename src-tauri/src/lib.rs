@@ -77,7 +77,7 @@ pub fn run() {
             commands::remove_history,
             commands::get_contacts,
             commands::save_contact,
-            commands::delete_contact,
+            commands::delete_contacts,
             commands::import_contacts,
             commands::directory_folders,
             commands::save_directory,

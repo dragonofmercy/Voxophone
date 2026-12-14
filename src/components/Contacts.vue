@@ -2,7 +2,7 @@
 import { BookUser, Copy, Library, Pencil, Phone, SearchX, Trash } from "@lucide/vue";
 import { open } from "@tauri-apps/plugin-dialog";
 import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
-import { deleteContact, dial, importContacts } from "../lib/api";
+import { deleteContacts, dial, importContacts } from "../lib/api";
 import { activeDirectories, numbers, search, visible } from "../lib/contacts";
 import { t } from "../lib/i18n";
 import { store } from "../lib/state";
@@ -30,9 +30,52 @@ const shown = computed(() => search(all.value, query.value));
 const directories = computed(() => activeDirectories(store.account?.key ?? ""));
 const directoryName = (c: Contact) => (directories.value.length > 1 ? directories.value.find((d) => d.id === c.directory)?.name : undefined);
 
-// As in Recents, a click does nothing: actions are in the right-click menu (also the Menu key or Shift+F10 on a focused row).
+// Rows of the address book are selected as in the Windows Explorer (click, Ctrl, Shift, Ctrl+A), to delete several at once.
+const selected = ref(new Set<string>());
+/** Row a Shift+click extends from. */
+let anchor = "";
+/** Only rows still shown: a contact out of sight is never deleted. */
+const picked = computed(() => shown.value.filter((c) => selected.value.has(c.id)));
+function clearSelection() {
+    selected.value = new Set();
+    anchor = "";
+}
+function selectOnly(c: Contact) {
+    selected.value = new Set([c.id]);
+    anchor = c.id;
+}
+function toggle(c: Contact) {
+    if (!selected.value.delete(c.id)) selected.value.add(c.id);
+    anchor = c.id;
+}
+function click(e: MouseEvent, c: Contact) {
+    if (!local) return;
+    const from = shown.value.findIndex((x) => x.id === anchor);
+    if (e.shiftKey && from >= 0) {
+        const to = shown.value.indexOf(c);
+        selected.value = new Set(shown.value.slice(Math.min(from, to), Math.max(from, to) + 1).map((x) => x.id));
+        // mousedown is prevented with Shift (it would select the text in between), and the focus with it.
+        (e.currentTarget as HTMLElement).focus();
+    } else if (e.ctrlKey) toggle(c);
+    else selectOnly(c);
+}
+function key(e: KeyboardEvent) {
+    if (!local) return;
+    if (e.ctrlKey && e.key.toLowerCase() === "a") selected.value = new Set(shown.value.map((c) => c.id));
+    else if (e.key === "Escape") clearSelection();
+    else return;
+    e.preventDefault();
+}
+watch([query, () => store.tab, () => store.account?.key], clearSelection);
+
+// Actions are in the right-click menu (also the Menu key or Shift+F10 on a focused row): those of the row, or of the selection it belongs to.
 const menu = ref<{ contact: Contact; x: number; y: number } | null>(null);
+function openMenu(e: MouseEvent, c: Contact) {
+    if (local && !selected.value.has(c.id)) selectOnly(c);
+    menu.value = { contact: c, ...menuPoint(e) };
+}
 function menuItems(c: Contact): MenuItem[] {
+    if (picked.value.length > 1) return [{ label: t("common.remove"), icon: Trash, action: () => (removing.value = picked.value) }];
     // The same number can be in two fields: once in the menu, whose items are keyed by label.
     const unique = [...new Set(numbers(c))];
     return [
@@ -43,16 +86,16 @@ function menuItems(c: Contact): MenuItem[] {
             ? []
             : [
                   { label: t("common.edit"), icon: Pencil, action: () => store.editContact(c) },
-                  { label: t("common.remove"), icon: Trash, action: () => (removing.value = c) },
+                  { label: t("common.remove"), icon: Trash, action: () => (removing.value = [c]) },
               ]),
     ];
 }
 
-const removing = ref<Contact | null>(null);
+const removing = ref<Contact[] | null>(null);
 function remove() {
-    const id = removing.value!.id;
+    const ids = removing.value!.map((c) => c.id);
     removing.value = null;
-    store.run(deleteContact(id).then((list) => (store.contacts = list)));
+    store.run(deleteContacts(ids).then((list) => (store.contacts = list)));
 }
 
 // Counts of the last import, shown until the next action.
@@ -105,7 +148,7 @@ watch(
                     <component :is="all.length ? SearchX : local ? BookUser : Library" :size="24" aria-hidden="true" />
                     {{ all.length ? t("contacts.noMatch") : local ? t("contacts.empty") : t("contacts.directoryEmpty") }}
                 </p>
-                <div v-else :class="['min-h-0 flex-1 overflow-y-auto bg-background', GUTTER]">
+                <div v-else :class="['min-h-0 flex-1 overflow-y-auto bg-background', GUTTER]" @keydown="key">
                     <table class="w-full table-fixed border-collapse text-sm">
                         <colgroup>
                             <col v-for="(c, i) in COLS" :key="i" :class="c" />
@@ -123,10 +166,14 @@ watch(
                                 v-for="c in shown"
                                 :key="c.id"
                                 tabindex="0"
-                                class="hover:bg-accent/10 focus-visible:bg-accent/10 focus-visible:outline-none"
-                                :class="{ 'bg-accent/10': menu?.contact === c }"
+                                class="focus-visible:outline-none"
+                                :class="selected.has(c.id) ? 'bg-accent/24 focus-visible:bg-accent/32' : ['hover:bg-accent/10 focus-visible:bg-accent/10', { 'bg-accent/10': menu?.contact === c }]"
+                                :aria-selected="local ? selected.has(c.id) : undefined"
                                 :aria-label="[c.name, c.company, ...numbers(c), directoryName(c)].filter(Boolean).join(', ')"
-                                @contextmenu.prevent="menu = { contact: c, ...menuPoint($event) }"
+                                @mousedown.shift.prevent
+                                @click="click($event, c)"
+                                @keydown.space.prevent="local && toggle(c)"
+                                @contextmenu.prevent="openMenu($event, c)"
                             >
                                 <td :class="[TD, 'font-medium text-text']">
                                     <div class="flex items-center gap-1.5">
@@ -143,7 +190,7 @@ watch(
                     </table>
                 </div>
                 <div class="flex h-7 flex-none items-center gap-4 border-t px-2 text-2xs text-muted">
-                    <span class="mr-auto">{{ t("contacts.count", { count: shown.length }, shown.length) }}</span>
+                    <span class="mr-auto">{{ picked.length ? t("contacts.selected", { count: picked.length, total: shown.length }, picked.length) : t("contacts.count", { count: shown.length }, shown.length) }}</span>
                     <template v-if="local">
                         <LinkButton :disabled="!store.account" @click="pickFile">{{ t("contacts.import") }}</LinkButton>
                         <LinkButton :disabled="!store.account" @click="store.editContact()">{{ t("contacts.add") }}</LinkButton>
@@ -151,7 +198,21 @@ watch(
                 </div>
             </div>
         </template>
-        <ContextMenu v-if="menu" :key="`${menu.contact.id}-${menu.x}-${menu.y}`" :items="menuItems(menu.contact)" :x="menu.x" :y="menu.y" :label="menu.contact.name" @close="menu = null" />
-        <ConfirmDialog v-if="removing" :message="t('contacts.removeConfirm', { name: removing.name })" :confirm-label="t('common.remove')" @confirm="remove" @cancel="removing = null" />
+        <ContextMenu
+            v-if="menu"
+            :key="`${menu.contact.id}-${menu.x}-${menu.y}`"
+            :items="menuItems(menu.contact)"
+            :x="menu.x"
+            :y="menu.y"
+            :label="picked.length > 1 ? t('contacts.selected', { count: picked.length, total: shown.length }, picked.length) : menu.contact.name"
+            @close="menu = null"
+        />
+        <ConfirmDialog
+            v-if="removing"
+            :message="removing.length > 1 ? t('contacts.removeSeveral', { count: removing.length }) : t('contacts.removeConfirm', { name: removing[0].name })"
+            :confirm-label="t('common.remove')"
+            @confirm="remove"
+            @cancel="removing = null"
+        />
     </section>
 </template>

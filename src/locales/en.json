@@ -196,13 +196,15 @@
         "directoryEmpty": "The directory is empty.",
         "noMatch": "No matching contact.",
         "count": "No contacts | {count} contact | {count} contacts",
+        "selected": "{count} of {total} selected | {count} of {total} selected | {count} of {total} selected",
         "import": "Import",
         "csvFiles": "CSV files",
         "imported": "Import finished. Added: {added}, updated: {updated}, skipped (no name or number): {skipped}.",
         "add": "Add a contact",
         "newTitle": "New contact",
         "editTitle": "Edit contact",
-        "removeConfirm": "Delete {name} from the address book?"
+        "removeConfirm": "Delete {name} from the address book?",
+        "removeSeveral": "Delete {count} contacts from the address book?"
     },
     "transfer": {
         "title": "Transfer",

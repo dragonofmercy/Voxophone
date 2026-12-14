@@ -7,6 +7,7 @@ use crate::model::state::{AppState, HistoryEntry};
 use crate::sip::{pickup_uri, AudioDevice, CallId, SipCommand};
 use crate::store::{self, Account, Config, Directory, Settings};
 use serde::Serialize;
+use std::collections::HashSet;
 use std::time::Duration;
 use tauri::{AppHandle, State};
 
@@ -214,8 +215,8 @@ pub fn save_contact(app: State<'_, App>, handle: AppHandle, contact: Contact) ->
 }
 
 #[tauri::command]
-pub fn delete_contact(app: State<'_, App>, handle: AppHandle, id: String) -> Res<Vec<Contact>> {
-    let contacts = app.delete_contact(&id)?;
+pub fn delete_contacts(app: State<'_, App>, handle: AppHandle, ids: HashSet<String>) -> Res<Vec<Contact>> {
+    let contacts = app.delete_contacts(&ids)?;
     app.emit_state(&handle);
     Ok(contacts)
 }

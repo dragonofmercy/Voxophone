@@ -271,12 +271,12 @@ impl App {
         Ok(self.all_contacts())
     }
 
-    pub fn delete_contact(&self, id: &str) -> Result<Vec<Contact>, String> {
-        if is_remote(id) {
+    pub fn delete_contacts(&self, ids: &HashSet<String>) -> Result<Vec<Contact>, String> {
+        if ids.iter().all(|id| is_remote(id)) {
             return Ok(self.all_contacts());
         }
         self.update_contacts(|list| {
-            list.retain(|c| c.id != id);
+            list.retain(|c| !ids.contains(&c.id));
             Ok(())
         })?;
         Ok(self.all_contacts())
@@ -1041,9 +1041,18 @@ pub mod tests {
         // Deleted meanwhile: added back rather than lost.
         assert_eq!(app.save_contact(contact("gone", "b", "Bob", "22")).unwrap().len(), 2);
         assert_eq!(app.save_contact(contact("", "zz", "Carl", "23")), Err(t("errors.unknownAccount")));
-        let list = app.delete_contact(&id).unwrap();
+        let list = app.delete_contacts(&HashSet::from([id])).unwrap();
         assert_eq!(list, [contact("gone", "b", "Bob", "22")]);
         assert_eq!(store::load_contacts(&app.dir), (list, false));
+    }
+
+    #[test]
+    fn several_contacts_are_deleted_at_once() {
+        let (app, _dir) = app(cfg());
+        app.contacts.lock().unwrap().list = vec![contact("1", "a", "Anne", "20"), contact("2", "a", "Bob", "21"), contact("3", "b", "Carl", "22")];
+        let ids = |ids: &[&str]| ids.iter().map(|id| id.to_string()).collect::<HashSet<_>>();
+        assert_eq!(app.delete_contacts(&ids(&["1", "3", "gone", "d:0"])).unwrap(), [contact("2", "a", "Bob", "21")]);
+        assert_eq!(store::load_contacts(&app.dir).0, [contact("2", "a", "Bob", "21")]);
     }
 
     #[test]
