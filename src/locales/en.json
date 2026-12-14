@@ -290,6 +290,7 @@
         "contactNumber": "Enter at least one number.",
         "contactNumberInvalid": "Invalid number: {number}",
         "saveContacts": "Could not save the phonebook",
+        "contactsUnreadable": "The phonebook could not be read at startup: close any program using contacts.json, then restart Voxophone.",
         "csvRead": "The file could not be read",
         "csvColumns": "Columns not found: the first line must name at least a name and a number (e.g. Name;Company;Extension;Phone;Mobile)."
     },

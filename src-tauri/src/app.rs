@@ -194,7 +194,7 @@ impl App {
         let mut book = self.contacts.lock().unwrap();
         if book.blocked {
             eprintln!("store: contacts.json could not be read; not overwriting it");
-            return Err(t("errors.saveContacts"));
+            return Err(t("errors.contactsUnreadable"));
         }
         let mut next = book.list.clone();
         let out = f(&mut next)?;
@@ -945,7 +945,7 @@ mod tests {
     fn unsaved_contacts_are_not_kept() {
         let (app, _dir) = app(cfg());
         app.contacts.lock().unwrap().blocked = true;
-        assert_eq!(app.save_contact(contact("", "a", "Anne", "20")), Err(t("errors.saveContacts")));
+        assert_eq!(app.save_contact(contact("", "a", "Anne", "20")), Err(t("errors.contactsUnreadable")));
         assert!(!app.dir.join("contacts.json").exists());
         app.contacts.lock().unwrap().blocked = false;
         std::fs::create_dir(app.dir.join("contacts.json")).unwrap();
@@ -988,7 +988,7 @@ mod tests {
         let (app, _dir) = app(cfg());
         app.sync_accounts(&cfg());
         app.contacts.lock().unwrap().blocked = true;
-        assert_eq!(app.delete_account("a"), Err(t("errors.saveContacts")));
+        assert_eq!(app.delete_account("a"), Err(t("errors.contactsUnreadable")));
         assert_eq!(store::load(&app.dir).accounts.len(), 1);
         assert_eq!(app.state.lock().unwrap().accounts.len(), 1);
     }

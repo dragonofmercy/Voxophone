@@ -290,6 +290,7 @@
         "contactNumber": "Indiquez au moins un numéro.",
         "contactNumberInvalid": "Numéro invalide : {number}",
         "saveContacts": "Impossible d'enregistrer l'annuaire",
+        "contactsUnreadable": "L'annuaire n'a pas pu être lu au démarrage : fermez les programmes qui utilisent contacts.json, puis relancez Voxophone.",
         "csvRead": "Fichier illisible",
         "csvColumns": "Colonnes introuvables : la première ligne doit nommer au moins un nom et un numéro (ex. Nom;Société;Interne;Téléphone;Mobile)."
     },
