@@ -78,6 +78,10 @@ pub fn run() {
             commands::save_contact,
             commands::delete_contact,
             commands::import_contacts,
+            commands::directory_folders,
+            commands::save_directory,
+            commands::delete_directory,
+            commands::update_directory,
             commands::open_window
         ])
         .build(tauri::generate_context!())

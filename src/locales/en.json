@@ -278,6 +278,11 @@
     },
     "directories": {
         "errors": {
+            "name": "The name is required.",
+            "host": "Enter only the server name, for example mail.example.com.",
+            "username": "The user name is required.",
+            "password": "Enter the password. It is also needed again when the server or the user name changes.",
+            "noFolder": "Tick at least one folder.",
             "unreachable": "Server unreachable",
             "timeout": "The server does not answer",
             "certificate": "The server's certificate is not valid for this name. Try the address used for webmail.",

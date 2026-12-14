@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 const CONFIG_FILE: &str = "accounts.json";
 const HISTORY_FILE: &str = "history.json";
 const CONTACTS_FILE: &str = "contacts.json";
+const DIRECTORIES_FILE: &str = "directories.json";
 const HISTORY_MAX: usize = 200;
 
 /// Missing fields take `Account::new` defaults: a field added later must not send an older accounts.json to `.bak`.
@@ -241,6 +242,16 @@ pub struct DirectoryFolder {
     pub path: String,
 }
 
+/// The contacts of a directory as its last successful update found them.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DirectoryCopy {
+    /// Id of the directory.
+    pub id: String,
+    pub updated_ms: u64,
+    pub contacts: Vec<Contact>,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Config {
@@ -367,6 +378,18 @@ pub fn load_contacts(dir: &Path) -> (Vec<Contact>, bool) {
 pub fn save_contacts(dir: &Path, contacts: &[Contact]) -> io::Result<()> {
     let local: Vec<&Contact> = contacts.iter().filter(|c| c.directory.is_empty()).collect();
     write_json(&dir.join(CONTACTS_FILE), &local)
+}
+
+/// The copies of the directories still in the config. Only a cache: an unreadable file gives nothing and the next update writes it again, so no backup.
+pub fn load_directories(dir: &Path, cfg: &Config) -> Vec<DirectoryCopy> {
+    let bytes = fs::read(dir.join(DIRECTORIES_FILE)).unwrap_or_default();
+    let mut copies: Vec<DirectoryCopy> = serde_json::from_slice(&bytes).unwrap_or_default();
+    copies.retain(|c| cfg.directories.iter().any(|d| d.id == c.id));
+    copies
+}
+
+pub fn save_directories(dir: &Path, copies: &[DirectoryCopy]) -> io::Result<()> {
+    write_json(&dir.join(DIRECTORIES_FILE), &copies)
 }
 
 pub trait Secrets: Send + Sync {

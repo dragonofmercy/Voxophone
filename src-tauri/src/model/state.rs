@@ -78,6 +78,20 @@ pub struct BlfView {
     pub offline: bool,
 }
 
+/// How a third-party directory is doing (its settings are in the config).
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DirectoryView {
+    pub id: String,
+    pub updating: bool,
+    /// Last successful update; None = never.
+    pub updated_ms: Option<u64>,
+    /// Contacts of the local copy.
+    pub count: u32,
+    /// Why the last update failed.
+    pub error: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Effect {
     Ring,
@@ -103,6 +117,8 @@ pub struct AppState {
     pub ended: Option<EndedView>,
     /// Set when the custom ringtone could not be played and the default one rang instead (ring.rs).
     pub ring_error: Option<String>,
+    /// In the order of the config.
+    pub directories: Vec<DirectoryView>,
     /// Locale of the UI texts ("en" or "fr"), resolved from the language setting by the app.
     pub locale: String,
     /// Incoming calls beyond the waiting one, oldest first: no UI, promoted to `waiting` when it frees.

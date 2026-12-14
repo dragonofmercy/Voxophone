@@ -1,16 +1,17 @@
 //! Glue between the SIP engine, the UI state and the store, kept by Tauri as managed state.
 use crate::commands::ImportResult;
+use crate::directory::{self, Updates};
 use crate::i18n::{t, t_args};
 use crate::model::contacts::{self, Contact, Scope};
 use crate::model::state::{AppState, Effect, HistoryEntry, RegView};
 use crate::ring::Ringer;
 use crate::sip::{AccountCfg, SipCommand, SipEngine, SipEvent};
-use crate::store::{self, Account, Config, Hotkey, HotkeyKind, KeyringSecrets, Secrets, Settings};
+use crate::store::{self, Account, Config, DirectoryCopy, Hotkey, HotkeyKind, KeyringSecrets, Secrets, Settings};
 use crate::tray;
 use std::collections::HashMap;
 use std::net::{IpAddr, UdpSocket};
 use std::path::PathBuf;
-use std::sync::mpsc::{channel, Receiver};
+use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager};
@@ -26,7 +27,7 @@ pub struct Phonebook {
     blocked: bool,
 }
 
-/// `state`, `cfg` and `contacts` are never locked together.
+/// `state`, `cfg`, `contacts` and `copies` are never locked together; `updates` is only taken before them, never while one is held.
 pub struct App {
     /// None once shut down, or when PJSIP could not start.
     engine: Mutex<Option<SipEngine>>,
@@ -34,8 +35,13 @@ pub struct App {
     /// Always the config `store::load` returned, mutated in place: a clone keeps its `save_blocked` flag.
     pub cfg: Mutex<Config>,
     pub contacts: Mutex<Phonebook>,
+    /// The contacts of the directories: never in `contacts`, which is what the user edits and `contacts.json` keeps.
+    pub copies: Mutex<Vec<DirectoryCopy>>,
+    pub updates: Mutex<Updates>,
+    /// Tells the `directories` thread that an update is wanted.
+    pub wake: Sender<()>,
     pub dir: PathBuf,
-    secrets: Box<dyn Secrets>,
+    pub secrets: Box<dyn Secrets>,
     pub ringer: Ringer,
 }
 
@@ -44,9 +50,11 @@ pub fn start(handle: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let dir = handle.path().app_data_dir()?;
     let cfg = store::load(&dir);
     let (list, blocked) = store::load_contacts(&dir);
+    let copies = store::load_directories(&dir, &cfg);
     let locale = crate::i18n::set_language(&cfg.settings.language);
     let (tx, rx) = channel();
     let engine = SipEngine::start(cfg.settings.sip_port, tx).map_err(|e| eprintln!("sip: {e}")).ok();
+    let (wake, woken) = channel();
     let h = handle.clone();
     let ringer = Ringer::start(move |error| h.state::<App>().set_ring_error(&h, error));
     handle.manage(App {
@@ -54,6 +62,9 @@ pub fn start(handle: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         state: Mutex::new(AppState { locale: locale.into(), ..AppState::default() }),
         cfg: Mutex::new(cfg),
         contacts: Mutex::new(Phonebook { list, blocked }),
+        copies: Mutex::new(copies),
+        updates: Mutex::default(),
+        wake,
         dir,
         secrets: Box::new(KeyringSecrets),
         ringer,
@@ -63,6 +74,10 @@ pub fn start(handle: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     handle.state::<App>().start_accounts();
     let h = handle.clone();
     std::thread::Builder::new().name("watchdog".into()).spawn(move || run_watchdog(h))?;
+    handle.state::<App>().sync_directories();
+    let h = handle.clone();
+    // Never joined: a fetch still waiting on the network ends with the process.
+    std::thread::Builder::new().name("directories".into()).spawn(move || directory::run(h, woken))?;
     Ok(())
 }
 
@@ -177,7 +192,7 @@ impl App {
     }
 
     /// Clones the config, lets `f` change the clone, saves it, and only then keeps it.
-    fn update_config<T>(&self, f: impl FnOnce(&mut Config) -> Result<T, String>) -> Result<T, String> {
+    pub fn update_config<T>(&self, f: impl FnOnce(&mut Config) -> Result<T, String>) -> Result<T, String> {
         let mut cfg = self.cfg.lock().unwrap();
         let mut next = cfg.clone();
         let out = f(&mut next)?;
@@ -206,15 +221,29 @@ impl App {
         Ok(out)
     }
 
-    /// Adds the contact (blank or unknown id) or replaces it, keeping the account it was created on.
+    /// The local contacts, then those of the directories.
+    pub fn all_contacts(&self) -> Vec<Contact> {
+        let local = self.contacts.lock().unwrap().list.clone();
+        self.with_directories(local)
+    }
+
+    fn with_directories(&self, mut contacts: Vec<Contact>) -> Vec<Contact> {
+        contacts.extend(self.copies.lock().unwrap().iter().flat_map(|c| c.contacts.iter().cloned()));
+        contacts
+    }
+
+    /// Adds the contact (blank or unknown id) or replaces it, keeping the account it was created on. Like the two below, gives `all_contacts`.
     pub fn save_contact(&self, contact: Contact) -> Result<Vec<Contact>, String> {
+        if is_remote(&contact.id) {
+            return Ok(self.all_contacts());
+        }
         let mut contact = check_contact(contact)?;
         contact.directory.clear();
         if contact.id.trim().is_empty() {
             contact.id = uuid::Uuid::new_v4().to_string();
         }
         let accounts = account_keys(&self.cfg.lock().unwrap());
-        self.update_contacts(|list| {
+        let local = self.update_contacts(|list| {
             match list.iter_mut().find(|c| c.id == contact.id) {
                 Some(slot) => {
                     contact.key = slot.key.clone();
@@ -224,14 +253,19 @@ impl App {
                 None => list.push(contact),
             }
             Ok(list.clone())
-        })
+        })?;
+        Ok(self.with_directories(local))
     }
 
     pub fn delete_contact(&self, id: &str) -> Result<Vec<Contact>, String> {
-        self.update_contacts(|list| {
+        if is_remote(id) {
+            return Ok(self.all_contacts());
+        }
+        let local = self.update_contacts(|list| {
             list.retain(|c| c.id != id);
             Ok(list.clone())
-        })
+        })?;
+        Ok(self.with_directories(local))
     }
 
     /// Merges the CSV file at `path` into the contacts the account `key` sees.
@@ -254,9 +288,15 @@ impl App {
             per_account,
             directories: &directories,
         };
-        self.update_contacts(|list| {
+        let (local, added, updated) = self.update_contacts(|list| {
             let (added, updated) = contacts::merge(list, &scope, rows);
-            Ok(ImportResult { contacts: list.clone(), added, updated, skipped })
+            Ok((list.clone(), added, updated))
+        })?;
+        Ok(ImportResult {
+            contacts: self.with_directories(local),
+            added,
+            updated,
+            skipped,
         })
     }
 
@@ -438,7 +478,7 @@ pub fn network_changed(last: &mut Option<Vec<IpAddr>>, now: Vec<IpAddr>) -> bool
     changed
 }
 
-fn now_ms() -> u64 {
+pub fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
 }
 
@@ -448,8 +488,7 @@ fn run_events(handle: AppHandle, rx: Receiver<SipEvent>) {
         // Read before the state lock, one after the other: the locks are never held together.
         let names = matches!(ev, SipEvent::Incoming { .. } | SipEvent::Outgoing { .. }).then(|| {
             let cfg = app.cfg.lock().unwrap().clone();
-            let contacts = app.contacts.lock().unwrap().list.clone();
-            (cfg, contacts)
+            (cfg, app.all_contacts())
         });
         let (effects, ringing) = {
             let mut state = app.state.lock().unwrap();
@@ -517,7 +556,7 @@ fn account_keys(cfg: &Config) -> Vec<String> {
 }
 
 /// The name shown for a call of the account with `number`: a hotkey label, else a contact. None keeps the caller's own name.
-fn call_name(cfg: &Config, contacts: &[Contact], key: &str, number: &str) -> Option<String> {
+pub fn call_name(cfg: &Config, contacts: &[Contact], key: &str, number: &str) -> Option<String> {
     hotkey_name(&cfg.accounts, key, number).or_else(|| {
         let scope = Scope {
             key,
@@ -554,6 +593,11 @@ pub fn name_history(cfg: &Config, contacts: &[Contact], history: &mut [HistoryEn
             }
         }
     }
+}
+
+/// True for the id of a directory contact (`<directory>:<index>`), even gone since: the ids of local ones are UUIDs.
+fn is_remote(id: &str) -> bool {
+    id.contains(':')
 }
 
 /// The contact with trimmed texts and dialable numbers, or why it is refused.
@@ -622,7 +666,7 @@ fn run_watchdog(handle: AppHandle) {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use crate::store::MemSecrets;
 
@@ -630,7 +674,7 @@ mod tests {
         Hotkey::blf(target, "", position)
     }
 
-    fn cfg() -> Config {
+    pub fn cfg() -> Config {
         let mut a = Account::new("A", "101");
         let mut b = Account::new("B", "102");
         a.key = "a".into();
@@ -700,7 +744,7 @@ mod tests {
         assert_eq!(resolve_key(&Config::default(), None), None);
     }
 
-    fn app(c: Config) -> (App, tempfile::TempDir) {
+    pub fn app(c: Config) -> (App, tempfile::TempDir) {
         let dir = tempfile::tempdir().unwrap();
         let secrets = MemSecrets::default();
         secrets.set("a", "old").unwrap();
@@ -709,6 +753,9 @@ mod tests {
             state: Mutex::default(),
             cfg: Mutex::new(c),
             contacts: Mutex::default(),
+            copies: Mutex::default(),
+            updates: Mutex::default(),
+            wake: channel().0,
             dir: dir.path().into(),
             secrets: Box::new(secrets),
             ringer: Ringer::start(|_| {}),
@@ -868,7 +915,7 @@ mod tests {
         assert_eq!(watched_targets(&blf), ["9902", "9903", "*76"]);
     }
 
-    fn contact(id: &str, key: &str, name: &str, mobile: &str) -> Contact {
+    pub fn contact(id: &str, key: &str, name: &str, mobile: &str) -> Contact {
         Contact {
             id: id.into(),
             key: key.into(),

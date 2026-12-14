@@ -245,25 +245,25 @@ pub fn contacts(transport: &dyn Transport, folder: &str) -> Result<Vec<Contact>,
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use std::cell::RefCell;
 
     /// Gives the canned answers in order and records the requests.
-    struct Fake {
+    pub struct Fake {
         answers: RefCell<Vec<Result<Vec<u8>, HttpError>>>,
         bodies: RefCell<Vec<String>>,
     }
 
     impl Fake {
-        fn new(answers: Vec<Result<String, HttpError>>) -> Self {
+        pub fn new(answers: Vec<Result<String, HttpError>>) -> Self {
             Fake {
                 answers: RefCell::new(answers.into_iter().rev().map(|a| a.map(String::into_bytes)).collect()),
                 bodies: RefCell::default(),
             }
         }
 
-        fn requests(&self) -> usize {
+        pub fn requests(&self) -> usize {
             self.bodies.borrow().len()
         }
     }
@@ -281,7 +281,7 @@ mod tests {
         )
     }
 
-    fn refused(code: &str) -> String {
+    pub fn refused(code: &str) -> String {
         envelope_of(&format!(r#"<m:ResponseMessage ResponseClass="Error"><m:MessageText>No.</m:MessageText><m:ResponseCode>{code}</m:ResponseCode></m:ResponseMessage>"#))
     }
 
@@ -297,13 +297,13 @@ mod tests {
         ))
     }
 
-    fn page(next: u32, last: bool, items: &str) -> String {
+    pub fn page(next: u32, last: bool, items: &str) -> String {
         envelope_of(&format!(
             r#"<m:FindItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:RootFolder IndexedPagingOffset="{next}" TotalItemsInView="900" IncludesLastItemInRange="{last}"><t:Items>{items}</t:Items></m:RootFolder></m:FindItemResponseMessage>"#
         ))
     }
 
-    fn item(tag: &str, fields: &[(&str, &str)], phones: &[(&str, &str)]) -> String {
+    pub fn item(tag: &str, fields: &[(&str, &str)], phones: &[(&str, &str)]) -> String {
         let fields: String = fields.iter().map(|(k, v)| format!("<t:{k}>{v}</t:{k}>")).collect();
         let phones: String = phones.iter().map(|(k, v)| format!(r#"<t:Entry Key="{k}">{v}</t:Entry>"#)).collect();
         format!(r#"<t:{tag}><t:ItemId Id="i" ChangeKey="k"/>{fields}<t:PhoneNumbers>{phones}</t:PhoneNumbers></t:{tag}>"#)

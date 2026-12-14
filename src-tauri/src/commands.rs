@@ -1,10 +1,11 @@
 //! Tauri commands: thin wrappers over `App`; every change is followed by a `state` event.
 use crate::app::{resolve_key, App};
+use crate::directory::{self, ews};
 use crate::i18n::t;
 use crate::model::contacts::Contact;
 use crate::model::state::{AppState, HistoryEntry};
 use crate::sip::{pickup_uri, AudioDevice, CallId, SipCommand};
-use crate::store::{self, Account, Config, Settings};
+use crate::store::{self, Account, Config, Directory, Settings};
 use serde::Serialize;
 use std::time::Duration;
 use tauri::{AppHandle, State};
@@ -167,7 +168,7 @@ pub fn voicemail(app: State<'_, App>) -> Res {
 #[tauri::command]
 pub fn get_history(app: State<'_, App>) -> Vec<HistoryEntry> {
     let cfg = app.cfg.lock().unwrap().clone();
-    let contacts = app.contacts.lock().unwrap().list.clone();
+    let contacts = app.all_contacts();
     let mut history = store::load_history(&app.dir);
     crate::app::name_history(&cfg, &contacts, &mut history);
     history
@@ -194,10 +195,10 @@ pub fn remove_history(app: State<'_, App>, handle: AppHandle, at_ms: u64, remote
     Ok(())
 }
 
-/// Contacts of all accounts.
+/// Local contacts of all accounts, then those of the directories.
 #[tauri::command]
 pub fn get_contacts(app: State<'_, App>) -> Vec<Contact> {
-    app.contacts.lock().unwrap().list.clone()
+    app.all_contacts()
 }
 
 /// A blank id adds the contact. Like the two below, returns the new list; the state event makes the windows re-read the history names.
@@ -231,6 +232,34 @@ pub fn import_contacts(app: State<'_, App>, handle: AppHandle, key: String, path
     let result = app.import_contacts(&key, &path)?;
     app.emit_state(&handle);
     Ok(result)
+}
+
+/// Signs in to the server of the form and lists its public contact folders, so off the main thread.
+#[tauri::command(async)]
+pub fn directory_folders(app: State<'_, App>, directory: Directory, password: Option<String>) -> Res<Vec<ews::FolderInfo>> {
+    let server = app.directory_server(directory, password)?;
+    ews::contact_folders(&server).map_err(|e| e.text())
+}
+
+#[tauri::command]
+pub fn save_directory(app: State<'_, App>, handle: AppHandle, directory: Directory, password: Option<String>) -> Res {
+    app.save_directory(directory, password)?;
+    app.emit_state(&handle);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn delete_directory(app: State<'_, App>, handle: AppHandle, id: String) -> Res {
+    app.delete_directory(&id)?;
+    directory::emit_contacts(&handle);
+    app.emit_state(&handle);
+    Ok(())
+}
+
+/// The state tells how it goes.
+#[tauri::command]
+pub fn update_directory(app: State<'_, App>, id: String) {
+    app.update_directory(&id);
 }
 
 /// Async: a sync command runs on the main thread, where building a window deadlocks on Windows.
