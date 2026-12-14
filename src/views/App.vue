@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { Settings } from "@lucide/vue";
 import { listen } from "@tauri-apps/api/event";
-import { onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
 import AccountBar from "../components/AccountBar.vue";
+import Contacts from "../components/Contacts.vue";
 import HotkeyGrid from "../components/hotkeys/HotkeyGrid.vue";
 import Recents from "../components/Recents.vue";
 import CallPanel from "../components/CallPanel.vue";
@@ -10,6 +11,7 @@ import DialPad from "../components/DialPad.vue";
 import TransferDialog from "../components/TransferDialog.vue";
 import Button from "../components/ui/Button.vue";
 import ErrorMessage from "../components/ui/ErrorMessage.vue";
+import Tabs from "../components/ui/Tabs.vue";
 import UpdateBanner from "../components/UpdateBanner.vue";
 import { openWindow } from "../lib/api";
 import { t } from "../lib/i18n";
@@ -18,6 +20,11 @@ import { store, who } from "../lib/state";
 // True while the settings window is open: it blocks this one (tray.rs).
 const blocked = ref(false);
 const unlistenBlocked = listen<boolean>("blocked", (e) => (blocked.value = e.payload));
+
+const tabs = computed(() => [
+    { value: "recents" as const, label: t("recents.title") },
+    { value: "contacts" as const, label: t("contacts.title") },
+]);
 
 let unlisten: Promise<() => void>;
 onMounted(() => {
@@ -50,7 +57,12 @@ onUnmounted(() => {
         <!-- The panel transfers the first call, also while the call panel controls the consult call. -->
         <TransferDialog v-if="store.call && store.transfer" :call="store.app.calls[0]" />
         <HotkeyGrid />
-        <Recents />
+        <div class="flex min-h-32 flex-1 flex-col">
+            <Tabs v-model="store.tab" :tabs="tabs" :label="t('main.tabs')" class="mb-1.5" />
+            <!-- Both stay mounted: a contact being typed survives a look at the Journal. -->
+            <Recents v-show="store.tab === 'recents'" role="tabpanel" :aria-label="t('recents.title')" />
+            <Contacts v-show="store.tab === 'contacts'" role="tabpanel" :aria-label="t('contacts.title')" />
+        </div>
         <div v-if="blocked" class="fixed inset-0 z-50 bg-black/50" aria-hidden="true"></div>
     </main>
 </template>

@@ -1,0 +1,136 @@
+<script setup lang="ts">
+import { BookUser, Copy, Pencil, Phone, SearchX, Trash } from "@lucide/vue";
+import { open } from "@tauri-apps/plugin-dialog";
+import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
+import { deleteContact, dial, importContacts } from "../lib/api";
+import { numbers, search, visible } from "../lib/contacts";
+import { t } from "../lib/i18n";
+import { store } from "../lib/state";
+import type { Contact, ImportResult } from "../lib/types";
+import ContactForm from "./ContactForm.vue";
+import { GUTTER, menuPoint, TD, TH } from "./list";
+import Alert from "./ui/Alert.vue";
+import ConfirmDialog from "./ui/ConfirmDialog.vue";
+import ContextMenu, { type MenuItem } from "./ui/ContextMenu.vue";
+import Input from "./ui/Input.vue";
+import LinkButton from "./ui/LinkButton.vue";
+
+const COLS = ["", "w-40", "w-60"];
+
+const query = ref("");
+const field = useTemplateRef("field");
+// shortcut: every row is rendered, again on each state event; render the visible rows only if phonebooks of several thousand contacts feel slow.
+const all = computed(() => visible(store.account?.key ?? ""));
+const shown = computed(() => search(all.value, query.value));
+const numberList = (c: Contact) => numbers(c).map((n) => n.number);
+
+// As in Recents, a click does nothing: actions are in the right-click menu (also the Menu key or Shift+F10 on a focused row).
+const menu = ref<{ contact: Contact; x: number; y: number } | null>(null);
+function menuItems(c: Contact): MenuItem[] {
+    // The same number can be in two fields: once in the menu, whose items are keyed by label.
+    const unique = [...new Set(numberList(c))];
+    return [
+        ...unique.map((number) => ({ label: t("contacts.call", { number }), icon: Phone, disabled: !!store.call || !store.account, action: () => store.run(dial(store.account.key, number)) })),
+        ...unique.map((number) => ({ label: t("contacts.copy", { number }), icon: Copy, action: () => store.run(navigator.clipboard.writeText(number)) })),
+        { label: t("common.edit"), icon: Pencil, action: () => store.editContact(c) },
+        { label: t("common.remove"), icon: Trash, action: () => (removing.value = c) },
+    ];
+}
+
+const removing = ref<Contact | null>(null);
+function remove() {
+    const id = removing.value!.id;
+    removing.value = null;
+    store.run(deleteContact(id).then((list) => (store.contacts = list)));
+}
+
+// Counts of the last import, shown until the next action.
+const imported = ref<Omit<ImportResult, "contacts"> | null>(null);
+watch([query, menu, () => store.contact, () => store.tab, () => store.account?.key], () => (imported.value = null));
+
+function pickFile() {
+    const key = store.account.key;
+    imported.value = null;
+    store.run(
+        open({ multiple: false, directory: false, filters: [{ name: t("contacts.csvFiles"), extensions: ["csv", "txt"] }] }).then(async (path) => {
+            if (typeof path !== "string") return;
+            const { contacts, ...counts } = await importContacts(key, path);
+            store.contacts = contacts;
+            imported.value = counts;
+        }),
+    );
+}
+
+// The closed form took the focus with it: back to the list, unless the user is already elsewhere.
+watch(
+    () => store.contact,
+    (c) => c || nextTick(() => document.activeElement === document.body && field.value?.$el.focus()),
+);
+</script>
+
+<template>
+    <section class="flex min-h-0 flex-1 flex-col gap-1.5">
+        <ContactForm v-if="store.contact" />
+        <template v-else>
+            <Input ref="field" v-model="query" type="search" class="h-7 flex-none px-2 text-sm" :placeholder="t('contacts.search')" :aria-label="t('contacts.search')" autocomplete="off" />
+            <Alert v-if="imported" variant="success" class="flex-none px-2 py-1.5">{{ t("contacts.imported", imported) }}</Alert>
+            <div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border bg-card">
+                <div :class="['flex-none overflow-y-hidden border-b', GUTTER]" aria-hidden="true">
+                    <table class="w-full table-fixed border-collapse text-sm">
+                        <colgroup>
+                            <col v-for="(c, i) in COLS" :key="i" :class="c" />
+                        </colgroup>
+                        <thead>
+                            <tr>
+                                <th :class="TH">{{ t("contacts.name") }}</th>
+                                <th :class="TH">{{ t("contacts.company") }}</th>
+                                <th :class="TH">{{ t("contacts.numbers") }}</th>
+                            </tr>
+                        </thead>
+                    </table>
+                </div>
+                <p v-if="!shown.length" class="m-0 flex min-h-0 flex-1 flex-col items-center justify-center gap-2 overflow-hidden bg-background text-dim">
+                    <component :is="all.length ? SearchX : BookUser" :size="24" aria-hidden="true" />
+                    {{ all.length ? t("contacts.noMatch") : t("contacts.empty") }}
+                </p>
+                <div v-else :class="['min-h-0 flex-1 overflow-y-auto bg-background', GUTTER]">
+                    <table class="w-full table-fixed border-collapse text-sm">
+                        <colgroup>
+                            <col v-for="(c, i) in COLS" :key="i" :class="c" />
+                        </colgroup>
+                        <!-- The visible header is the table above (hidden from screen readers); this one names the columns for them. -->
+                        <thead class="sr-only">
+                            <tr>
+                                <th scope="col">{{ t("contacts.name") }}</th>
+                                <th scope="col">{{ t("contacts.company") }}</th>
+                                <th scope="col">{{ t("contacts.numbers") }}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr
+                                v-for="c in shown"
+                                :key="c.id"
+                                tabindex="0"
+                                class="hover:bg-accent/10 focus-visible:bg-accent/10 focus-visible:outline-none"
+                                :class="{ 'bg-accent/10': menu?.contact === c }"
+                                :aria-label="[c.name, c.company, ...numberList(c)].filter(Boolean).join(', ')"
+                                @contextmenu.prevent="menu = { contact: c, ...menuPoint($event) }"
+                            >
+                                <td :class="[TD, 'truncate font-medium text-text']">{{ c.name }}</td>
+                                <td :class="[TD, 'truncate text-muted']">{{ c.company }}</td>
+                                <td :class="[TD, 'selectable truncate text-muted tabular-nums']">{{ numberList(c).join(", ") }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="flex h-7 flex-none items-center gap-4 border-t px-2 text-2xs text-muted">
+                    <span class="mr-auto">{{ t("contacts.count", { count: shown.length }, shown.length) }}</span>
+                    <LinkButton :disabled="!store.account" @click="pickFile">{{ t("contacts.import") }}</LinkButton>
+                    <LinkButton :disabled="!store.account" @click="store.editContact()">{{ t("contacts.add") }}</LinkButton>
+                </div>
+            </div>
+        </template>
+        <ContextMenu v-if="menu" :key="`${menu.contact.id}-${menu.x}-${menu.y}`" :items="menuItems(menu.contact)" :x="menu.x" :y="menu.y" :label="menu.contact.name" @close="menu = null" />
+        <ConfirmDialog v-if="removing" :message="t('contacts.removeConfirm', { name: removing.name })" :confirm-label="t('common.remove')" @confirm="remove" @cancel="removing = null" />
+    </section>
+</template>

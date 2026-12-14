@@ -19,6 +19,7 @@
         "yes": "Yes"
     },
     "main": {
+        "tabs": "Log and phonebook",
         "held": "{name} - on hold",
         "waiting": "Call waiting: {name}",
         "showKeypad": "Show keypad",
@@ -147,6 +148,7 @@
         "item": "{kind}: {name}, {when}",
         "call": "Call",
         "copyNumber": "Copy number",
+        "addContact": "Add to phonebook",
         "remove": "Remove from the list",
         "empty": "Radio silence, the phone is taking a nap.",
         "count": "No calls | {count} call | {count} calls",
@@ -154,6 +156,28 @@
         "clearConfirm": "Clear the call history of this account?",
         "clearDetail": "This cannot be undone.",
         "clearAction": "Clear"
+    },
+    "contacts": {
+        "title": "Phonebook",
+        "search": "Search for a contact",
+        "name": "Name",
+        "company": "Company",
+        "numbers": "Numbers",
+        "internal": "Internal",
+        "landline": "Landline",
+        "mobile": "Mobile",
+        "call": "Call {number}",
+        "copy": "Copy {number}",
+        "empty": "The phonebook is empty.",
+        "noMatch": "No matching contact.",
+        "count": "No contacts | {count} contact | {count} contacts",
+        "import": "Import",
+        "csvFiles": "CSV files",
+        "imported": "Import finished. Added: {added}, updated: {updated}, skipped (no name or number): {skipped}.",
+        "add": "Add a contact",
+        "newTitle": "New contact",
+        "editTitle": "Edit contact",
+        "removeConfirm": "Delete {name} from the phonebook?"
     },
     "transfer": {
         "title": "Transfer",

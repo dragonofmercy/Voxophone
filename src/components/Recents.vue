@@ -1,29 +1,26 @@
 <script setup lang="ts">
-import { Coffee, Copy, Phone, PhoneIncoming, PhoneMissed, PhoneOutgoing, Trash } from "@lucide/vue";
+import { Coffee, Copy, Phone, PhoneIncoming, PhoneMissed, PhoneOutgoing, Trash, UserPlus } from "@lucide/vue";
 import { computed, ref } from "vue";
 import { clearHistory, dial, removeHistory } from "../lib/api";
+import { matchKey, numbers, visible } from "../lib/contacts";
 import { i18n, t } from "../lib/i18n";
 import { duration, store, who } from "../lib/state";
 import type { HistoryEntry } from "../lib/types";
+import { GUTTER, menuPoint, TD, TH } from "./list";
 import ConfirmDialog from "./ui/ConfirmDialog.vue";
 import ContextMenu, { type MenuItem } from "./ui/ContextMenu.vue";
 import LinkButton from "./ui/LinkButton.vue";
-import SectionTitle from "./ui/SectionTitle.vue";
 
 // History is oldest first (at most 200 entries per account, store.rs); only the account picked in the account bar is shown.
 const recent = computed(() => store.history.filter((e) => e.key === store.account?.key).reverse());
 
-const TH = "h-6 border-0 px-2 text-left text-2xs font-semibold text-muted";
-// Header and rows are two tables (the header stays out of the scroll area): fixed layout, same column widths, same scrollbar gutter.
 const COLS = ["w-8", "w-32", "", "w-28", "w-16"];
-const GUTTER = "[scrollbar-gutter:stable]";
 const confirming = ref(false);
 
 function clear() {
     confirming.value = false;
     if (store.account) store.run(clearHistory(store.account.key));
 }
-const TD = "h-6.5 border-0 border-b border-dr px-2 whitespace-nowrap";
 
 const when = (ms: number) => new Date(ms).toLocaleString(i18n.global.locale.value, { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 const kind = (e: HistoryEntry) => (!e.incoming ? t("recents.outgoing") : e.answered ? t("recents.incoming") : t("recents.missed"));
@@ -39,23 +36,27 @@ function callBack(e: HistoryEntry) {
 
 // A click does nothing: actions are in the right-click menu (also the Menu key or Shift+F10 on a focused row).
 const menu = ref<{ entry: HistoryEntry; x: number; y: number } | null>(null);
-function openMenu(ev: MouseEvent, entry: HistoryEntry) {
-    // From the keyboard the event has no pointer position: under the row instead.
-    const r = (ev.currentTarget as HTMLElement).getBoundingClientRect();
-    menu.value = { entry, ...(ev.clientX || ev.clientY ? { x: ev.clientX, y: ev.clientY } : { x: r.left + 24, y: r.bottom }) };
+
+// Nothing to add for a caller without a number, or one already in the phonebook.
+function addable(e: HistoryEntry) {
+    const key = matchKey(e.remote);
+    return !!key && !visible(e.key).some((c) => numbers(c).some((n) => matchKey(n.number) === key));
+}
+function addContact(e: HistoryEntry) {
+    store.editContact({ name: e.name === e.remote ? "" : e.name, [e.remote.length <= 5 ? "internal" : "landline"]: e.remote });
 }
 function menuItems(e: HistoryEntry): MenuItem[] {
     return [
         { label: t("recents.call"), icon: Phone, disabled: !callable(e), action: () => callBack(e) },
         { label: t("recents.copyNumber"), icon: Copy, disabled: !e.remote, action: () => store.run(navigator.clipboard.writeText(e.remote)) },
+        { label: t("recents.addContact"), icon: UserPlus, disabled: !addable(e), action: () => addContact(e) },
         { label: t("recents.remove"), icon: Trash, action: () => store.run(removeHistory(e.atMs, e.remote)) },
     ];
 }
 </script>
 
 <template>
-    <section class="flex min-h-32 flex-1 flex-col">
-        <SectionTitle>{{ t("recents.title") }}</SectionTitle>
+    <section class="flex min-h-0 flex-1 flex-col">
         <div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border bg-card">
             <div :class="['flex-none overflow-y-hidden border-b', GUTTER]" aria-hidden="true">
                 <table class="w-full table-fixed border-collapse text-sm">
@@ -100,7 +101,7 @@ function menuItems(e: HistoryEntry): MenuItem[] {
                             class="hover:bg-accent/10 focus-visible:bg-accent/10 focus-visible:outline-none"
                             :class="{ 'bg-accent/10': menu?.entry === e }"
                             :aria-label="t('recents.item', { kind: kind(e), name: who(e), when: when(e.atMs) })"
-                            @contextmenu.prevent="openMenu($event, e)"
+                            @contextmenu.prevent="menu = { entry: e, ...menuPoint($event) }"
                         >
                             <td :class="[TD, DIR_COLOR[direction(e)]]">
                                 <span class="inline-flex align-middle" :title="kind(e)" aria-hidden="true">

@@ -19,6 +19,7 @@
         "yes": "Oui"
     },
     "main": {
+        "tabs": "Journal et annuaire",
         "held": "{name} - en attente",
         "waiting": "Appel en attente : {name}",
         "showKeypad": "Afficher le clavier",
@@ -147,6 +148,7 @@
         "item": "{kind} : {name}, {when}",
         "call": "Appeler",
         "copyNumber": "Copier le numéro",
+        "addContact": "Ajouter à l'annuaire",
         "remove": "Retirer de la liste",
         "empty": "Silence radio, le téléphone fait la sieste.",
         "count": "Aucun appel | {count} appel | {count} appels",
@@ -154,6 +156,28 @@
         "clearConfirm": "Effacer l'historique des appels de ce compte ?",
         "clearDetail": "Cette action est définitive.",
         "clearAction": "Effacer"
+    },
+    "contacts": {
+        "title": "Annuaire",
+        "search": "Rechercher un contact",
+        "name": "Nom",
+        "company": "Société",
+        "numbers": "Numéros",
+        "internal": "Interne",
+        "landline": "Fixe",
+        "mobile": "Mobile",
+        "call": "Appeler {number}",
+        "copy": "Copier {number}",
+        "empty": "L'annuaire est vide.",
+        "noMatch": "Aucun contact ne correspond.",
+        "count": "Aucun contact | {count} contact | {count} contacts",
+        "import": "Importer",
+        "csvFiles": "Fichiers CSV",
+        "imported": "Import terminé. Ajoutés : {added}, mis à jour : {updated}, ignorés (sans nom ou sans numéro) : {skipped}.",
+        "add": "Ajouter un contact",
+        "newTitle": "Nouveau contact",
+        "editTitle": "Modifier le contact",
+        "removeConfirm": "Supprimer {name} de l'annuaire ?"
     },
     "transfer": {
         "title": "Transfert",
