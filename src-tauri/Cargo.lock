@@ -4953,6 +4953,7 @@ dependencies = [
  "tauri-plugin-window-state",
  "tempfile",
  "uuid",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]

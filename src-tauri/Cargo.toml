@@ -29,6 +29,7 @@ uuid = { version = "1.20.0", features = ["v4"] }
 rodio = { version = "0.23", default-features = false, features = ["playback", "wav", "mp3", "vorbis", "flac"] }
 tauri-plugin-dialog = "2"
 sys-locale = "0.3.2"
+windows-sys = { version = "0.101.0", features = ["Win32_Networking_WinHttp"] }
 
 [dev-dependencies]
 tempfile = "3.27.0"
