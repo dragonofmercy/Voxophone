@@ -93,6 +93,30 @@ fn child_text<'a>(node: Node<'a, '_>, name: &str) -> &'a str {
     node.children().find(|n| n.tag_name().name() == name).and_then(|n| n.text()).unwrap_or("").trim()
 }
 
+/// Drops the characters XML 1.0 forbids, raw or as references (`&#x1;`): Exchange sends those of old contacts, and one would make the whole answer unreadable.
+fn drop_forbidden(text: &str) -> String {
+    let allowed = |c: char| matches!(c, '\t' | '\n' | '\r' | ' '..='\u{FFFD}' | '\u{10000}'..);
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find("&#") {
+        let (before, reference) = rest.split_at(at);
+        out.extend(before.chars().filter(|c| allowed(*c)));
+        let digits = reference[2..].split(|c: char| !c.is_ascii_alphanumeric()).next().unwrap_or("");
+        let end = 2 + digits.len();
+        let code = digits.strip_prefix('x').map_or_else(|| digits.parse(), |hex| u32::from_str_radix(hex, 16));
+        let forbidden = code.is_ok_and(|n| !char::from_u32(n).is_some_and(allowed));
+        if forbidden && reference[end..].starts_with(';') {
+            rest = &reference[end + 1..];
+        } else {
+            // Kept, or left for the parser to refuse.
+            out.push_str(&reference[..end]);
+            rest = &reference[end..];
+        }
+    }
+    out.extend(rest.chars().filter(|c| allowed(*c)));
+    out
+}
+
 /// Runs one operation; `read` gets the RootFolder of a successful answer and gives None when it is not complete.
 fn call<T>(transport: &dyn Transport, operation: &str, read: impl FnOnce(Node) -> Option<T>) -> Result<T, EwsError> {
     let envelope = format!(
@@ -100,7 +124,8 @@ fn call<T>(transport: &dyn Transport, operation: &str, read: impl FnOnce(Node) -
     );
     let body = transport.post(&envelope).map_err(EwsError::Http)?;
     let text = std::str::from_utf8(&body).map_err(|_| EwsError::Invalid)?;
-    let doc = Document::parse(text).map_err(|_| EwsError::Invalid)?;
+    let text = drop_forbidden(text);
+    let doc = Document::parse(&text).map_err(|_| EwsError::Invalid)?;
     let root = doc.root_element();
     let code = find(root, "ResponseCode").or_else(|| find(root, "faultcode")).and_then(|n| n.text()).ok_or(EwsError::Invalid)?.trim();
     if code != "NoError" {
@@ -359,6 +384,19 @@ mod tests {
         assert_eq!(name(&[("CompanyName", "Example")]), some("Example", "Example"));
         // It would hide the caller's own name behind a blank one.
         assert_eq!(name(&[]), None);
+    }
+
+    #[test]
+    fn control_characters_do_not_hide_the_folder() {
+        let one = |name: &str| item("Contact", &[("DisplayName", name)], &[("BusinessPhone", "021 123 45 67")]);
+        let names = |items: &[&str]| read(&items.iter().map(|n| one(n)).collect::<String>()).into_iter().map(|c| c.name).collect::<Vec<_>>();
+        assert_eq!(names(&["Al&#x1;ice&#31; Martin", "Bob"]), ["Alice Martin", "Bob"]);
+        // Raw ones, U+FFFE and half a surrogate pair too.
+        assert_eq!(names(&["Al\u{1}ice\u{fffe}", "B&#xFFFE;o&#xD83D;b"]), ["Alice", "Bob"]);
+        // Allowed references and escaped text stay.
+        assert_eq!(names(&["A&#x9;&#10;&#13;&#233;&#x1F600;", "A&amp;#x1;B"]), ["A\t\n\r\u{e9}\u{1f600}", "A&#x1;B"]);
+        // What is no reference at all is still refused.
+        assert_eq!(contacts(&Fake::new(vec![Ok(page(1, true, &one("A&#x1 B")))]), "f"), Err(EwsError::Invalid));
     }
 
     #[test]
