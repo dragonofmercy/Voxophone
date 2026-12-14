@@ -26,18 +26,23 @@ export function visible(key: string): Contact[] {
 
 const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
+/** Whether `number` holds the digits of `query`, typed in its national or international form (079 111 finds +41791112233). */
+export function holds(number: string, query: string) {
+    const digits = number.replace(/[^0-9*#+]/g, "");
+    const typed = query.replace(/[^0-9*#+]/g, "");
+    if (!typed) return false;
+    const bare = typed.replace(/^(\+|00?)/, "");
+    return digits.includes(typed) || matchKey(digits) === matchKey(typed) || (bare.replace(/\D/g, "").length >= 3 && digits.includes(bare));
+}
+
 /** Contacts holding every word of `query` in their name, company or numbers; a blank query gives all. */
 export function search(contacts: Contact[], query: string): Contact[] {
     const words = fold(query).split(/\s+/).filter(Boolean);
     if (!words.length) return contacts;
     // A query with no letter is a number: also compared without separators (021 12 finds 0211234567).
     const plain = !/\p{L}/u.test(query);
-    const bare = fold(query).replace(/[^0-9*#+]/g, "");
     return contacts.filter((c) => {
         const text = fold([c.name, c.company, ...numbers(c).map((n) => n.number)].join(" "));
-        const digits = numbers(c)
-            .map((n) => n.number.replace(/[^0-9*#+]/g, ""))
-            .join(" ");
-        return words.every((w) => text.includes(w)) || (plain && !!bare && digits.includes(bare));
+        return words.every((w) => text.includes(w)) || (plain && numbers(c).some((n) => holds(n.number, query)));
     });
 }

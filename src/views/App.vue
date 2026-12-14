@@ -59,7 +59,7 @@ onUnmounted(() => {
         <HotkeyGrid />
         <div class="flex min-h-32 flex-1 flex-col">
             <Tabs v-model="store.tab" :tabs="tabs" :label="t('main.tabs')" class="mb-1.5" />
-            <!-- Both stay mounted: a contact being typed survives a look at the Journal. -->
+            <!-- Both stay mounted: a contact or a search being typed survives a look at the Journal. -->
             <Recents v-show="store.tab === 'recents'" role="tabpanel" :aria-label="t('recents.title')" />
             <Contacts v-show="store.tab === 'contacts'" role="tabpanel" :aria-label="t('contacts.title')" />
         </div>

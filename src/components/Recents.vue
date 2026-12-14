@@ -49,7 +49,8 @@ function menuItems(e: HistoryEntry): MenuItem[] {
     return [
         { label: t("recents.call"), icon: Phone, disabled: !callable(e), action: () => callBack(e) },
         { label: t("recents.copyNumber"), icon: Copy, disabled: !e.remote, action: () => store.run(navigator.clipboard.writeText(e.remote)) },
-        { label: t("recents.addContact"), icon: UserPlus, disabled: !addable(e), action: () => addContact(e) },
+        // Not while a contact is being typed: it would be replaced.
+        { label: t("recents.addContact"), icon: UserPlus, disabled: !!store.contact || !addable(e), action: () => addContact(e) },
         { label: t("recents.remove"), icon: Trash, action: () => store.run(removeHistory(e.atMs, e.remote)) },
     ];
 }

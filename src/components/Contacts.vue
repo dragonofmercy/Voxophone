@@ -71,7 +71,8 @@ watch(
 <template>
     <section class="flex min-h-0 flex-1 flex-col gap-1.5">
         <ContactForm v-if="store.contact" />
-        <template v-else>
+        <!-- Not rendered behind the Journal: the list would be filtered and drawn again at each state event. -->
+        <template v-else-if="store.tab === 'contacts'">
             <Input ref="field" v-model="query" type="search" class="h-7 flex-none px-2 text-sm" :placeholder="t('contacts.search')" :aria-label="t('contacts.search')" autocomplete="off" />
             <Alert v-if="imported" variant="success" class="flex-none px-2 py-1.5">{{ t("contacts.imported", imported) }}</Alert>
             <div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border bg-card">

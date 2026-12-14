@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, watchEffect, type Directive } from "vue";
+import { computed, onUnmounted, ref, useTemplateRef, watchEffect, type Directive } from "vue";
 import { blindTransfer, completeAttended, dial, hangup, hold } from "../lib/api";
 import { t } from "../lib/i18n";
 import { store, who } from "../lib/state";
@@ -47,16 +47,18 @@ watchEffect(() => {
     }
 });
 
+const field = useTemplateRef("field");
 const target = computed(() => store.transfer?.target.trim() ?? "");
 
 function direct() {
+    if (field.value?.suggestName()) return;
     store.run(blindTransfer(call.call, target.value));
     store.transfer = null;
 }
 
 function supervised() {
     const t = store.transfer;
-    if (!t) return;
+    if (!t || field.value?.suggestName()) return;
     const first = call.call;
     failedAt = store.app.failedDials;
     seen = false;
@@ -107,7 +109,7 @@ function cancel() {
     <Card v-if="store.transfer" role="dialog" :aria-label="t('transfer.title')" tabindex="-1" @keydown="(e: KeyboardEvent) => e.key === 'Escape' && !completing && cancel()">
         <SectionTitle>{{ t("transfer.title") }}</SectionTitle>
         <template v-if="!store.transfer.consulting">
-            <ContactInput v-model="store.transfer.target" v-focus :account="call.key" :placeholder="t('transfer.placeholder')" :aria-label="t('transfer.label')" autocomplete="off" />
+            <ContactInput ref="field" v-model="store.transfer.target" v-focus :account="call.key" :placeholder="t('transfer.placeholder')" :aria-label="t('transfer.label')" autocomplete="off" />
             <div class="mt-2 flex gap-1.5">
                 <Button variant="primary" size="tight" class="flex-1 justify-center" :disabled="!target" @click="direct">{{ t("transfer.blind") }}</Button>
                 <Button size="tight" class="flex-1 justify-center" :disabled="!target" @click="supervised">{{ t("transfer.attended") }}</Button>

@@ -13,7 +13,7 @@ import Input from "./ui/Input.vue";
 // Inline, never a Dialog: a modal would block answering a call. Edits stay in a copy until saved.
 const c = ref<Contact>({ ...store.contact! });
 const error = ref("");
-const saving = ref(false);
+let saving = false;
 const name = useTemplateRef("name");
 const alert = useTemplateRef("alert");
 
@@ -33,8 +33,8 @@ const close = () => (store.contact = null);
 
 function submit() {
     // Enter pressed twice would add the contact twice.
-    if (saving.value) return;
-    saving.value = true;
+    if (saving) return;
+    saving = true;
     error.value = "";
     const sent = store.contact;
     saveContact({ ...c.value })
@@ -50,7 +50,7 @@ function submit() {
                 nextTick(() => alert.value?.$el.scrollIntoView({ block: "nearest" }));
             },
         )
-        .finally(() => (saving.value = false));
+        .finally(() => (saving = false));
 }
 </script>
 
@@ -76,7 +76,7 @@ function submit() {
             <Alert v-if="error" ref="alert" variant="error">{{ error }}</Alert>
             <div class="flex justify-between gap-2">
                 <Button @click="close">{{ t("common.cancel") }}</Button>
-                <Button type="submit" variant="primary" :disabled="saving">{{ t("common.save") }}</Button>
+                <Button type="submit" variant="primary">{{ t("common.save") }}</Button>
             </div>
         </form>
     </Card>

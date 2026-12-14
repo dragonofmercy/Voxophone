@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, useId, useTemplateRef, watch, type HTMLAttributes } from "vue";
-import { numbers, search, visible } from "../lib/contacts";
+import { holds, numbers, search, visible } from "../lib/contacts";
 import { cn } from "../lib/utils";
 import Input from "./ui/Input.vue";
 
@@ -22,8 +22,7 @@ const hasLetter = (s: string) => /\p{L}/u.test(s);
 /** One option per number, at most 6. Without a letter the text is a number: only the numbers containing it. */
 function suggest(text: string) {
     if (text.trim().length < 2) return [];
-    const digits = text.replace(/[^0-9*#+]/g, "");
-    const fits = (number: string) => hasLetter(text) || (!!digits && number.includes(digits));
+    const fits = (number: string) => hasLetter(text) || holds(number, text);
     return search(visible(props.account), text)
         .flatMap((c) => [...new Set(numbers(c).map((n) => n.number))].filter(fits).map((number) => ({ key: `${c.id} ${number}`, name: c.name, company: c.company, number })))
         .slice(0, 6);
@@ -44,12 +43,20 @@ function pick(number: string) {
     close();
 }
 
+/** For the parent, before it dials or transfers: true when the text is a name with suggestions, then shown again instead. */
+function suggestName() {
+    if (!hasLetter(value.value) || !suggest(value.value).length) return false;
+    root.value!.querySelector("input")!.focus();
+    type(value.value);
+    return true;
+}
+defineExpose({ suggestName });
+
 function key(e: KeyboardEvent) {
     const n = options.value.length;
     if (!n) {
         // List closed over a name (Escape, focus lost): Enter shows it again instead of dialing the name.
-        if (e.key !== "Enter" || !hasLetter(value.value) || !suggest(value.value).length) return;
-        type(value.value);
+        if (e.key !== "Enter" || !suggestName()) return;
     } else if (e.key === "ArrowDown") active.value = (current.value + 1) % n;
     else if (e.key === "ArrowUp") active.value = current.value > 0 ? current.value - 1 : n - 1;
     else if (e.key === "Escape") {
