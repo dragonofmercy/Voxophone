@@ -276,6 +276,19 @@
         "unreachable": "Server unreachable",
         "error": "Registration error ({code})"
     },
+    "directories": {
+        "errors": {
+            "unreachable": "Server unreachable",
+            "timeout": "The server does not answer",
+            "certificate": "The server's certificate is not valid for this name. Try the address used for webmail.",
+            "auth": "Sign-in refused: check the Windows session or the user name and password",
+            "denied": "Access to this folder is denied",
+            "folder": "Folder not found: reload the folder list",
+            "tooLarge": "The server's answer is too large",
+            "invalid": "The server's answer is unreadable: check its address",
+            "other": "Server error ({code})"
+        }
+    },
     "errors": {
         "saveConfig": "Could not save the configuration",
         "savePassword": "Could not save the password",

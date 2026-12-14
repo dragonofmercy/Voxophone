@@ -276,6 +276,19 @@
         "unreachable": "Serveur injoignable",
         "error": "Erreur d'enregistrement ({code})"
     },
+    "directories": {
+        "errors": {
+            "unreachable": "Serveur injoignable",
+            "timeout": "Le serveur ne répond pas",
+            "certificate": "Le certificat du serveur n'est pas valable pour ce nom. Essayez l'adresse utilisée pour le webmail.",
+            "auth": "Connexion refusée : vérifiez la session Windows ou l'identifiant et le mot de passe",
+            "denied": "Accès refusé à ce dossier",
+            "folder": "Dossier introuvable : rechargez la liste des dossiers",
+            "tooLarge": "La réponse du serveur est trop volumineuse",
+            "invalid": "La réponse du serveur est illisible : vérifiez son adresse",
+            "other": "Erreur du serveur ({code})"
+        }
+    },
     "errors": {
         "saveConfig": "Impossible d'enregistrer la configuration",
         "savePassword": "Impossible d'enregistrer le mot de passe",

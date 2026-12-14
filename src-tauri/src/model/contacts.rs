@@ -289,7 +289,7 @@ fn split_slashes(s: &str) -> Vec<String> {
 }
 
 /// First dialable number among the cells. A cell may list several: `:::`, `;`, `,`, ` / ` or a line break.
-fn first_number<'a>(cells: impl Iterator<Item = &'a str>) -> String {
+pub(crate) fn first_number<'a>(cells: impl Iterator<Item = &'a str>) -> String {
     cells
         .flat_map(|cell| {
             let cell = cell.replace(":::", ";");
