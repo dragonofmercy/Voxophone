@@ -395,7 +395,8 @@ pub fn save_directories(dir: &Path, copies: &[DirectoryCopy]) -> io::Result<()> 
 pub trait Secrets: Send + Sync {
     fn get(&self, key: &str) -> Option<String>;
     fn set(&self, key: &str, pw: &str) -> Result<(), String>;
-    fn delete(&self, key: &str);
+    /// Nothing to delete is a success.
+    fn delete(&self, key: &str) -> Result<(), String>;
 }
 
 /// Windows Credential Manager, service `Voxophone`, user = account key.
@@ -414,9 +415,10 @@ impl Secrets for KeyringSecrets {
     fn set(&self, key: &str, pw: &str) -> Result<(), String> {
         Self::entry(key).and_then(|e| e.set_password(pw)).map_err(|e| e.to_string())
     }
-    fn delete(&self, key: &str) {
-        if let Ok(e) = Self::entry(key) {
-            let _ = e.delete_credential();
+    fn delete(&self, key: &str) -> Result<(), String> {
+        match Self::entry(key).and_then(|e| e.delete_credential()) {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(e) => Err(e.to_string()),
         }
     }
 }
@@ -433,8 +435,9 @@ impl Secrets for MemSecrets {
         self.0.lock().unwrap().insert(key.into(), pw.into());
         Ok(())
     }
-    fn delete(&self, key: &str) {
+    fn delete(&self, key: &str) -> Result<(), String> {
         self.0.lock().unwrap().remove(key);
+        Ok(())
     }
 }
 
@@ -710,7 +713,7 @@ mod tests {
         let text = fs::read_to_string(d.path().join("accounts.json")).unwrap();
         assert!(!text.contains("hunter2-secret") && !text.to_lowercase().contains("password"));
         assert_eq!(secrets.get(&a.key).as_deref(), Some("hunter2-secret"));
-        secrets.delete(&a.key);
+        secrets.delete(&a.key).unwrap();
         assert_eq!(secrets.get(&a.key), None);
     }
 

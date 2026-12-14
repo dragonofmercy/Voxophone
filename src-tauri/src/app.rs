@@ -329,7 +329,9 @@ impl App {
             set_default(cfg, None);
             Ok(())
         })?;
-        self.secrets.delete(key);
+        if let Err(e) = self.secrets.delete(key) {
+            eprintln!("secrets: {e}");
+        }
         // Its history is only shown under that account: it would stay in the file, unreachable.
         if let Err(e) = store::clear_history(&self.dir, key) {
             eprintln!("store: clear history of {key} failed: {e}");

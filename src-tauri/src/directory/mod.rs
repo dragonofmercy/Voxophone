@@ -32,7 +32,8 @@ pub struct Updates {
     automatic: HashSet<String>,
     /// When to try an unreachable server again.
     retries: HashMap<String, Instant>,
-    /// Ids whose sign-in was refused, or whose password is missing: left alone by the hourly update, as repeated refusals lock the Windows account.
+    /// Ids whose sign-in was refused, or whose password is missing: the automatic updates leave them alone, as repeated refusals lock the Windows account.
+    /// Until a sign-in succeeds, or new settings or a new password are saved.
     refused: HashSet<String>,
 }
 
@@ -67,9 +68,9 @@ impl Failure {
     /// For the user.
     fn text(&self) -> String {
         match self {
-            // Not about the folder.
-            Failure::NoPassword | Failure::Folder(_, EwsError::Http(HttpError::Unreachable | HttpError::Certificate | HttpError::Timeout | HttpError::Auth)) => self.cause(),
-            Failure::Folder(path, _) => t_args("directories.errors.inFolder", &[("folder", path), ("error", &self.cause())]),
+            Failure::Folder(path, EwsError::Server(_) | EwsError::Invalid | EwsError::Http(HttpError::TooLarge)) => t_args("directories.errors.inFolder", &[("folder", path), ("error", &self.cause())]),
+            // The connection or the sign-in: any folder would fail the same way.
+            _ => self.cause(),
         }
     }
 
@@ -226,10 +227,10 @@ impl App {
         let moved = self.cfg.lock().unwrap().directories.iter().any(|o| o.id == d.id && (&o.server, &o.username) != (&d.server, &d.username));
         // A crash in between must never leave a password with a server it was not typed for: at worst it is missing.
         if moved {
-            self.secrets.delete(&key);
-            if self.secrets.get(&key).is_some() {
-                return Err(t("errors.savePassword"));
-            }
+            self.secrets.delete(&key).map_err(|e| {
+                eprintln!("secrets: {e}");
+                t("errors.savePassword")
+            })?;
         } else {
             store_typed()?;
         }
@@ -244,14 +245,16 @@ impl App {
         });
         if saved.is_err() && (moved || typed.is_some()) && !previous.is_some_and(|old| self.secrets.set(&key, &old).is_ok()) {
             // Better none than one for settings that were not saved.
-            self.secrets.delete(&key);
+            if let Err(e) = self.secrets.delete(&key) {
+                eprintln!("secrets: {e}");
+            }
         }
         let old = saved?;
         let stored = if moved { store_typed() } else { Ok(()) };
-        updates.refused.remove(&d.id);
         let same = old.is_some_and(|old| Directory { name: d.name.clone(), ..old } == d);
         if typed.is_some() || !same {
             updates.drop_running(&d.id);
+            updates.refused.remove(&d.id);
             self.set_error(&d.id, None);
             updates.wanted.insert(d.id);
             let _ = self.wake.send(());
@@ -270,7 +273,9 @@ impl App {
             }
             Ok(())
         })?;
-        self.secrets.delete(&secret_key(id));
+        if let Err(e) = self.secrets.delete(&secret_key(id)) {
+            eprintln!("secrets: {e}");
+        }
         updates.drop_running(id);
         updates.refused.remove(id);
         self.change_copies(|copies| copies.retain(|c| c.id != id));
@@ -343,7 +348,8 @@ impl App {
             return false;
         }
         let refused = matches!(result, Err(Failure::NoPassword | Failure::Folder(_, EwsError::Http(HttpError::Auth))));
-        if job.automatic && matches!(result, Err(Failure::Folder(_, EwsError::Http(HttpError::Unreachable)))) {
+        let signed_in = matches!(result, Ok(_) | Err(Failure::Folder(_, EwsError::Server(_))));
+        if job.automatic && matches!(result, Err(Failure::Folder(_, EwsError::Http(HttpError::Unreachable | HttpError::Timeout)))) {
             updates.retries.insert(id.clone(), Instant::now() + RETRY);
         }
         let (changed, error) = match result {
@@ -372,7 +378,7 @@ impl App {
             // Asked for by a network change meanwhile: it would be refused again.
             updates.wanted.remove(id);
             updates.automatic.remove(id);
-        } else {
+        } else if signed_in {
             updates.refused.remove(id);
         }
         self.set_error(id, error);
@@ -518,13 +524,28 @@ mod tests {
         app.update_directory("d");
         app.update_directory("d");
         refuse();
-        // Saved again, even with nothing new.
-        app.save_directory(d, None).unwrap();
-        assert!(wanted(&app).is_empty());
+        // Neither a new name nor a server that could not be reached says the password is right.
+        app.save_directory(Directory { name: "Renamed".into(), ..d.clone() }, None).unwrap();
+        for e in [HttpError::Unreachable, HttpError::Status(503)] {
+            app.want_all();
+            assert!(wanted(&app).is_empty());
+            app.update_directory("d");
+            update(&app, vec![Err(e)]);
+        }
         app.want_all();
+        assert!(wanted(&app).is_empty());
+        // Signed in, even to be refused a folder.
+        for answers in [vec![Ok(refused("ErrorAccessDenied"))], vec![answer(&[]), answer(&[])]] {
+            app.update_directory("d");
+            update(&app, answers);
+            app.want_all();
+            refuse();
+        }
+        // New settings or a new password.
+        app.save_directory(d.clone(), Some("new".into())).unwrap();
         refuse();
-        // Another failure says nothing about the sign-in.
-        app.update_directory("d");
+        d.folders.pop();
+        app.save_directory(d, None).unwrap();
         update(&app, vec![Err(HttpError::Unreachable)]);
         app.want_all();
         assert_eq!(wanted(&app), ["d"]);
@@ -785,6 +806,8 @@ mod tests {
         dir: PathBuf,
         log: Arc<Mutex<Vec<String>>>,
         full: bool,
+        /// Credential Manager unavailable.
+        locked: bool,
     }
 
     impl Watched {
@@ -796,7 +819,7 @@ mod tests {
 
     impl Secrets for Watched {
         fn get(&self, key: &str) -> Option<String> {
-            self.inner.get(key)
+            self.inner.get(key).filter(|_| !self.locked)
         }
         fn set(&self, key: &str, pw: &str) -> Result<(), String> {
             self.note("set");
@@ -805,14 +828,17 @@ mod tests {
             }
             self.inner.set(key, pw)
         }
-        fn delete(&self, key: &str) {
+        fn delete(&self, key: &str) -> Result<(), String> {
             self.note("delete");
-            self.inner.delete(key);
+            if self.locked {
+                return Err("locked".into());
+            }
+            self.inner.delete(key)
         }
     }
 
     /// `config(user)` on disk with the password "old".
-    fn watched(full: bool) -> (App, tempfile::TempDir, Arc<Mutex<Vec<String>>>) {
+    fn watched(full: bool, locked: bool) -> (App, tempfile::TempDir, Arc<Mutex<Vec<String>>>) {
         let (mut app, dir) = app(config(with_user("d", "user")));
         store::save(&app.dir, &app.cfg.lock().unwrap()).unwrap();
         let (inner, log) = (MemSecrets::default(), Arc::default());
@@ -822,6 +848,7 @@ mod tests {
             dir: app.dir.clone(),
             log: Arc::clone(&log),
             full,
+            locked,
         });
         app.sync_directories();
         (app, dir, log)
@@ -836,7 +863,7 @@ mod tests {
 
     #[test]
     fn new_password_is_never_paired_with_the_old_server() {
-        let (app, _dir, log) = watched(false);
+        let (app, _dir, log) = watched(false, false);
         app.save_directory(moved(), Some("new".into())).unwrap();
         assert_eq!(*log.lock().unwrap(), ["delete mail.example.com", "set other.example.com"]);
         assert_eq!(app.secrets.get("directory:d").as_deref(), Some("new"));
@@ -844,7 +871,7 @@ mod tests {
 
     #[test]
     fn unstored_password_is_reported_and_missing() {
-        let (app, _dir, _log) = watched(true);
+        let (app, _dir, _log) = watched(true, false);
         assert_eq!(app.save_directory(moved(), Some("new".into())), Err(t("errors.savePassword")));
         assert_eq!(store::load(&app.dir).directories, [moved()]);
         assert_eq!(app.secrets.get("directory:d"), None);
@@ -855,13 +882,28 @@ mod tests {
         app.want_all();
         assert!(wanted(&app).is_empty(), "as a refused sign-in");
         // Same server and user, or a new directory: nothing is saved without its password.
-        let (app, _dir, _log) = watched(true);
+        let (app, _dir, _log) = watched(true, false);
         for d in [with_user("d", "user"), with_user("", "user")] {
             let d = Directory { name: "Renamed".into(), ..d };
             assert_eq!(app.save_directory(d, Some("new".into())), Err(t("errors.savePassword")));
         }
         assert_eq!(store::load(&app.dir).directories, [with_user("d", "user")]);
         assert_eq!(app.secrets.get("directory:d").as_deref(), Some("old"));
+    }
+
+    #[test]
+    fn locked_vault_refuses_another_server() {
+        let (app, _dir, _log) = watched(false, true);
+        let session = Directory { username: None, ..moved() };
+        for (d, password) in [(moved(), Some("new".to_string())), (session, None)] {
+            assert_eq!(app.save_directory(d, password), Err(t("errors.savePassword")));
+        }
+        assert_eq!(store::load(&app.dir).directories, [with_user("d", "user")]);
+        assert_eq!(app.cfg.lock().unwrap().directories, [with_user("d", "user")]);
+        assert!(wanted(&app).is_empty());
+        // A removal goes on.
+        app.delete_directory("d").unwrap();
+        assert!(store::load(&app.dir).directories.is_empty());
     }
 
     #[test]
@@ -923,6 +965,9 @@ mod tests {
         let text = |answer| fetch(&Fake::new(vec![answer]), &directory("d")).unwrap_err().text();
         assert_eq!(text(Ok(refused("ErrorAccessDenied"))), "Phones : Accès refusé à ce dossier");
         assert_eq!(text(Ok("<html/>".into())), format!("Phones : {}", t("directories.errors.invalid")));
+        assert_eq!(text(Err(HttpError::TooLarge)), format!("Phones : {}", t("directories.errors.tooLarge")));
+        assert_eq!(text(Err(HttpError::Status(503))), "Erreur du serveur (HTTP 503)");
+        assert_eq!(text(Err(HttpError::Other(12157))), "Erreur du serveur (WinHTTP 12157)");
         for (e, key) in [(HttpError::Unreachable, "unreachable"), (HttpError::Certificate, "certificate"), (HttpError::Timeout, "timeout"), (HttpError::Auth, "auth")] {
             assert_eq!(text(Err(e)), t(&format!("directories.errors.{key}")));
         }
@@ -935,7 +980,8 @@ mod tests {
         let soon = || Instant::now() + RETRY;
         app.want_all();
         assert_eq!(app.next_retry(), None);
-        update(&app, vec![Err(HttpError::Unreachable)]);
+        // A network not up yet may also drop the packets.
+        update(&app, vec![Err(HttpError::Timeout)]);
         assert!(app.next_retry().is_some_and(|at| at <= soon()));
         app.want_retries(Instant::now());
         assert!(wanted(&app).is_empty(), "not yet");
