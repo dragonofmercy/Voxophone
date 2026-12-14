@@ -61,13 +61,16 @@ function fail(e: unknown) {
 /** The directory as typed; Rust trims and checks it. */
 const typed = (): Directory => ({ ...d, username: signIn.value === "session" ? null : username.value, folders: folders.value.filter((f) => ticked.has(f.id)) });
 
+/** Null keeps the stored one; the session has none, even when one was typed before switching. */
+const typedPassword = () => (signIn.value === "session" ? null : password.value || null);
+
 function load() {
     if (loading.value) return;
     const sent = ++request;
     const current = () => sent === request && !closed;
     loading.value = true;
     error.value = "";
-    directoryFolders(typed(), password.value || null)
+    directoryFolders(typed(), typedPassword())
         .then(
             (list) => current() && (loaded.value = list),
             (e) => current() && fail(e),
@@ -80,7 +83,7 @@ function submit() {
     if (saving) return;
     saving = true;
     error.value = "";
-    saveDirectory(typed(), password.value || null)
+    saveDirectory(typed(), typedPassword())
         // Another form may have been opened meanwhile.
         .then(() => store.directory === d && close(), fail)
         .finally(() => (saving = false));
