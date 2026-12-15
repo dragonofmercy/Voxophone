@@ -10,7 +10,7 @@ fn main() {
 fn build_rnnoise() {
     let rn = Path::new(env!("CARGO_MANIFEST_DIR")).join("../third_party/rnnoise");
     if !rn.join("src/rnnoise_data.c").exists() {
-        panic!("RNNoise sources not found under {}: run scripts/build-pjsip.ps1 from build/ first", rn.display());
+        panic!("RNNoise sources not found under {}: run scripts/build-pjsip.ps1 from src/ first", rn.display());
     }
     println!("cargo:rerun-if-changed=../third_party/rnnoise/src");
 
@@ -37,7 +37,7 @@ fn build_shim() {
         }
     }
     if !libs.iter().any(|l| l.starts_with("pjsua-lib")) {
-        panic!("PJSIP libs not found under {}: run scripts/build-pjsip.ps1 from build/ first", pj.display());
+        panic!("PJSIP libs not found under {}: run scripts/build-pjsip.ps1 from src/ first", pj.display());
     }
 
     println!("cargo:rerun-if-changed=pjsip/vox.c");
