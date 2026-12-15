@@ -34,6 +34,9 @@ windows-sys = { version = "0.101.0", features = ["Win32_Networking_WinHttp"] }
 [dev-dependencies]
 tempfile = "3.27.0"
 
-# Dependencies without debug info: target/debug stays several GB smaller, our own crate keeps full debug info.
+# Debug info trimmed to keep target/debug small: file and line in backtraces for our crate, nothing for dependencies.
+[profile.dev]
+debug = "line-tables-only"
+
 [profile.dev.package."*"]
 debug = false
