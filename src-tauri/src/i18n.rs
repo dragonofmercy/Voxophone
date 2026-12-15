@@ -1,10 +1,10 @@
-//! User-visible texts, from the catalogs shared with the frontend (`src/locales/<locale>.json`, kept in sync by `catalogs_match`): nested keys, `{name}` placeholders.
+//! User-visible texts, from the catalogs shared with the frontend (`src-ui/locales/<locale>.json`, kept in sync by `catalogs_match`): nested keys, `{name}` placeholders.
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::LazyLock;
 
-static FR: LazyLock<Value> = LazyLock::new(|| serde_json::from_str(include_str!("../../src/locales/fr.json")).expect("src/locales/fr.json is not valid JSON"));
-static EN: LazyLock<Value> = LazyLock::new(|| serde_json::from_str(include_str!("../../src/locales/en.json")).expect("src/locales/en.json is not valid JSON"));
+static FR: LazyLock<Value> = LazyLock::new(|| serde_json::from_str(include_str!("../../src-ui/locales/fr.json")).expect("src-ui/locales/fr.json is not valid JSON"));
+static EN: LazyLock<Value> = LazyLock::new(|| serde_json::from_str(include_str!("../../src-ui/locales/en.json")).expect("src-ui/locales/en.json is not valid JSON"));
 // Unit tests across the crate assert French texts; no test switches the locale (it is process-wide).
 static FRENCH: AtomicBool = AtomicBool::new(cfg!(test));
 
