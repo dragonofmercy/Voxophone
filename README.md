@@ -1,15 +1,22 @@
-# Voxophone
+<p align="center">
+  <img src="src-tauri/icons/128x128@2x.png" alt="Voxophone" width="96" height="96">
+</p>
 
-[![License](https://badgen.net/github/license/dragonofmercy/voxophone)](LICENSE)
-[![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)](https://tauri.app/)
-[![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D6?logo=windows&logoColor=white)](https://www.microsoft.com/windows)
-[![Donate](https://img.shields.io/badge/Donate-Ko--fi-FF5E5B?logo=kofi&logoColor=white)](https://ko-fi.com/dragonofmercy)
+<h1 align="center">Voxophone</h1>
 
-Voxophone is a SIP softphone for Windows 10 and 11, made for an Asterisk/FreePBX server.
+<p align="center">A SIP softphone for Windows 10 and 11, made for an Asterisk/FreePBX server.</p>
+
+<p align="center">
+  <a href="https://www.microsoft.com/windows"><img src="https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-0078D7" alt="Windows 10 and 11, x64"></a>
+  <a href="https://tauri.app/"><img src="https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white" alt="Tauri 2"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-16a34a" alt="License: GPL-3.0"></a>
+  <a href="https://github.com/dragonofmercy/Voxophone/stargazers"><img src="https://img.shields.io/github/stars/dragonofmercy/Voxophone?style=flat&color=eab308" alt="Stars"></a>
+  <a href="https://ko-fi.com/dragonofmercy"><img src="https://img.shields.io/badge/Donate-Ko--fi-ff5e5b?logo=kofi&logoColor=white" alt="Donate on Ko-fi"></a>
+</p>
 
 ![Voxophone main window](.github/screenshot.png)
 
-It sits in the notification area, so closing the window hangs nothing up and calls keep coming in.
+Voxophone sits in the notification area, so closing the window hangs nothing up and calls keep coming in.
 
 ## What it does
 
