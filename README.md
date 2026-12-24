@@ -84,7 +84,11 @@ cargo tauri build --config '{\"bundle\":{\"createUpdaterArtifacts\":false}}'
 
 The first script clones and builds PJSIP 2.18 and RNNoise v0.2 into `third_party\`, with the newest MSVC toolset installed (`-Toolset v143` forces Visual Studio 2022). It does nothing on later runs unless the pinned versions or the PJSIP config change. The installers end up in `src-tauri\target\release\bundle\`.
 
-`scripts\build.ps1` does the same and also signs the update files, but it needs the maintainer's key, which is not in the repository.
+The other scripts in `scripts\` each do one step:
+
+- `dev.ps1` makes a debug build and runs it with its logs in the terminal, after closing the Voxophone already open.
+- `build.ps1` makes the optimized `src-tauri\target\release\voxophone.exe`, without installer.
+- `installer.ps1` packages that exe and signs the update files. It needs the maintainer's key, which is not in the repository.
 
 ## AI disclosure
 
